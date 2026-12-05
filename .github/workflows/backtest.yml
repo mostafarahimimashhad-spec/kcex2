@@ -1,4 +1,3 @@
-
 name: KCEX Six-Month Backtest
 
 on:
@@ -48,17 +47,20 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt
 
-      - name: Run 180-day backtest
+      - name: Run 180-day backtest and send Telegram report
+        env:
+          TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
         run: |
           END_TIME=$(date -u +%s)
-
           python -u backtest.py \
             --days "${{ inputs.days }}" \
             --symbols "${{ inputs.symbols }}" \
             --step-min "${{ inputs.step_min }}" \
             --min-quality-score "${{ inputs.min_quality_score }}" \
             --end-time "$END_TIME" \
-            --out backtest_out
+            --out backtest_out \
+            --telegram
 
       - name: Upload Backtest Report
         if: always()
