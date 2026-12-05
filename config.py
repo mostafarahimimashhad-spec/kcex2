@@ -183,6 +183,26 @@ SYMBOL_SL_LOCK_HOURS = env_float("SYMBOL_SL_LOCK_HOURS", 4.0)
 LOSS_STREAK_PAUSE_COUNT = env_int("LOSS_STREAK_PAUSE_COUNT", 4)
 LOSS_STREAK_PAUSE_MINUTES = env_int("LOSS_STREAK_PAUSE_MINUTES", 60)
 
+# ---- v6: single target + trend gates (classic trend-following filters) ----
+# One take-profit and one stop, nothing else: win = target first, loss = stop first.
+SINGLE_TARGET_MODE = env_bool("SINGLE_TARGET_MODE", True)
+TARGET_RR = env_float("TARGET_RR", 1.5)  # target distance = TARGET_RR x stop distance
+SINGLE_TARGET_ROOM_FACTOR = env_float("SINGLE_TARGET_ROOM_FACTOR", 0.9)
+
+# Higher-timeframe trend gates (1h candles): Turtle/Donchian position, time-series
+# momentum (24h/72h/168h returns) and a 200-period EMA (Paul Tudor Jones style),
+# plus BTC regime for altcoins. TREND_GATE_SET picks which ones are required.
+TREND_GATES_ENABLED = env_bool("TREND_GATES_ENABLED", True)
+TREND_GATE_SET = os.getenv("TREND_GATE_SET", "ema200,tsmom")
+TSMOM_MIN_AGREE = env_int("TSMOM_MIN_AGREE", 2)
+DONCHIAN_LEN = env_int("DONCHIAN_LEN", 55)
+DONCHIAN_MIN_POSITION = env_float("DONCHIAN_MIN_POSITION", 0.6)
+
+# ---- Backtest research settings ----
+GRID_RRS = os.getenv("GRID_RRS", "1.0,1.5,2.0,2.5,3.0")
+OOS_FRACTION = env_float("OOS_FRACTION", 0.34)  # last third of the window is the untouched test period
+MIN_TRADES_FOR_PICK = env_int("MIN_TRADES_FOR_PICK", 30)
+
 STATE_FILE = os.getenv("STATE_FILE", "state.json")
 
 VOTE_WEIGHTS = {

@@ -970,10 +970,17 @@ def make_risk_levels(direction: str, entry: float, atr_value: float,
         room = resistance - entry if math.isfinite(resistance) and resistance > entry else float("inf")
         if room < risk * config.MIN_TP1_ROOM_R:
             return None
+        if config.SINGLE_TARGET_MODE:
+            target_distance = risk * config.TARGET_RR
+            if room < target_distance * config.SINGLE_TARGET_ROOM_FACTOR:
+                return None
+            tps = (entry + target_distance,) * 3
+        else:
+            tps = (entry + risk, entry + 1.8 * risk, entry + 2.6 * risk)
         return {
             "entry": entry, "sl": stop,
-            "tp1": entry + risk, "tp2": entry + 1.8 * risk,
-            "tp3": entry + 2.6 * risk,
+            "tp1": tps[0], "tp2": tps[1],
+            "tp3": tps[2],
             "risk_pct": risk / entry * 100.0,
             "stop_atr": risk / atr_value,
             "structure_level": support,
@@ -995,10 +1002,17 @@ def make_risk_levels(direction: str, entry: float, atr_value: float,
         room = entry - support if 0 < support < entry else float("inf")
         if room < risk * config.MIN_TP1_ROOM_R:
             return None
+        if config.SINGLE_TARGET_MODE:
+            target_distance = risk * config.TARGET_RR
+            if room < target_distance * config.SINGLE_TARGET_ROOM_FACTOR:
+                return None
+            tps = (entry - target_distance,) * 3
+        else:
+            tps = (entry - risk, entry - 1.8 * risk, entry - 2.6 * risk)
         return {
             "entry": entry, "sl": stop,
-            "tp1": entry - risk, "tp2": entry - 1.8 * risk,
-            "tp3": entry - 2.6 * risk,
+            "tp1": tps[0], "tp2": tps[1],
+            "tp3": tps[2],
             "risk_pct": risk / entry * 100.0,
             "stop_atr": risk / atr_value,
             "structure_level": resistance,

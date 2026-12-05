@@ -67,13 +67,22 @@ def _bump_stat(state: dict[str, Any], name: str) -> None:
 
 def stats_line(state: dict[str, Any]) -> str:
     stats = state.get("stats", {}) or {}
-    wins = int(stats.get("tp1", 0))
-    losses = int(stats.get("sl", 0))
-    be = int(stats.get("be", 0))
-    total = wins + losses + be
+    if config.SINGLE_TARGET_MODE:
+        wins, losses = int(stats.get("tp", 0)), int(stats.get("sl", 0))
+        total = wins + losses
+        if total == 0:
+            return ""
+        return f"📈 آمار: مثبت = {wins} | منفی = {losses} | کل = {total} | نرخ برد = {wins / total * 100:.0f}٪"
+    reached_tp1 = int(stats.get("tp1", 0))
+    back_to_entry = int(stats.get("be", 0))
+    stopped = int(stats.get("sl", 0))
+    total = reached_tp1 + stopped
     if total == 0:
         return ""
-    return f"📈 آمار: TP1+ = {wins} | سربه‌سر = {be} | استاپ = {losses} | کل = {total}"
+    return (
+        f"📈 آمار: رسیده به TP1 = {reached_tp1} (برگشت به ورود: {back_to_entry}) "
+        f"| استاپ = {stopped} | کل = {total}"
+    )
 
 
 def evaluate(sig: dict[str, Any], candles: list[dict[str, float]], now: float,
@@ -86,11 +95,29 @@ def evaluate(sig: dict[str, Any], candles: list[dict[str, float]], now: float,
     events: list[tuple[str, float, float]] = []
     direction = sig["direction"]
     start = float(sig.get("checked_until", sig.get("created_at", 0)))
+    single = bool(getattr(config, "SINGLE_TARGET_MODE", False))
     for candle in candles:
         t = float(candle["time"])
         if t + step <= start:  # candle finished before the last check
             continue
         high, low = float(candle["high"]), float(candle["low"])
+        if single:
+            # One target, one stop. Stop wins when both are inside one candle (conservative).
+            sl, tp = float(sig["sl_initial"] if "sl_initial" in sig else sig["sl"]), float(sig["tp1"])
+            if direction == LONG:
+                stop_hit, tp_hit = low <= sl, high >= tp
+            else:
+                stop_hit, tp_hit = high >= sl, low <= tp
+            if stop_hit:
+                events.append(("SL", sl, t))
+                sig["status"], sig["result"], sig["closed_at"] = CLOSED, "SL", now
+                return events
+            if tp_hit:
+                sig["tp_hit"] = 1
+                events.append(("TP", tp, t))
+                sig["status"], sig["result"], sig["closed_at"] = CLOSED, "TP", now
+                return events
+            continue
         while True:
             sl, hit = float(sig["sl"]), int(sig["tp_hit"])
             # After the stop was moved to break-even inside a candle, that candle
@@ -135,10 +162,11 @@ def build_event_message(sig: dict[str, Any], name: str, price: float, state: dic
     emoji = "🟢" if direction == LONG else "🔴"
     pct = pnl_pct(direction, float(sig["entry"]), price)
     head = {
+        "TP": "✅ <b>هدف سود خورد (مثبت)</b>",
         "TP1": "🎯 <b>هدف اول (TP1) خورد</b>",
         "TP2": "🎯🎯 <b>هدف دوم (TP2) خورد</b>",
         "TP3": "🏆 <b>هدف سوم (TP3) خورد — معامله کامل بسته شد</b>",
-        "SL": "🛑 <b>حد ضرر (SL) خورد</b>",
+        "SL": "❌ <b>حد ضرر (SL) خورد (منفی)</b>",
         "BE": "⚖️ <b>قیمت به نقطه ورود برگشت (سربه‌سر)</b>",
     }[name]
     lines = [
@@ -148,12 +176,12 @@ def build_event_message(sig: dict[str, Any], name: str, price: float, state: dic
         f"ورود │ <code>{_fmt(sig['entry'])}</code>",
         f"قیمت رویداد │ <code>{_fmt(price)}</code> <b>({pct:+.2f}%)</b>",
     ]
-    if name == "TP1" and config.TRACK_MOVE_SL_TO_BE_AFTER_TP1:
+    if name == "TP1" and config.TRACK_MOVE_SL_TO_BE_AFTER_TP1 and not config.SINGLE_TARGET_MODE:
         lines.append("💡 پیشنهاد: حد ضرر را به نقطه ورود ببرید (ریسک‌فری).")
     if name == "BE":
         lines.append("پس از TP1، حد ضرر روی نقطه ورود بود؛ ضرری ثبت نشد.")
     summary = stats_line(state)
-    if summary and name in ("TP3", "SL", "BE"):
+    if summary and name in ("TP", "TP3", "SL", "BE"):
         lines.append(summary)
     lines.append("━━━━━━━━━━━━━━━━━━━━━━")
     return "\n".join(lines)
@@ -191,6 +219,8 @@ def r_multiple(sig: dict[str, Any], result: str, price: float) -> float:
         return -1.0
     if result == "BE":
         return 0.0
+    if result == "TP":
+        price = float(sig["tp1"])
     move = (price - entry) if sig["direction"] == LONG else (entry - price)
     return move / risk
 
@@ -201,7 +231,7 @@ def finalize_close(key: str, sig: dict[str, Any], price: float) -> None:
         return
     sig["logged"] = True
     result = str(sig.get("result") or "")
-    price = float(sig["tp3"]) if result == "TP3" else float(price)
+    price = float(sig["tp3"]) if result == "TP3" else (float(sig["tp1"]) if result == "TP" else float(price))
     try:
         signal_log.set_result(key, result, r_multiple(sig, result, price), int(sig.get("tp_hit", 0)))
     except Exception as exc:
@@ -248,7 +278,9 @@ def check_tracked(state: dict[str, Any], client: Any, tickers: dict[str, dict[st
         events = evaluate(sig, candles, now, step)
         sig["rev"] = now
         for name, price, _t in events:
-            if name == "TP1":
+            if name == "TP":
+                _bump_stat(state, "tp")
+            elif name == "TP1":
                 _bump_stat(state, "tp1")
             elif name == "SL":
                 _bump_stat(state, "sl")
@@ -257,7 +289,7 @@ def check_tracked(state: dict[str, Any], client: Any, tickers: dict[str, dict[st
             if name == "SL":
                 state["loss_streak"] = int(state.get("loss_streak", 0)) + 1
                 lock_symbol_after_sl(state, sig["symbol"])
-            elif name in ("TP1", "TP2", "TP3"):
+            elif name in ("TP", "TP1", "TP2", "TP3"):
                 state["loss_streak"] = 0
             try:
                 send(build_event_message(sig, name, price, state))

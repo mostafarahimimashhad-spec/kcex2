@@ -206,6 +206,17 @@ def build_signal_message(
     reasons = "\n".join(f"• {item}" for item in evidence[:3])
     trigger_text = "، ".join(TRIGGER_LABELS.get(t, t) for t in (triggers or [])) or "—"
 
+    if config.SINGLE_TARGET_MODE:
+        target_lines = [
+            f"هدف سود   │ <code>{fmt_price(float(risk['tp1']))}</code> <b>({signed_pct(tp_pct[0])})</b>",
+            f"ریسک به سود │ <b>1 : {config.TARGET_RR:g}</b>",
+        ]
+    else:
+        target_lines = [
+            f"هدف اول   │ <code>{fmt_price(float(risk['tp1']))}</code> <b>({signed_pct(tp_pct[0])})</b>",
+            f"هدف دوم   │ <code>{fmt_price(float(risk['tp2']))}</code> <b>({signed_pct(tp_pct[1])})</b>",
+            f"هدف سوم   │ <code>{fmt_price(float(risk['tp3']))}</code> <b>({signed_pct(tp_pct[2])})</b>",
+        ]
     lines = [
         "━━━━━━━━━━━━━━━━━━━━━━",
         f"{direction_emoji} <b>KCEX FUTURES | {direction}</b>",
@@ -218,9 +229,7 @@ def build_signal_message(
         "<b>🎯 سطوح معامله</b>",
         f"ورود      │ <code>{fmt_price(entry)}</code>",
         f"حد ضرر    │ <code>{fmt_price(float(risk['sl']))}</code> <b>({signed_pct(sl_pct)})</b>",
-        f"هدف اول   │ <code>{fmt_price(float(risk['tp1']))}</code> <b>({signed_pct(tp_pct[0])})</b>",
-        f"هدف دوم   │ <code>{fmt_price(float(risk['tp2']))}</code> <b>({signed_pct(tp_pct[1])})</b>",
-        f"هدف سوم   │ <code>{fmt_price(float(risk['tp3']))}</code> <b>({signed_pct(tp_pct[2])})</b>",
+        *target_lines,
         "",
         f"📊 تغییر ۲۴ساعته: <b>{change_text}</b>",
         f"⚙️ اهرم پیشنهادی: <b>{leverage}×</b>",
@@ -228,7 +237,7 @@ def build_signal_message(
         "<b>🔎 شواهد اصلی</b>",
         reasons,
         "",
-        "📍 خوردن هدف‌ها و حد ضرر به‌صورت خودکار اعلام می‌شود.",
+        "📍 خوردن هدف سود یا حد ضرر خودکار اعلام می‌شود.",
         "━━━━━━━━━━━━━━━━━━━━━━",
     ]
     return "\n".join(lines)
@@ -380,6 +389,18 @@ def btc_trend_filter(client: KcexClient, contracts: dict[str, dict[str, Any]]) -
     return change <= -config.BTC_FILTER_MOVE_PCT, change >= config.BTC_FILTER_MOVE_PCT, change
 
 
+def fetch_btc_hourly(client: KcexClient, contracts: dict[str, dict[str, Any]]) -> list[dict[str, float]] | None:
+    """BTC 1h candles for the altcoin trend gate (None if unavailable)."""
+    contract = contracts.get("BTCUSDT")
+    if not contract:
+        return None
+    try:
+        return client.get_klines(str(contract["_api_symbol"]), "Min60", config.KLINE_LIMIT)
+    except Exception as exc:
+        print(f"BTC HOURLY UNAVAILABLE | {type(exc).__name__}")
+        return None
+
+
 def run_scan(client: KcexClient) -> tuple[int, int, int]:
     started = time.time()
     deadline = started + max(60, config.SCAN_TIME_BUDGET_SECONDS)
@@ -418,7 +439,7 @@ def run_scan(client: KcexClient) -> tuple[int, int, int]:
         "consensus_rejected": 0, "coverage_rejected": 0,
         "volatility_rejected": 0, "risk_rejected": 0, "early_rejected": 0,
         "quality_rejected": 0, "indicator_rejected": 0, "btc_rejected": 0,
-        "cost_rejected": 0, "corr_capped": 0, "sl_locked": 0,
+        "cost_rejected": 0, "corr_capped": 0, "sl_locked": 0, "trend_rejected": 0,
         "professional_rejected": 0, "composite_rejected": 0, "structure_rejected": 0,
         "cooldown_suppressed": 0, "signals_found": 0, "errors": 0,
         "native_flow_symbols": 0, "external_flow_symbols": 0, "time_budget_cut": 0,
@@ -452,6 +473,7 @@ def run_scan(client: KcexClient) -> tuple[int, int, int]:
     external_flow_symbols = {x[3] for x in candidates[:max(0, config.EXTERNAL_FLOW_MAX_SYMBOLS_PER_SCAN)]} if config.EXTERNAL_FLOW_ENABLED else set()
     external_client = BinanceFuturesMarketData() if external_flow_symbols else None
     block_long, block_short, btc_change = btc_trend_filter(client, contracts)
+    btc_hourly = fetch_btc_hourly(client, contracts)
 
     print(
         f"MARKET INVENTORY | raw_contracts={len(contracts_raw)} active_USDT={len(contracts)} "
@@ -509,6 +531,7 @@ def run_scan(client: KcexClient) -> tuple[int, int, int]:
             candidate, reject, detail = evaluate_symbol(
                 symbol, ticker, candles_5m, candles_15m, candles_1h, flow_data, oi_change,
                 block_long=block_long, block_short=block_short, precheck=precheck,
+                btc_c1h=btc_hourly,
             )
             if candidate is None:
                 stats[reject] += 1
@@ -621,7 +644,7 @@ def run_scan(client: KcexClient) -> tuple[int, int, int]:
         f"native_flow={stats['native_flow_symbols']} external_flow={stats['external_flow_symbols']} "
         f"structure_rejected={stats['structure_rejected']} composite_rejected={stats['composite_rejected']} "
         f"quality_rejected={stats['quality_rejected']} early_rejected={stats['early_rejected']} "
-        f"btc_rejected={stats['btc_rejected']} cost_rejected={stats['cost_rejected']} sl_locked={stats['sl_locked']} corr_capped={stats['corr_capped']} consensus_rejected={stats['consensus_rejected']} "
+        f"btc_rejected={stats['btc_rejected']} cost_rejected={stats['cost_rejected']} trend_rejected={stats['trend_rejected']} sl_locked={stats['sl_locked']} corr_capped={stats['corr_capped']} consensus_rejected={stats['consensus_rejected']} "
         f"volatility_rejected={stats['volatility_rejected']} cooldown={stats['cooldown_suppressed']} "
         f"time_cut={stats['time_budget_cut']} errors={stats['errors']} "
         f"elapsed={time.time() - started:.0f}s"
