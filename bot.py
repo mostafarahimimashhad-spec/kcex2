@@ -1,0 +1,652 @@
+"""KCEX Futures Consensus Signal Scanner (public-data only)."""
+
+from __future__ import annotations
+
+import argparse
+import math
+import sys
+import time
+from typing import Any
+
+import config
+from analysis_engine import (
+    LONG, SHORT, NEUTRAL,
+    build_votes, calculate_consensus, make_risk_levels, entry_quality_filters, score_signal_quality,
+    calculate_master_vote_consensus, indicator_vote_gate, professional_confluence_gate,
+    structural_direction_gate,
+)
+from kcex_client import (
+    KcexAPIError, KcexClient, normalize_symbol, normalize_ticker,
+)
+from state_manager import (
+    get_oi_change, load_state, mark_signal_sent, save_state,
+    signal_is_on_cooldown, symbol_sl_locked, trading_paused,
+)
+from professional_engine import analyze_professional, blend_decision
+from external_flow import BinanceFuturesMarketData, build_kcex_flow_snapshot
+from pipeline import NON_CRYPTO_NO_BTC_FILTER, evaluate_symbol
+from telegram_sender import TelegramRateLimitError, send_message
+from tracker import add_tracked, check_tracked, finalize_close, open_signals, reversal_message
+import signal_log
+from concurrent.futures import ThreadPoolExecutor, TimeoutError as FutureTimeout
+
+
+def contract_symbol(contract: dict[str, Any]) -> str:
+    return str(contract.get("symbol", contract.get("contractCode", ""))).strip()
+
+
+def contract_base(contract: dict[str, Any]) -> str:
+    base = str(contract.get("baseCoin", contract.get("base", ""))).upper().strip()
+    if base:
+        return base
+    normalized = normalize_symbol(contract_symbol(contract))
+    return normalized[:-4] if normalized.endswith("USDT") else normalized
+
+
+def contract_is_active(contract: dict[str, Any]) -> bool:
+    """Use KCEX's state=0 convention; recognize common string status fields."""
+    if "state" in contract and contract.get("state") not in (None, ""):
+        state = contract.get("state")
+        if isinstance(state, bool):
+            return state
+        try:
+            return int(state) == 0
+        except (TypeError, ValueError):
+            pass
+    status = contract.get("status", contract.get("contractStatus"))
+    if status is None or status == "":
+        return True
+    if isinstance(status, bool):
+        return status
+    text = str(status).strip().lower()
+    if text in {"active", "enabled", "online", "trading", "open", "1"}:
+        return True
+    if text in {"inactive", "disabled", "offline", "closed", "suspended", "delisted", "0"}:
+        return False
+    # An unrecognized status should be visible for review, not silently
+    # discarded. Symbol/quote/turnover checks still apply below.
+    return True
+
+
+def eligible_contracts(contracts: list[dict[str, Any]]) -> tuple[dict[str, dict[str, Any]], dict[str, int]]:
+    """Return every active USDT-settled USDT-quoted contract, without allowlisting."""
+    result: dict[str, dict[str, Any]] = {}
+    reasons = {"inactive": 0, "not_usdt_contract": 0, "missing_symbol": 0}
+    for contract in contracts:
+        raw_symbol = contract_symbol(contract)
+        symbol = normalize_symbol(raw_symbol)
+        if not symbol:
+            reasons["missing_symbol"] += 1
+            continue
+        if not contract_is_active(contract):
+            reasons["inactive"] += 1
+            continue
+
+        quote = str(contract.get("quoteCoin", contract.get("quote", ""))).upper().strip()
+        settle = str(contract.get("settleCoin", contract.get("settle", ""))).upper().strip()
+        # If fields are absent, infer only from the explicit USDT symbol suffix.
+        if not quote:
+            quote = "USDT" if symbol.endswith("USDT") else ""
+        if not settle:
+            settle = quote
+        if quote != "USDT" or settle != "USDT" or not symbol.endswith("USDT"):
+            reasons["not_usdt_contract"] += 1
+            continue
+
+        # Keep the original API symbol for kline calls; the normalized symbol
+        # is only used to join contracts and tickers.
+        contract_copy = dict(contract)
+        contract_copy["_api_symbol"] = raw_symbol
+        contract_copy["_base_coin"] = contract_base(contract)
+        result[symbol] = contract_copy
+    return result, reasons
+
+
+def fmt_price(value: float | None) -> str:
+    if value is None:
+        return "نامشخص"
+    try:
+        value = float(value)
+    except (TypeError, ValueError):
+        return "نامشخص"
+    if not math.isfinite(value) or value <= 0:
+        return "نامشخص"
+    if value >= 1000:
+        return f"{value:,.2f}"
+    if value >= 1:
+        return f"{value:.6f}".rstrip("0").rstrip(".")
+    return f"{value:.10f}".rstrip("0").rstrip(".")
+
+
+def fmt_money(value: float | None) -> str:
+    if value is None or not math.isfinite(value):
+        return "نامشخص"
+    if value >= 1_000_000_000:
+        return f"{value / 1_000_000_000:.2f}B"
+    if value >= 1_000_000:
+        return f"{value / 1_000_000:.2f}M"
+    if value >= 1_000:
+        return f"{value / 1_000:.1f}K"
+    return f"{value:.2f}"
+
+
+def signed_pct(value: float) -> str:
+    return f"{value:+.2f}%"
+
+
+def directional_return_pct(direction: str, entry: float, price: float) -> float:
+    """P&L percent in trade direction, not raw price-change direction."""
+    if entry <= 0:
+        return 0.0
+    raw_move = (price / entry - 1.0) * 100.0
+    return raw_move if direction == LONG else -raw_move
+
+
+def recommended_leverage(change_pct: float | None, atr_pct: float) -> int:
+    extreme = change_pct is not None and (
+        change_pct >= config.LONG_EXTREME_CHANGE_PCT
+        or change_pct <= config.SHORT_EXTREME_CHANGE_PCT
+    )
+    if extreme:
+        return config.LEVERAGE_EXTREME
+    if atr_pct >= config.ATR_HIGH_VOL_PCT:
+        return config.LEVERAGE_HIGH_VOL
+    if atr_pct >= config.ATR_MEDIUM_VOL_PCT:
+        return config.LEVERAGE_MEDIUM_VOL
+    return config.LEVERAGE_LOW_VOL
+
+
+TRIGGER_LABELS = {
+    "break_5m": "شکست رنج کوتاه ۵m",
+    "ema9_cross_5m": "کراس EMA9 در ۵m",
+    "rsi_cross_50": "عبور RSI از ۵۰",
+    "squeeze_release_15m": "خروج از فشردگی (Squeeze) ۱۵m",
+}
+
+
+def build_signal_message(
+    symbol: str,
+    ticker: dict[str, Any],
+    consensus: dict[str, Any],
+    votes: dict[str, str | None],
+    metrics: dict[str, float],
+    risk: dict[str, float],
+    oi_change: float | None,
+    priority: str,
+    professional: dict[str, Any] | None = None,
+    decision: dict[str, Any] | None = None,
+    master_vote: dict[str, Any] | None = None,
+    stage: str = "ENTRY",
+    entry_zone: dict[str, float] | None = None,
+    triggers: list[str] | None = None,
+) -> str:
+    """Compact Telegram signal card: one clean early-entry signal (no stand-by stage)."""
+    professional = professional or {}
+    decision = decision or {}
+    master_vote = master_vote or {}
+    direction = str(decision.get("direction") or consensus.get("direction", NEUTRAL))
+    is_long = direction == LONG
+    direction_emoji = "🟢" if is_long else "🔴"
+    entry = float(risk["entry"])
+    change = ticker.get("change_pct")
+    atr_pct = metrics.get("atr_pct", float("nan"))
+    leverage = recommended_leverage(
+        change, atr_pct if isinstance(atr_pct, (int, float)) and math.isfinite(float(atr_pct)) else 99.0
+    )
+    vote_pct = float(master_vote.get("consensus_pct", decision.get("master_consensus_pct", 0.0)) or 0.0)
+    sl_pct = directional_return_pct(direction, entry, float(risk["sl"]))
+    tp_pct = [directional_return_pct(direction, entry, float(risk[f"tp{i}"])) for i in (1, 2, 3)]
+    change_text = signed_pct(float(change)) if isinstance(change, (int, float)) else "ناموجود"
+    evidence = [str(x) for x in professional.get("evidence", []) if x]
+    if not evidence:
+        evidence = [
+            f"ساختار ۱۵m: {'صعودی' if is_long else 'نزولی'}",
+            f"حمایت/مقاومت: {'هم‌جهت با لانگ' if is_long else 'هم‌جهت با شورت'}",
+        ]
+    reasons = "\n".join(f"• {item}" for item in evidence[:3])
+    trigger_text = "، ".join(TRIGGER_LABELS.get(t, t) for t in (triggers or [])) or "—"
+
+    lines = [
+        "━━━━━━━━━━━━━━━━━━━━━━",
+        f"{direction_emoji} <b>KCEX FUTURES | {direction}</b>",
+        f"💠 <b>{symbol}</b>  ·  {priority}",
+        "⚡ سیگنال زودهنگام: ورود همین حالا، در ابتدای حرکت",
+        f"🔔 تریگر: {trigger_text}",
+        "",
+        f"🗳 رأی نهایی وزنی: <b>{vote_pct:.1f}%</b>",
+        "",
+        "<b>🎯 سطوح معامله</b>",
+        f"ورود      │ <code>{fmt_price(entry)}</code>",
+        f"حد ضرر    │ <code>{fmt_price(float(risk['sl']))}</code> <b>({signed_pct(sl_pct)})</b>",
+        f"هدف اول   │ <code>{fmt_price(float(risk['tp1']))}</code> <b>({signed_pct(tp_pct[0])})</b>",
+        f"هدف دوم   │ <code>{fmt_price(float(risk['tp2']))}</code> <b>({signed_pct(tp_pct[1])})</b>",
+        f"هدف سوم   │ <code>{fmt_price(float(risk['tp3']))}</code> <b>({signed_pct(tp_pct[2])})</b>",
+        "",
+        f"📊 تغییر ۲۴ساعته: <b>{change_text}</b>",
+        f"⚙️ اهرم پیشنهادی: <b>{leverage}×</b>",
+        "",
+        "<b>🔎 شواهد اصلی</b>",
+        reasons,
+        "",
+        "📍 خوردن هدف‌ها و حد ضرر به‌صورت خودکار اعلام می‌شود.",
+        "━━━━━━━━━━━━━━━━━━━━━━",
+    ]
+    return "\n".join(lines)
+
+
+def test_api(client: KcexClient) -> None:
+    contracts_raw = client.get_contracts()
+    tickers_raw = client.get_tickers()
+    contracts, contract_reasons = eligible_contracts(contracts_raw)
+    ticker_map: dict[str, dict[str, Any]] = {}
+    for raw in tickers_raw:
+        normalized = normalize_ticker(raw)
+        if normalized:
+            ticker_map[normalized["symbol"]] = normalized
+
+    matched = set(contracts).intersection(ticker_map)
+    liquid_movers: list[tuple[str, float, float]] = []
+    for symbol in matched:
+        ticker = ticker_map[symbol]
+        turnover, change = ticker.get("turnover_usdt"), ticker.get("change_pct")
+        if turnover is not None and turnover >= config.MIN_24H_TURNOVER_USDT and change is not None:
+            if change >= config.LONG_EXTREME_CHANGE_PCT or change <= config.SHORT_EXTREME_CHANGE_PCT:
+                liquid_movers.append((symbol, change, turnover))
+
+    print(f"API base (last successful endpoint): {client.last_base}")
+    print(f"Raw contracts: {len(contracts_raw)} | active USDT contracts: {len(contracts)}")
+    print(f"Contract exclusions: {contract_reasons}")
+    print(f"Raw tickers: {len(tickers_raw)} | normalized tickers: {len(ticker_map)} | symbol matches: {len(matched)}")
+    print(f"Liquid extreme movers (turnover >= {config.MIN_24H_TURNOVER_USDT:,.0f} USDT): {len(liquid_movers)}")
+    for symbol, change, turnover in sorted(liquid_movers, key=lambda x: abs(x[1]), reverse=True)[:30]:
+        print(f"MOVER {symbol}: 24h={change:+.2f}% turnover={turnover:,.0f} USDT")
+
+    btc_contract = contracts.get("BTCUSDT")
+    if not btc_contract:
+        raise KcexAPIError("BTCUSDT was not found among active USDT futures contracts")
+    candles = client.get_klines(str(btc_contract["_api_symbol"]), "Min15", 100)
+    print(f"BTC 15m completed candles: {len(candles)}")
+    print(f"Latest closed BTC candle: {candles[-1]}")
+    print("Public market-data test passed. No order endpoint was called.")
+
+
+
+
+def send_with_retry(text: str) -> None:
+    """Send to Telegram; on a 429 wait the requested time (max 30s) and retry once."""
+    try:
+        send_message(text)
+    except TelegramRateLimitError as exc:
+        wait = min(30, max(1, exc.retry_after))
+        print(f"TELEGRAM RATE LIMIT | waiting {wait}s")
+        time.sleep(wait)
+        send_message(text)
+
+
+def select_candidates(candidates: list[tuple], state: dict[str, Any]) -> list[tuple]:
+    """Always scan the most liquid/extreme names; rotate through the rest each run."""
+    cap = max(1, config.MAX_CANDIDATES_PER_SCAN)
+    if len(candidates) <= cap:
+        return candidates
+    head_n = min(max(0, config.ALWAYS_SCAN_TOP_N), cap)
+    head, tail = candidates[:head_n], candidates[head_n:]
+    take = cap - head_n
+    if take <= 0 or not tail:
+        return head
+    try:
+        cursor = int(state.get("scan_cursor", 0) or 0) % len(tail)
+    except (TypeError, ValueError):
+        cursor = 0
+    rotated = (tail[cursor:] + tail[:cursor])[:take]
+    state["scan_cursor"] = (cursor + take) % len(tail)
+    return head + rotated
+
+
+def fetch_bundle(client: KcexClient, external_client: Any, symbol: str, api_symbol: str,
+                 native_flow_symbols: set[str], external_flow_symbols: set[str]) -> dict[str, Any]:
+    """Network part of one symbol's analysis (runs in a worker thread)."""
+    delay = config.REQUEST_DELAY_SECONDS
+    bundle: dict[str, Any] = {}
+    bundle["c5"] = client.get_klines(api_symbol, "Min5", config.KLINE_LIMIT)
+    time.sleep(delay)
+    bundle["c15"] = client.get_klines(api_symbol, "Min15", config.KLINE_LIMIT)
+    time.sleep(delay)
+    bundle["c1h"] = client.get_klines(api_symbol, "Min60", config.KLINE_LIMIT)
+    bundle["depth"] = bundle["trades"] = None
+    if symbol in native_flow_symbols:
+        try:
+            bundle["depth"] = client.get_orderbook(api_symbol, 50)
+            time.sleep(delay)
+            bundle["trades"] = client.get_recent_trades(api_symbol)
+        except Exception as flow_exc:
+            print(f"KCEX FLOW UNAVAILABLE | {symbol}: {type(flow_exc).__name__}")
+    bundle["external"] = {}
+    if external_client is not None and symbol in external_flow_symbols:
+        try:
+            bundle["external"] = external_client.get_snapshot(symbol)
+        except Exception as flow_exc:
+            print(f"EXTERNAL FLOW UNAVAILABLE | {symbol}: {type(flow_exc).__name__}")
+    return bundle
+
+
+def merge_flow(ticker: dict[str, Any], state: dict[str, Any], symbol: str,
+               depth: Any, trades: Any, external_flow: dict[str, Any]) -> tuple[dict[str, Any], float | None, dict[str, Any]]:
+    native_flow = build_kcex_flow_snapshot(ticker, depth, trades)
+    oi_change = get_oi_change(state, symbol, ticker.get("open_interest"))
+    if oi_change is not None:
+        native_flow["oi_change_pct"] = oi_change
+        if "KCEX_NATIVE" not in native_flow.setdefault("sources", []):
+            native_flow["sources"].append("KCEX_NATIVE")
+    flow_data = dict(native_flow)
+    if external_flow.get("cvd_ratio") is not None:
+        flow_data["cvd_ratio"] = external_flow["cvd_ratio"]
+    if external_flow.get("trade_count") is not None:
+        flow_data["trade_count"] = external_flow["trade_count"]
+    if native_flow.get("native_cvd_ratio") is not None:
+        flow_data["last_trade_time"] = native_flow.get("native_last_trade_time")
+    elif external_flow.get("cvd_ratio") is not None:
+        flow_data["last_trade_time"] = external_flow.get("last_trade_time")
+    if external_flow.get("depth_imbalance") is not None:
+        flow_data["depth_imbalance"] = external_flow["depth_imbalance"]
+    if native_flow.get("funding_rate") is None and external_flow.get("funding_rate") is not None:
+        flow_data["funding_rate"] = external_flow["funding_rate"]
+    if native_flow.get("oi_change_pct") is None and external_flow.get("oi_change_pct") is not None:
+        flow_data["oi_change_pct"] = external_flow["oi_change_pct"]
+    if native_flow.get("native_trade_count") is not None:
+        flow_data["native_trade_count"] = native_flow["native_trade_count"]
+    if external_flow.get("long_short_ratio") is not None:
+        flow_data["long_short_ratio"] = external_flow["long_short_ratio"]
+    sources = list(native_flow.get("sources", []))
+    if external_flow.get("available"):
+        sources.append("BINANCE_UM")
+    flow_data["sources"] = list(dict.fromkeys(sources))
+    flow_data["external_reference"] = external_flow if external_flow else None
+    return flow_data, oi_change, native_flow
+
+
+def btc_trend_filter(client: KcexClient, contracts: dict[str, dict[str, Any]]) -> tuple[bool, bool, float | None]:
+    """Return (block_long, block_short, btc_1h_change_pct)."""
+    if not config.BTC_FILTER_ENABLED:
+        return False, False, None
+    contract = contracts.get("BTCUSDT")
+    if not contract:
+        return False, False, None
+    try:
+        candles = client.get_klines(str(contract["_api_symbol"]), "Min15", 40)
+        change = (float(candles[-1]["close"]) / float(candles[-5]["close"]) - 1.0) * 100.0
+    except Exception as exc:
+        print(f"BTC FILTER UNAVAILABLE | {type(exc).__name__}")
+        return False, False, None
+    return change <= -config.BTC_FILTER_MOVE_PCT, change >= config.BTC_FILTER_MOVE_PCT, change
+
+
+def run_scan(client: KcexClient) -> tuple[int, int, int]:
+    started = time.time()
+    deadline = started + max(60, config.SCAN_TIME_BUDGET_SECONDS)
+    state = load_state()
+    contracts_raw = client.get_contracts()
+    ticker_raw = client.get_tickers()
+    contracts, contract_reasons = eligible_contracts(contracts_raw)
+
+    tickers_by_symbol: dict[str, dict[str, Any]] = {}
+    for raw in ticker_raw:
+        normalized = normalize_ticker(raw)
+        if not normalized:
+            continue
+        old = tickers_by_symbol.get(normalized["symbol"])
+        if old is None or (normalized.get("timestamp") or 0) >= (old.get("timestamp") or 0):
+            tickers_by_symbol[normalized["symbol"]] = normalized
+
+    # 1) Follow up on open signals first: announce TP / SL hits.
+    tracked_events = 0
+    if config.TRACKING_ENABLED:
+        try:
+            tracked_events = check_tracked(state, client, tickers_by_symbol, send_with_retry)
+            save_state(state)
+        except Exception as exc:
+            print(f"TRACKING ERROR | {type(exc).__name__}: {exc}")
+
+    if trading_paused(state):
+        print("SIGNALS PAUSED | loss-streak circuit breaker active; tracking only")
+        save_state(state)
+        return 0, 0, 0
+
+    stats = {
+        "contracts_active_usdt": len(contracts), "ticker_matched": 0,
+        "ticker_missing": 0, "turnover_missing": 0, "below_turnover": 0,
+        "change_missing": 0, "candidates": 0, "analyzed": 0,
+        "consensus_rejected": 0, "coverage_rejected": 0,
+        "volatility_rejected": 0, "risk_rejected": 0, "early_rejected": 0,
+        "quality_rejected": 0, "indicator_rejected": 0, "btc_rejected": 0,
+        "cost_rejected": 0, "corr_capped": 0, "sl_locked": 0,
+        "professional_rejected": 0, "composite_rejected": 0, "structure_rejected": 0,
+        "cooldown_suppressed": 0, "signals_found": 0, "errors": 0,
+        "native_flow_symbols": 0, "external_flow_symbols": 0, "time_budget_cut": 0,
+    }
+
+    candidates: list[tuple[int, float, float, str, dict[str, Any], dict[str, Any]]] = []
+    for symbol, contract in contracts.items():
+        ticker = tickers_by_symbol.get(symbol)
+        if ticker is None:
+            stats["ticker_missing"] += 1
+            continue
+        stats["ticker_matched"] += 1
+        turnover, change = ticker.get("turnover_usdt"), ticker.get("change_pct")
+        if turnover is None:
+            stats["turnover_missing"] += 1
+            continue
+        if turnover < config.MIN_24H_TURNOVER_USDT:
+            stats["below_turnover"] += 1
+            continue
+        if change is None:
+            stats["change_missing"] += 1
+            continue
+        extreme = change >= config.LONG_EXTREME_CHANGE_PCT or change <= config.SHORT_EXTREME_CHANGE_PCT
+        priority = 1 if extreme else 0
+        candidates.append((priority, turnover, abs(change), symbol, ticker, contract))
+
+    candidates.sort(key=lambda item: (item[0], item[1], item[2]), reverse=True)
+    stats["candidates"] = len(candidates)
+    candidates = select_candidates(candidates, state)
+    native_flow_symbols = {x[3] for x in candidates[:max(0, config.NATIVE_FLOW_MAX_SYMBOLS_PER_SCAN)]}
+    external_flow_symbols = {x[3] for x in candidates[:max(0, config.EXTERNAL_FLOW_MAX_SYMBOLS_PER_SCAN)]} if config.EXTERNAL_FLOW_ENABLED else set()
+    external_client = BinanceFuturesMarketData() if external_flow_symbols else None
+    block_long, block_short, btc_change = btc_trend_filter(client, contracts)
+
+    print(
+        f"MARKET INVENTORY | raw_contracts={len(contracts_raw)} active_USDT={len(contracts)} "
+        f"exclusions={contract_reasons} tickers={len(tickers_by_symbol)} "
+        f"matched={stats['ticker_matched']} scanning={len(candidates)}/{stats['candidates']} "
+        f"btc_1h={'n/a' if btc_change is None else f'{btc_change:+.2f}%'} tracked_events={tracked_events}"
+    )
+
+    signal_candidates: list[dict[str, Any]] = []
+    executor = ThreadPoolExecutor(max_workers=config.FETCH_WORKERS)
+    futures = {}
+    for _priority, _turnover, _abs_change, symbol, ticker, contract in candidates:
+        futures[symbol] = executor.submit(
+            fetch_bundle, client, external_client, symbol, str(contract["_api_symbol"]),
+            native_flow_symbols, external_flow_symbols,
+        )
+
+    for _priority, _turnover, _abs_change, symbol, ticker, contract in candidates:
+        remaining = deadline - time.time()
+        if remaining <= 0:
+            stats["time_budget_cut"] = 1
+            print("TIME BUDGET REACHED | remaining symbols skipped this run")
+            break
+        try:
+            api_symbol = str(contract["_api_symbol"])
+            try:
+                bundle = futures[symbol].result(timeout=remaining)
+            except FutureTimeout:
+                stats["time_budget_cut"] = 1
+                print("TIME BUDGET REACHED | remaining symbols skipped this run")
+                break
+            candles_5m, candles_15m, candles_1h = bundle["c5"], bundle["c15"], bundle["c1h"]
+            stats["analyzed"] += 1
+
+            flow_data, oi_change, native_flow = merge_flow(
+                ticker, state, symbol, bundle["depth"], bundle["trades"], bundle["external"] or {}
+            )
+            if native_flow.get("available"):
+                stats["native_flow_symbols"] += 1
+            if (bundle["external"] or {}).get("available"):
+                stats["external_flow_symbols"] += 1
+
+            def precheck(direction: str) -> str | None:
+                # No duplicates: SL lock, cooldown, or an identical trade still open.
+                open_same = any(
+                    s.get("symbol") == symbol and s.get("direction") == direction
+                    for s in open_signals(state).values()
+                )
+                if symbol_sl_locked(state, symbol):
+                    return "sl_locked"
+                if open_same or signal_is_on_cooldown(state, symbol, direction):
+                    return "cooldown_suppressed"
+                return None
+
+            candidate, reject, detail = evaluate_symbol(
+                symbol, ticker, candles_5m, candles_15m, candles_1h, flow_data, oi_change,
+                block_long=block_long, block_short=block_short, precheck=precheck,
+            )
+            if candidate is None:
+                stats[reject] += 1
+                if reject in ("structure_rejected", "quality_rejected", "cost_rejected") and detail:
+                    print(f"{reject.upper()} | {symbol} {detail}")
+                continue
+            candidate["api_symbol"] = api_symbol
+            signal_candidates.append(candidate)
+            stats["signals_found"] += 1
+            print(
+                f"SIGNAL CANDIDATE | {symbol} {candidate['direction']} "
+                f"votes={candidate['master_vote'].get('consensus_pct', 0.0):.1f}% "
+                f"triggers={candidate['triggers']} quality={candidate['quality_score']:.1f}/100"
+            )
+        except Exception as exc:
+            stats["errors"] += 1
+            print(f"ANALYSIS ERROR | {symbol}: {type(exc).__name__}: {exc}")
+    executor.shutdown(wait=False, cancel_futures=True)
+
+    signal_candidates.sort(
+        key=lambda item: (
+            float(item.get("master_vote", {}).get("consensus_pct", 0.0)),
+            float(item.get("quality_score", 0.0)),
+            float(item["decision"].get("confidence", 0.0)),
+            float(item["ticker"].get("turnover_usdt") or 0.0),
+        ),
+        reverse=True,
+    )
+    # Hard cap: never more than four market signals per scan.
+    max_send = min(4, config.MAX_SIGNALS_PER_SCAN)
+    open_by_direction = {LONG: 0, SHORT: 0}
+    for open_sig in open_signals(state).values():
+        if open_sig.get("direction") in open_by_direction:
+            open_by_direction[open_sig["direction"]] += 1
+    signals_to_send = []
+    for item in signal_candidates:
+        if len(signals_to_send) >= max_send:
+            break
+        if open_by_direction.get(item["direction"], 0) >= config.MAX_OPEN_SAME_DIRECTION:
+            stats["corr_capped"] += 1
+            continue
+        open_by_direction[item["direction"]] = open_by_direction.get(item["direction"], 0) + 1
+        signals_to_send.append(item)
+    if len(signal_candidates) > len(signals_to_send):
+        print(f"TOP-4 | sent_limit={len(signals_to_send)} held_back={len(signal_candidates) - len(signals_to_send)} corr_capped={stats['corr_capped']}")
+
+    sent = 0
+    for item in signals_to_send:
+        symbol, direction = item["symbol"], item["direction"]
+        message = build_signal_message(
+            symbol, item["ticker"], item["consensus"], item["votes"],
+            item["metrics"], item["risk"], item["oi_change"], item["priority"],
+            professional=item["professional"], decision=item["decision"],
+            master_vote=item["master_vote"], triggers=item.get("triggers"),
+        )
+        try:
+            # Opposite trade still open on this symbol: suggest closing it first.
+            for key, old in list(open_signals(state).items()):
+                if old.get("symbol") == symbol and old.get("direction") != direction:
+                    live = float(item["ticker"].get("last_price") or item["risk"]["entry"])
+                    if config.NOTIFY_REVERSAL:
+                        try:
+                            send_with_retry(reversal_message(old, direction, live))
+                        except Exception as rev_exc:
+                            print(f"REVERSAL TELEGRAM ERROR | {symbol}: {type(rev_exc).__name__}")
+                    old["status"] = "closed"
+                    old["result"] = "REVERSED"
+                    old["closed_at"] = time.time()
+                    old["rev"] = time.time()
+                    finalize_close(key, old, live)
+            send_with_retry(message)
+            mark_signal_sent(state, symbol, direction)
+            if config.TRACKING_ENABLED:
+                track_id = add_tracked(state, symbol, item["api_symbol"], direction, item["risk"])
+                try:
+                    m = item["metrics"]
+                    tk = item["ticker"]
+                    rk = item["risk"]
+                    signal_log.add_open({
+                        "id": track_id, "symbol": symbol, "group": signal_log.symbol_group(symbol),
+                        "direction": direction, "entry": rk["entry"], "sl": rk["sl"],
+                        "tp1": rk["tp1"], "tp2": rk["tp2"], "tp3": rk["tp3"],
+                        "risk_pct": f"{rk['risk_pct']:.3f}",
+                        "votes_pct": f"{float(item['master_vote'].get('consensus_pct', 0.0)):.1f}",
+                        "quality": f"{float(item.get('quality_score', 0.0)):.1f}",
+                        "triggers": "|".join(item.get("triggers") or []),
+                        "atr_pct": f"{float(m.get('atr_pct', 0.0) or 0.0):.3f}",
+                        "btc_1h_pct": "" if btc_change is None else f"{btc_change:.2f}",
+                        "turnover_usdt": int(tk.get("turnover_usdt") or 0),
+                        "change_24h_pct": "" if tk.get("change_pct") is None else f"{float(tk['change_pct']):.2f}",
+                        "spread_pct": f"{float(m.get('spread_pct', 0.0) or 0.0):.4f}",
+                        "cost_ratio": f"{float(m.get('cost_ratio', 0.0) or 0.0):.3f}",
+                    })
+                except Exception as log_exc:
+                    print(f"SIGNAL LOG ERROR | {symbol}: {type(log_exc).__name__}: {log_exc}")
+            print(f"SIGNAL SENT | {symbol} {direction} entry={item['risk']['entry']:.8g}")
+            save_state(state)
+            sent += 1
+            time.sleep(config.TELEGRAM_SEND_DELAY_SECONDS)
+        except Exception as exc:
+            stats["errors"] += 1
+            print(f"TELEGRAM ERROR | {symbol}: {type(exc).__name__}: {exc}")
+
+    save_state(state)
+    print(
+        "SCAN COMPLETE | "
+        f"active_USDT={stats['contracts_active_usdt']} matched={stats['ticker_matched']} "
+        f"candidates={stats['candidates']} analyzed={stats['analyzed']} "
+        f"signals_found={stats['signals_found']} sent={sent} tracked_events={tracked_events} "
+        f"native_flow={stats['native_flow_symbols']} external_flow={stats['external_flow_symbols']} "
+        f"structure_rejected={stats['structure_rejected']} composite_rejected={stats['composite_rejected']} "
+        f"quality_rejected={stats['quality_rejected']} early_rejected={stats['early_rejected']} "
+        f"btc_rejected={stats['btc_rejected']} cost_rejected={stats['cost_rejected']} sl_locked={stats['sl_locked']} corr_capped={stats['corr_capped']} consensus_rejected={stats['consensus_rejected']} "
+        f"volatility_rejected={stats['volatility_rejected']} cooldown={stats['cooldown_suppressed']} "
+        f"time_cut={stats['time_budget_cut']} errors={stats['errors']} "
+        f"elapsed={time.time() - started:.0f}s"
+    )
+    return stats["analyzed"], sent, stats["errors"]
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument(
+        "--test-api", action="store_true",
+        help="test public contract/ticker coverage and BTC 15m candles",
+    )
+    args = parser.parse_args()
+    client = KcexClient()
+    try:
+        if args.test_api:
+            test_api(client)
+            return 0
+        run_scan(client)
+        return 0
+    except Exception as exc:
+        print(f"BOT ERROR: {type(exc).__name__}: {exc}", file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -1,0 +1,35 @@
+آزمایش فیلتر کیفیت سیگنال — فقط بک‌تست
+
+هدف
+امتیاز quality_score از قبل در pipeline محاسبه می‌شد، اما در بک‌تست فقط بعد از consensus برای مرتب‌سازی استفاده می‌شد و حداقل امتیاز لازم برای ورود نداشت. این آزمایش، سیگنال‌های زیر حد کیفیت را فقط در مسیر بک‌تست رد می‌کند.
+
+ایمنی
+- هیچ تغییری در bot.py، tracker.py، config.py یا مسیر ارسال سیگنال زنده اعمال نشده است.
+- مقدار پیش‌فرض --min-quality-score برابر صفر است؛ بنابراین اجرای عادی بک‌تست همان رفتار قبلی را حفظ می‌کند.
+- فقط وقتی آستانه‌ای بزرگ‌تر از صفر بدهید، فیلتر آزمایشی فعال می‌شود.
+
+اجرای مقایسه روی داده و بازه یکسان
+ابتدا یک timestamp ثابت بگیرید و همان را در تمام اجراها استفاده کنید:
+   END_TIME=$(date +%s)
+
+1) نسخه پایه:
+   python backtest.py --days 30 --symbols 40 --step-min 15 --end-time $END_TIME --out backtest_baseline
+2) آزمایش آستانه 55:
+   python backtest.py --days 30 --symbols 40 --step-min 15 --end-time $END_TIME --min-quality-score 55 --out backtest_q55
+3) آزمایش آستانه 60:
+   python backtest.py --days 30 --symbols 40 --step-min 15 --end-time $END_TIME --min-quality-score 60 --out backtest_q60
+4) آزمایش آستانه 65:
+   python backtest.py --days 30 --symbols 40 --step-min 15 --end-time $END_TIME --min-quality-score 65 --out backtest_q65
+5) آزمایش آستانه 70:
+   python backtest.py --days 30 --symbols 40 --step-min 15 --end-time $END_TIME --min-quality-score 70 --out backtest_q70
+
+مقایسه
+برای انتخاب نسخه بهتر فقط TP1 rate را ملاک نگیرید. این موارد را مقایسه کنید:
+- total_net_r و avg_net_r
+- profit_factor
+- max_drawdown_r
+- تعداد معاملات و تعداد ردشده‌ها با quality_floor_rejected
+- نتیجه جداگانه LONG و SHORT و گروه‌های نماد
+
+هشدار روش‌شناسی
+این تغییر هنوز با داده تاریخی واقعیِ همان 30 روز تأیید نشده است. ابتدا همه نسخه‌ها را روی یک بازه یکسان اجرا کنید، سپس آستانه منتخب را روی یک بازه زمانی جداگانه و دست‌نخورده آزمایش کنید. امتیاز کیفیت احتمال برد نیست و بهترشدن بک‌تست تضمین آینده نیست.
