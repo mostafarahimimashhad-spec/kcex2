@@ -1,6 +1,9 @@
 name: KCEX Six-Month Backtest
 
 on:
+  push:
+    branches:
+      - main
   workflow_dispatch:
     inputs:
       days:
@@ -54,10 +57,10 @@ jobs:
         run: |
           END_TIME=$(date -u +%s)
           python -u backtest.py \
-            --days "${{ inputs.days }}" \
-            --symbols "${{ inputs.symbols }}" \
-            --step-min "${{ inputs.step_min }}" \
-            --min-quality-score "${{ inputs.min_quality_score }}" \
+            --days "${{ inputs.days || '180' }}" \
+            --symbols "${{ inputs.symbols || '40' }}" \
+            --step-min "${{ inputs.step_min || '15' }}" \
+            --min-quality-score "${{ inputs.min_quality_score || '0' }}" \
             --end-time "$END_TIME" \
             --out backtest_out \
             --telegram
