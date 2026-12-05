@@ -1,0 +1,70 @@
+
+name: KCEX Six-Month Backtest
+
+on:
+  workflow_dispatch:
+    inputs:
+      days:
+        description: "Historical replay period"
+        default: "180"
+        type: string
+      symbols:
+        description: "Number of top-turnover symbols"
+        default: "40"
+        type: string
+      step_min:
+        description: "Scan interval in minutes"
+        default: "15"
+        type: string
+      min_quality_score:
+        description: "Quality filter (0 = baseline)"
+        default: "0"
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: kcex-six-month-backtest
+  cancel-in-progress: false
+
+jobs:
+  backtest:
+    name: Run Historical Backtest
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+
+      - name: Setup Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Run 180-day backtest
+        run: |
+          END_TIME=$(date -u +%s)
+
+          python -u backtest.py \
+            --days "${{ inputs.days }}" \
+            --symbols "${{ inputs.symbols }}" \
+            --step-min "${{ inputs.step_min }}" \
+            --min-quality-score "${{ inputs.min_quality_score }}" \
+            --end-time "$END_TIME" \
+            --out backtest_out
+
+      - name: Upload Backtest Report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: KCEX-Backtest-Report
+          path: backtest_out/
+          if-no-files-found: warn
+          retention-days: 30
