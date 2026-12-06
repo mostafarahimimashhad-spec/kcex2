@@ -1,33 +1,33 @@
 {
   "open_interest": {
-    "BTCUSDT": 270844140.0,
-    "ETHUSDT": 491129766.0,
-    "SOLUSDT": 447869570.0,
-    "CKBUSDT": 17030308.0,
-    "BNBUSDT": 1404328.0,
-    "ZECUSDT": 487425.0,
-    "DOGEUSDT": 25705894.0,
-    "ANTUSDT": 4296800.0,
+    "BTCUSDT": 293916952.0,
+    "ETHUSDT": 506716326.0,
+    "SOLUSDT": 450370890.0,
+    "CKBUSDT": 17062900.0,
+    "BNBUSDT": 1410040.0,
+    "ZECUSDT": 543000.0,
+    "DOGEUSDT": 25873194.0,
+    "ANTUSDT": 4298350.0,
     "HYPEUSDT": 768794.0,
-    "SOXLUSDT": 124269000.0,
+    "SOXLUSDT": 124486950.0,
     "BCHUSDT": 1404815.0,
     "XRPUSDT": 827880.0,
-    "STRKUSDT": 73775846.0,
+    "STRKUSDT": 76150144.0,
     "SNDKUSDT": 339455100.0,
     "QNTUSDT": 35577.0,
-    "NVDAUSDT": 14503600.0,
+    "NVDAUSDT": 17378620.0,
     "NEARUSDT": 1701339.0,
     "PEPEUSDT": 55963963.0,
     "SKHYNIXUSDT": 225818.0,
     "BTWUSDT": 6478.0,
     "SOXSUSDT": 211503.0,
-    "PONSUSDT": 7367.0,
+    "PONSUSDT": 7376.0,
     "FIGHTUSDT": 71527.0,
     "ENAUSDT": 7598151.0,
     "PUMPFUNUSDT": 5885308.0,
     "LINKUSDT": 3931541.0,
     "SPCXUSDT": 3258390.0,
-    "TRUMPUSDT": 14862989.0,
+    "TRUMPUSDT": 14962912.0,
     "EVAAUSDT": 752103.0,
     "MSTRUSDT": 1557381.0,
     "AAPLUSDT": 404732.0,
@@ -50,19 +50,19 @@
     "WLDUSDT": 20130171.0,
     "DATAUSDT": 1688.0,
     "VVVUSDT": 287714.0,
-    "COMPUSDT": 91417.0,
+    "COMPUSDT": 94689.0,
     "ADAUSDT": 4645144.0,
     "XAGUSDT": 30287902.0,
     "XPLUSDT": 11491099.0,
     "HBARUSDT": 3819130.0,
-    "KORUUSDT": 102607612.0,
+    "KORUUSDT": 102608430.0,
     "BULLAUSDT": 3903178.0,
     "MUBARAKUSDT": 278722.0,
     "AVAAIUSDT": 3213095.0,
     "PAXGUSDT": 296329.0,
     "ARBUSDT": 43083008.0,
     "INJUSDT": 5506396.0,
-    "ALGOUSDT": 3671372.0,
+    "ALGOUSDT": 3711614.0,
     "ESPORTSUSDT": 9564807.0
   },
   "signals": {},
@@ -73,10 +73,10 @@
   "pause_until": 0.0,
   "loss_streak": 0,
   "scan_cursor": 0,
-  "last_scan_at": 1796588654.695984,
-  "updated_at": 1796588669,
+  "last_scan_at": 1796591848.5309758,
+  "updated_at": 1796591855,
   "news_intelligence": {
-    "fetched_at": 1796588658.7544472,
+    "fetched_at": 1796591850.8374,
     "items": [
       {
         "source": "CoinDesk",
@@ -752,24 +752,6 @@
         "summary": "Starknet targets a Q1 2027 mainnet launch as crypto industry leaders seek access to undisclosed findings on cryptographic vulnerabilities.",
         "url": "https://cointelegraph.com/news/strk-jumps-starknet-quantum-resistant-l1-nikita-bier?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
         "published_at": 1796335104.0
-      },
-      {
-        "source": "Decrypt",
-        "category": "news",
-        "trust": 0.7,
-        "title": "'Code Red': Coinbase CEO Orders Employees to Accelerate Post-Quantum Protections",
-        "summary": "Coinbase is making quantum-resistant security its top priority after a U.S. intelligence warning rattled crypto markets, despite CEO Brian Armstrong saying customer assets face no immediate threat from recent discoveries.",
-        "url": "https://decrypt.co/384535/code-red-coinbase-ceo-orders-employees-accelerate-post-quantum",
-        "published_at": 1796332562.0
-      },
-      {
-        "source": "Decrypt",
-        "category": "news",
-        "trust": 0.7,
-        "title": "Zcash Pumps as Bitcoin Crashes, With a Quantum-Safe Upgrade Due in Weeks",
-        "summary": "Zakura’s proposed “Bonsai” signature scheme, which developers reached broad consensus to deploy in December, sent ZEC up 17% even as Bitcoin plunged to a multi-year low on the same quantum fears.",
-        "url": "https://decrypt.co/384534/zcash-pumps-bitcoin-crashes-quantum-safe-upgrade",
-        "published_at": 1796330188.0
       }
     ],
     "fear_greed": {
@@ -785,7 +767,7 @@
       "Reddit Ethereum:HTTPError"
     ],
     "feed_count": 9,
-    "headline_count": 77
+    "headline_count": 75
   },
   "last_signal_or_heartbeat_at": 1796588668.8669107
 }
