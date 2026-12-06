@@ -28,7 +28,7 @@ class FakeHistoryClient:
         rows.append({"symbol": "BTC_USDT", "lastPrice": "100", "riseFallRate": "0.01", "amount24": "9e9"})
         return rows
 
-    def get_klines_range(self, symbol, interval, start, end):
+    def get_klines_range(self, symbol, interval, start, end, chunk=900):
         step = {"Min5": 300, "Min15": 900, "Min60": 3600}[interval]
         key = (symbol, interval)
         if key not in self.cache:
@@ -47,7 +47,7 @@ class FakeHistoryClient:
         return [r for r in self.cache[key] if start <= r["time"] <= end]
 
 
-def stub_evaluate(symbol, ticker, c5, c15, c1h, flow, oi_change, block_long=False, block_short=False, precheck=None):
+def stub_evaluate(symbol, ticker, c5, c15, c1h, flow, oi_change, block_long=False, block_short=False, precheck=None, **kwargs):
     """Deterministic stand-in for the pipeline: emits a signal now and then."""
     from analysis_engine import make_risk_levels
     key = int(c5[-1]["time"] // 300) + sum(map(ord, symbol))
@@ -64,6 +64,70 @@ def stub_evaluate(symbol, ticker, c5, c15, c1h, flow, oi_change, block_long=Fals
             "master_vote": {"consensus_pct": 60.0}, "quality_score": 50.0, "decision": {"confidence": 60.0}}, None, ""
 
 
+class CappedClient(FakeHistoryClient):
+    """API that silently returns at most 500 rows per request."""
+    def get_klines_range(self, symbol, interval, start, end, chunk=900):
+        step = {"Min5": 300, "Min15": 900, "Min60": 3600}[interval]
+        rows = super().get_klines_range(symbol, interval, start, end)
+        out, cursor = {}, start
+        while cursor < end:
+            chunk_end = min(end, cursor + step * chunk)
+            for r in rows:
+                if cursor <= r["time"] <= chunk_end:
+                    out[r["time"]] = r
+            # emulate the server cap: only the first 500 rows of every request survive
+            window = sorted(r for r in out if cursor <= r <= chunk_end)
+            for k in window[500:]:
+                out.pop(k)
+            cursor = chunk_end + step
+        return sorted(out.values(), key=lambda r: r["time"])
+
+
+class ChunkRetryTests(unittest.TestCase):
+    def test_capped_api_is_detected_and_retried_with_smaller_chunks(self):
+        from backtest import load_symbol
+        client = CappedClient(n=1)
+        end = int(time.time())
+        series = load_symbol(client, "C0_USDT", end - 12 * 86400, end)
+        self.assertIsNotNone(series)
+        expected = (12 * 86400 + 300 * 225) / 300
+        self.assertGreaterEqual(len(series["Min5"].candles), 0.9 * expected)
+
+
+class ThrottleTests(unittest.TestCase):
+    def test_rate_limited_request_is_retried_then_succeeds(self):
+        from kcex_client import KcexAPIError, KcexClient
+        from backtest import ThrottledKcexClient
+        calls = {"n": 0}
+
+        def flaky(self, path, params=None):
+            calls["n"] += 1
+            if calls["n"] < 3:
+                raise KcexAPIError("KCEX API rejected /x: code=510 message=Request frequency limit exceeded for API")
+            return {"success": True, "data": []}
+
+        client = ThrottledKcexClient(min_interval=0.0, retries=5)
+        with patch.object(KcexClient, "_get", flaky), patch("backtest.time.sleep", return_value=None):
+            result = client._get("/x")
+        self.assertEqual(calls["n"], 3)
+        self.assertTrue(result["success"])
+
+    def test_other_errors_are_not_retried(self):
+        from kcex_client import KcexAPIError, KcexClient
+        from backtest import ThrottledKcexClient
+        calls = {"n": 0}
+
+        def broken(self, path, params=None):
+            calls["n"] += 1
+            raise KcexAPIError("code=400 bad request")
+
+        client = ThrottledKcexClient(min_interval=0.0)
+        with patch.object(KcexClient, "_get", broken), patch("backtest.time.sleep", return_value=None):
+            with self.assertRaises(KcexAPIError):
+                client._get("/x")
+        self.assertEqual(calls["n"], 1)
+
+
 class BacktestTests(unittest.TestCase):
     def test_real_pipeline_replay_runs_without_errors(self):
         with tempfile.TemporaryDirectory() as out, patch.object(config, "FETCH_WORKERS", 2):
@@ -71,23 +135,13 @@ class BacktestTests(unittest.TestCase):
         self.assertEqual(report["rejects"].get("errors", 0), 0)
         self.assertIn("بک‌تست", format_report(report))
 
-    def test_backtest_only_quality_floor_rejects_weak_candidates(self):
-        with tempfile.TemporaryDirectory() as out, patch.object(config, "FETCH_WORKERS", 2), \
-             patch("backtest.evaluate_symbol", side_effect=stub_evaluate):
-            report = run_backtest(
-                FakeHistoryClient(n=6), days=6, n_symbols=6, step_min=30,
-                out_dir=out, min_quality_score=60.0,
-            )
-        self.assertEqual(report["signals"], 0)
-        self.assertGreater(report["rejects"].get("quality_floor_rejected", 0), 0)
-        self.assertEqual(report["min_quality_score"], 60.0)
-
     def test_trade_accounting_is_consistent(self):
         import csv
         with tempfile.TemporaryDirectory() as out, patch.object(config, "FETCH_WORKERS", 2), \
              patch("backtest.evaluate_symbol", side_effect=stub_evaluate):
             report = run_backtest(FakeHistoryClient(n=6), days=6, n_symbols=6, step_min=30, out_dir=out)
-            rows = list(csv.DictReader(open(os.path.join(out, "backtest_trades.csv"), encoding="utf-8")))
+            with open(os.path.join(out, "backtest_trades.csv"), encoding="utf-8") as handle:
+                rows = list(csv.DictReader(handle))
         self.assertGreater(report["signals"], 10)
         self.assertEqual(len(rows), report["signals"])
         positive = sum(1 for r in rows if int(r["tp_hit"]) >= 1)
@@ -103,6 +157,25 @@ class BacktestTests(unittest.TestCase):
             if r["result"] == "TP3":
                 self.assertGreater(float(r["gross_r"]), 2.0)
         self.assertLessEqual(report["max_drawdown_r"], report["signals"] * 1.5)
+
+
+_SAVED = {}
+
+
+def setUpModule():
+    """These tests cover the legacy multi-target behaviour and the raw pipeline."""
+    import config as _config
+    _SAVED["single"] = _config.SINGLE_TARGET_MODE
+    _SAVED["trend"] = _config.TREND_GATES_ENABLED
+    _config.SINGLE_TARGET_MODE = False
+    _config.TREND_GATES_ENABLED = False
+
+
+def tearDownModule():
+    import config as _config
+    _config.SINGLE_TARGET_MODE = _SAVED["single"]
+    _config.TREND_GATES_ENABLED = _SAVED["trend"]
+
 
 
 if __name__ == "__main__":

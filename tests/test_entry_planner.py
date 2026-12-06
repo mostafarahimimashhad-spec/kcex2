@@ -53,5 +53,24 @@ class EarlyEntryTests(unittest.TestCase):
         self.assertIsNone(make_early_entry(LONG, c5, c15, 0.1, 98.5, 110.0, live_price=100.62))
 
 
+_SAVED = {}
+
+
+def setUpModule():
+    """These tests cover the legacy multi-target behaviour and the raw pipeline."""
+    import config as _config
+    _SAVED["single"] = _config.SINGLE_TARGET_MODE
+    _SAVED["trend"] = _config.TREND_GATES_ENABLED
+    _config.SINGLE_TARGET_MODE = False
+    _config.TREND_GATES_ENABLED = False
+
+
+def tearDownModule():
+    import config as _config
+    _config.SINGLE_TARGET_MODE = _SAVED["single"]
+    _config.TREND_GATES_ENABLED = _SAVED["trend"]
+
+
+
 if __name__ == "__main__":
     unittest.main()

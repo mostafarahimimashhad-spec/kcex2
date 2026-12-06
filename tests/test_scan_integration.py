@@ -120,5 +120,24 @@ class ScanIntegrationTests(unittest.TestCase):
         self.assertFalse(any(key in state for key in ("radar_watchlist", "discovery_signals", "pending_setups")))
 
 
+_SAVED = {}
+
+
+def setUpModule():
+    """These tests cover the legacy multi-target behaviour and the raw pipeline."""
+    import config as _config
+    _SAVED["single"] = _config.SINGLE_TARGET_MODE
+    _SAVED["trend"] = _config.TREND_GATES_ENABLED
+    _config.SINGLE_TARGET_MODE = False
+    _config.TREND_GATES_ENABLED = False
+
+
+def tearDownModule():
+    import config as _config
+    _config.SINGLE_TARGET_MODE = _SAVED["single"]
+    _config.TREND_GATES_ENABLED = _SAVED["trend"]
+
+
+
 if __name__ == "__main__":
     unittest.main()
