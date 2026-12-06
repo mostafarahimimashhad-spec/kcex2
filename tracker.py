@@ -238,27 +238,6 @@ def finalize_close(key: str, sig: dict[str, Any], price: float) -> None:
         print(f"SIGNAL LOG ERROR | {sig.get('symbol')}: {type(exc).__name__}: {exc}")
 
 
-def _utc_day(ts: float) -> int:
-    return int(ts // 86400)
-
-
-def add_day_r(state: dict[str, Any], r_value: float, now: float) -> bool:
-    """Accumulate realised R for the UTC day. Returns True when the daily loss limit is hit."""
-    day = _utc_day(now)
-    book = state.get("day_r")
-    if not isinstance(book, dict) or book.get("day") != day:
-        book = {"day": day, "r": 0.0}
-    book["r"] = float(book.get("r", 0.0)) + float(r_value)
-    state["day_r"] = book
-    if config.DAILY_LOSS_LIMIT_R > 0 and book["r"] <= -config.DAILY_LOSS_LIMIT_R:
-        until = (day + 1) * 86400.0
-        if float(state.get("pause_until") or 0) < until:
-            state["pause_until"] = until
-            print(f"DAILY LOSS LIMIT | {book['r']:.1f}R today; signals paused until next UTC day")
-            return True
-    return False
-
-
 def pause_message(streak: int, minutes: int) -> str:
     return "\n".join([
         "━━━━━━━━━━━━━━━━━━━━━━",
@@ -332,10 +311,6 @@ def check_tracked(state: dict[str, Any], client: Any, tickers: dict[str, dict[st
         if sig["status"] == CLOSED:
             last_price = events[-1][1] if events else (float(live) if live else float(sig["entry"]))
             finalize_close(key, sig, last_price)
-            result_name = str(sig.get("result") or "")
-            if result_name in ("TP", "SL", "TP3", "BE", "EXPIRED"):
-                priced = float(sig["tp3"]) if result_name == "TP3" else (float(sig["tp1"]) if result_name == "TP" else last_price)
-                add_day_r(state, r_multiple(sig, result_name, priced), now)
         if events or sig["status"] == CLOSED:
             print(f"TRACK UPDATE | {sig['symbol']} {sig['direction']} events={[e[0] for e in events]} status={sig['status']}")
     if int(state.get("loss_streak", 0)) >= config.LOSS_STREAK_PAUSE_COUNT:

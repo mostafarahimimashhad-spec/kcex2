@@ -27,7 +27,6 @@ import os
 import sys
 import threading
 import time
-from datetime import datetime, timezone
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
@@ -36,7 +35,6 @@ import tracker
 from analysis_engine import LONG, SHORT
 from bot import eligible_contracts, merge_flow
 from kcex_client import KcexAPIError, KcexClient, normalize_ticker
-from history_sources import VISION_SYMBOLS, load_vision_symbol
 from pipeline import NON_CRYPTO_NO_BTC_FILTER, evaluate_symbol
 from signal_log import symbol_group
 
@@ -140,7 +138,9 @@ def make_ticker(base: dict[str, Any], c5: list, c1h: list) -> dict[str, Any]:
     return t
 
 
-def _load_kcex(client: Any, n_symbols: int, start: int, end: int) -> tuple[dict[str, dict[str, Series]], dict[str, dict[str, Any]], int]:
+def run_backtest(client: Any, days: float, n_symbols: int, step_min: int, out_dir: str) -> dict[str, Any]:
+    end = int(time.time())
+    start = end - int(days * 86400)
     contracts, _ = eligible_contracts(client.get_contracts())
     tickers: dict[str, dict[str, Any]] = {}
     for raw in client.get_tickers():
@@ -154,6 +154,8 @@ def _load_kcex(client: Any, n_symbols: int, start: int, end: int) -> tuple[dict[
     chosen = ranked[:n_symbols]
     if "BTCUSDT" in contracts and "BTCUSDT" not in chosen:
         chosen.append("BTCUSDT")
+    print(f"BACKTEST | {len(chosen)} symbols, {days:g} days, step {step_min} min")
+
     data: dict[str, dict[str, Series]] = {}
     with ThreadPoolExecutor(max_workers=config.FETCH_WORKERS) as pool:
         futures = {s: pool.submit(load_symbol, client, str(contracts[s]["_api_symbol"]), start, end) for s in chosen}
@@ -161,68 +163,9 @@ def _load_kcex(client: Any, n_symbols: int, start: int, end: int) -> tuple[dict[
             series = fut.result()
             if series:
                 data[symbol] = series
-    return data, tickers, len(chosen)
-
-
-def _load_vision(n_symbols: int, start: int, end: int) -> tuple[dict[str, dict[str, Series]], dict[str, dict[str, Any]], int]:
-    chosen = list(VISION_SYMBOLS[:max(n_symbols, 1)])
-    if "BTCUSDT" not in chosen:
-        chosen.append("BTCUSDT")
-    tickers: dict[str, dict[str, Any]] = {}
-    for sym in chosen:
-        raw = {"symbol": sym[:-4] + "_USDT", "lastPrice": "1", "riseFallRate": "0", "amount24": "500000000"}
-        nt = normalize_ticker(raw)
-        if nt:
-            tickers[nt["symbol"]] = nt
-    data: dict[str, dict[str, Series]] = {}
-
-    def work(sym: str) -> dict[str, Series] | None:
-        try:
-            raw_rows = load_vision_symbol(sym, start, end)
-        except Exception as exc:  # noqa: BLE001
-            print(f"VISION DOWNLOAD FAILED | {sym}: {type(exc).__name__}: {exc}")
-            return None
-        if not raw_rows:
-            print(f"VISION NO DATA | {sym}")
-            return None
-        return {k: Series(v, INTERVALS[k]) for k, v in raw_rows.items()}
-
-    with ThreadPoolExecutor(max_workers=min(4, config.FETCH_WORKERS)) as pool:
-        futures = {sym: pool.submit(work, sym) for sym in chosen}
-        for sym, fut in futures.items():
-            series = fut.result()
-            if series:
-                data[sym] = series
-    return data, tickers, len(chosen)
-
-
-def run_backtest(client: Any, days: float, n_symbols: int, step_min: int, out_dir: str,
-                 start_ts: float | None = None, end_ts: float | None = None,
-                 source: str = "kcex") -> dict[str, Any]:
-    end = int(end_ts if end_ts else time.time())
-    start = int(start_ts) if start_ts else end - int(days * 86400)
-    days = (end - start) / 86400.0
-    print(f"BACKTEST | window {datetime.fromtimestamp(start, timezone.utc):%Y-%m-%d} -> "
-          f"{datetime.fromtimestamp(end, timezone.utc):%Y-%m-%d} | source={source} | {n_symbols} symbols | step {step_min} min")
-
-    data: dict[str, dict[str, Series]] = {}
-    tickers: dict[str, dict[str, Any]] = {}
-    used = source
-    enough = lambda got, asked: got >= max(3, asked // 4)  # noqa: E731
-    if source in ("kcex", "auto"):
-        data, tickers, asked = _load_kcex(client, n_symbols, start, end)
-        print(f"BACKTEST | KCEX data loaded for {len(data)}/{asked} symbols")
-        if not enough(len(data), asked):
-            if source == "kcex":
-                raise RuntimeError(f"too few symbols downloaded ({len(data)}/{asked}); API limit, history depth or network problem")
-            print("BACKTEST | KCEX history is not available for this period -> falling back to Binance public data")
-            data = {}
-    if source == "binance_vision" or (source == "auto" and not data):
-        used = "binance_vision"
-        data, tickers, asked = _load_vision(n_symbols, start, end)
-        print(f"BACKTEST | Binance data loaded for {len(data)}/{asked} symbols")
-        if not enough(len(data), asked):
-            raise RuntimeError(f"too few symbols downloaded ({len(data)}/{asked}) from Binance public data")
+    print(f"BACKTEST | data loaded for {len(data)}/{len(chosen)} symbols")
+    if len(data) < max(3, len(chosen) // 4):
+        raise RuntimeError(f"too few symbols downloaded ({len(data)}/{len(chosen)}); API limit or network problem")
     btc = data.get("BTCUSDT")
 
     # ---- simulation state ----
@@ -231,7 +174,6 @@ def run_backtest(client: Any, days: float, n_symbols: int, step_min: int, out_di
     cooldown: dict[tuple[str, str], float] = {}
     sl_lock: dict[str, float] = {}
     loss_streak, pause_until = 0, 0.0
-    daily: dict[str, float] = {"day": -1.0, "r": 0.0, "pause": 0.0}
     cooldown_s = config.SIGNAL_COOLDOWN_MINUTES * 60
     max_send = min(4, config.MAX_SIGNALS_PER_SCAN)
     rejects: dict[str, int] = {}
@@ -246,12 +188,6 @@ def run_backtest(client: Any, days: float, n_symbols: int, step_min: int, out_di
         cost_r = float(sig["cost_ratio"])
         sig["gross_r"], sig["net_r"], sig["closed_at_bt"] = gross, gross - cost_r, t_now
         closed.append(sig)
-        day = float(int(t_now // 86400))
-        if daily["day"] != day:
-            daily["day"], daily["r"] = day, 0.0
-        daily["r"] += gross
-        if config.DAILY_LOSS_LIMIT_R > 0 and daily["r"] <= -config.DAILY_LOSS_LIMIT_R:
-            daily["pause"] = max(daily["pause"], (day + 1) * 86400.0)
 
     while t <= end:
         steps += 1
@@ -279,7 +215,7 @@ def run_backtest(client: Any, days: float, n_symbols: int, step_min: int, out_di
             pause_until, loss_streak = t + config.LOSS_STREAK_PAUSE_MINUTES * 60, 0
 
         # 2) new signals (not while paused)
-        if t >= pause_until and t >= daily["pause"]:
+        if t >= pause_until:
             block_long = block_short = False
             if btc and config.BTC_FILTER_ENABLED:
                 b15 = btc["Min15"].upto(t, 40)
@@ -357,8 +293,6 @@ def run_backtest(client: Any, days: float, n_symbols: int, step_min: int, out_di
         trade["grid"] = replay_grid(trade, data[trade["symbol"]]["Min5"])
     covered = sorted((end - series["Min5"].candles[0]["time"]) / 86400.0 for series in data.values())
     report = summarize(closed, open_trades, rejects, days, len(data), covered_days=covered[len(covered) // 2])
-    report["window"] = f"{datetime.fromtimestamp(start, timezone.utc):%Y-%m-%d} → {datetime.fromtimestamp(end, timezone.utc):%Y-%m-%d}"
-    report["source"] = used
     write_outputs(closed, report, out_dir)
     return report
 
@@ -437,17 +371,6 @@ FILTER_SETS: dict[str, list[str]] = {
 }
 
 
-def _t_stat(values: list[float]) -> float:
-    """Average / standard error: how many 'noise units' the average result is above zero."""
-    n = len(values)
-    if n < 2:
-        return 0.0
-    mean = sum(values) / n
-    var = sum((v - mean) ** 2 for v in values) / (n - 1)
-    se = (var / n) ** 0.5
-    return mean / se if se > 0 else 0.0
-
-
 def cell_stats(trades: list[dict[str, Any]], gates: list[str], rr: float) -> dict[str, float]:
     chosen = [t for t in trades if all(t.get("trend", {}).get(g, False) for g in gates)]
     outcomes = [t["grid"][rr] for t in chosen if rr in t.get("grid", {})]
@@ -461,8 +384,6 @@ def cell_stats(trades: list[dict[str, Any]], gates: list[str], rr: float) -> dic
         "win_rate": wins / (wins + losses) if wins + losses else 0.0,
         "avg_r": sum(nets) / n if n else 0.0, "total_r": sum(nets),
         "pf": _pf(nets), "max_dd": _max_dd(nets),
-        "t_stat": _t_stat(nets),
-        "avg_cost": (sum(float(t["cost_ratio"]) for t in chosen) / len(chosen)) if chosen else 0.0,
     }
 
 
@@ -535,39 +456,6 @@ def summarize(closed: list[dict[str, Any]], still_open: list[dict[str, Any]], re
         "all": cell_stats(trades_with_grid, live_gates, float(config.TARGET_RR)),
         "out": cell_stats(oos, live_gates, float(config.TARGET_RR)),
     }
-    # ---- extra robustness analyses for the live setting ----
-    rr_live = float(config.TARGET_RR)
-    live_trades = [t for t in trades_with_grid if all(t.get("trend", {}).get(g, False) for g in live_gates) and rr_live in t["grid"]]
-    months: dict[str, float] = {}
-    for t in live_trades:
-        key = datetime.fromtimestamp(t["created_at"], timezone.utc).strftime("%Y-%m")
-        months[key] = months.get(key, 0.0) + t["grid"][rr_live][1]
-    report["monthly"] = {"months": len(months), "positive": sum(1 for v in months.values() if v > 0), "detail": dict(sorted(months.items()))}
-    per_symbol: dict[str, float] = {}
-    for t in live_trades:
-        per_symbol[t["symbol"]] = per_symbol.get(t["symbol"], 0.0) + t["grid"][rr_live][1]
-    total_live = sum(per_symbol.values())
-    top3 = sum(sorted(per_symbol.values(), reverse=True)[:3])
-    report["top3_share"] = (top3 / total_live) if total_live > 0 else None
-    live_all = report["live_cell"]["all"]
-    report["stress_avg_r"] = live_all["avg_r"] - live_all["avg_cost"]  # costs doubled
-
-    def live_group(key) -> dict[str, dict[str, float]]:
-        groups: dict[str, list[tuple[str, float]]] = {}
-        for t in live_trades:
-            groups.setdefault(str(key(t)), []).append(t["grid"][rr_live])
-        out_groups = {}
-        for name, outcomes in sorted(groups.items()):
-            w = sum(1 for o, _ in outcomes if o == "TP")
-            l = sum(1 for o, _ in outcomes if o == "SL")
-            out_groups[name] = {"n": len(outcomes), "win_rate": w / (w + l) if w + l else 0.0,
-                                "avg_r": sum(r for _, r in outcomes) / len(outcomes)}
-        return out_groups
-
-    weekdays = ["دوشنبه", "سه‌شنبه", "چهارشنبه", "پنجشنبه", "جمعه", "شنبه", "یکشنبه"]
-    report["live_by_weekday"] = live_group(lambda t: weekdays[datetime.fromtimestamp(t["created_at"], timezone.utc).weekday()])
-    report["live_by_stop"] = live_group(lambda t: "حد ضرر کم (<0.8٪)" if t["risk_pct"] < 0.8 else ("متوسط (0.8-1.5٪)" if t["risk_pct"] <= 1.5 else "گشاد (>1.5٪)"))
-    report["live_by_direction"] = live_group(lambda t: t["direction"])
     report["split_in_n"], report["split_out_n"] = len(insample), len(oos)
     report["avg_cost_r"] = (sum(float(s["cost_ratio"]) for s in closed) / n) if n else 0.05
     return report
@@ -612,7 +500,6 @@ def format_report(r: dict[str, Any], full: bool = True) -> str:
     breakeven = (1 + avg_cost) / (1 + rr) * 100
     lines = [
         f"بک‌تست: {r['covered_days']:.0f} روز داده (درخواست {r['days']:g}) | {r['symbols']} ارز | همان منطق ربات",
-        f"بازه: {r.get('window', '-')} | منبع داده: {'صرافی KCEX' if r.get('source') != 'binance_vision' else 'داده‌ی عمومی Binance (KCEX تاریخچه‌ی این بازه را نداشت یا انتخاب شد)'}",
         "━━━━━━━━━━━━━━━━━━━━━━",
         f"تنظیم فعلی ربات: یک هدف، ریسک:سود = 1:{rr:g} | فیلتر ترند: {gates}",
         f"برای سودآوری، نرخ برد باید بیشتر از {breakeven:.0f}٪ باشد (بعد از هزینه).",
@@ -621,33 +508,15 @@ def format_report(r: dict[str, Any], full: bool = True) -> str:
     if live:
         lines.append(_cell_line("کل دوره", live["all"]))
         lines.append(_cell_line("فقط دوره‌ی تست (خارج از نمونه)", live["out"]))
-    if live and live["all"]["n"]:
-        stress = r.get("stress_avg_r", 0.0)
-        lines.append(f"اگر هزینه‌ها ۲ برابر شود: میانگین {stress:+.2f}R " + ("(هنوز مثبت)" if stress > 0 else "(منفی می‌شود؛ حساس به هزینه)"))
-        mo = r.get("monthly", {})
-        if mo.get("months"):
-            lines.append(f"ماه‌های مثبت: {mo['positive']} از {mo['months']}")
-        share = r.get("top3_share")
-        if share is not None:
-            lines.append(f"سهم ۳ نماد برتر از کل سود: {share * 100:.0f}٪" + (" (وابسته به چند ارز)" if share > 0.6 else ""))
     pick = r.get("pick")
     lines.append("")
     if pick:
         lines.append(f"بهترین ترکیب در دوره‌ی آموزش: {pick['filter']} با ریسک:سود 1:{pick['rr']:g}")
         lines.append(_cell_line("  آموزش", pick["in"]))
         lines.append(_cell_line("  تست (دیده‌نشده)", pick["out"]))
-        neighbors = r.get("matrix", {}).get(pick["filter"], {})
-        if neighbors:
-            lines.append("  همسایه‌ها در دوره‌ی تست: " + " | ".join(f"1:{k:g} → {v['out']['avg_r']:+.2f}R" for k, v in neighbors.items()))
-        t_out = pick["out"].get("t_stat", 0.0)
-        ok = pick["in"]["avg_r"] > 0 and pick["out"]["n"] >= 50 and pick["out"]["avg_r"] > 0 and t_out >= 1.64
-        lines.append(f"آماره‌ی اطمینان تست: {t_out:.2f} (برای قابل‌اعتماد بودن باید ≥ 1.64 و حداقل ۵۰ سیگنال باشد)")
-        if ok:
-            lines.append("✅ در دوره‌ی تست هم مثبت و از نظر آماری معنادار؛ نشانه‌ی خوب (هنوز تضمین نیست).")
-        elif pick["out"]["avg_r"] > 0:
-            lines.append("⚠️ در دوره‌ی تست کمی مثبت است ولی با نویسه (شانس) قابل تشخیص نیست؛ هنوز اعتماد نکنید.")
-        else:
-            lines.append("❌ در دوره‌ی تست مثبت نماند؛ این ترکیب قابل اعتماد نیست.")
+        ok = pick["in"]["avg_r"] > 0 and pick["out"]["avg_r"] > 0 and pick["out"]["n"] >= 20
+        lines.append("✅ هر دو دوره مثبت؛ نشانه‌ی خوب (هنوز تضمین نیست)." if ok else
+                     "⚠️ در دوره‌ی تست مثبت نماند یا نمونه کم است؛ این ترکیب هنوز قابل اعتماد نیست.")
     else:
         lines.append("هیچ ترکیبی نمونه‌ی کافی (حداقل %d سیگنال) در دوره‌ی آموزش نداشت." % config.MIN_TRADES_FOR_PICK)
     lines += [
@@ -663,14 +532,6 @@ def format_report(r: dict[str, Any], full: bool = True) -> str:
         for rr_value, periods in by_rr.items():
             i, o = periods["in"], periods["out"]
             lines.append(f"  1:{rr_value:g}  آموزش {i['n']}س {i['avg_r']:+.2f}R برد{i['win_rate'] * 100:.0f}٪ | تست {o['n']}س {o['avg_r']:+.2f}R برد{o['win_rate'] * 100:.0f}٪")
-    mo = r.get("monthly", {})
-    if mo.get("detail"):
-        lines += ["", "━━━ نتیجه‌ی ماهانه‌ی تنظیم فعلی (R) ━━━"] + [f"  {m}: {v:+.1f}R" for m, v in mo["detail"].items()]
-    for title, key in (("جهت", "live_by_direction"), ("روز هفته", "live_by_weekday"), ("عرض حد ضرر", "live_by_stop")):
-        if r.get(key):
-            lines.append(f"تنظیم فعلی بر اساس {title}:")
-            for name, v in r[key].items():
-                lines.append(f"  {name}: {v['n']} سیگنال | برد {v['win_rate'] * 100:.0f}٪ | میانگین {v['avg_r']:+.2f}R")
     lines += ["", "━━━ جزئیات تنظیم فعلی ━━━",
               f"سیگنال بسته‌شده: {r['signals']} (باز: {r['still_open']}) | مثبت {r['positive_tp1_plus']} | منفی {r['negative_sl']} | منقضی {r['expired']}",
               f"میانگین {r['avg_net_r']:+.2f}R | جمع {r['total_net_r']:+.1f}R | PF {r['profit_factor']:.2f} | بیشترین افت {r['max_drawdown_r']:.1f}R"]
@@ -688,18 +549,10 @@ def main() -> int:
     parser.add_argument("--days", type=float, default=30)
     parser.add_argument("--symbols", type=int, default=40)
     parser.add_argument("--step-min", type=int, default=15)
-    parser.add_argument("--start", default="", help="window start, YYYY-MM-DD (UTC)")
-    parser.add_argument("--end", default="", help="window end, YYYY-MM-DD (UTC)")
-    parser.add_argument("--source", default="kcex", choices=["kcex", "binance_vision", "auto"])
     parser.add_argument("--out", default="backtest_out")
     parser.add_argument("--telegram", action="store_true")
     args = parser.parse_args()
-    def to_ts(text: str) -> float | None:
-        return datetime.strptime(text, "%Y-%m-%d").replace(tzinfo=timezone.utc).timestamp() if text else None
-
-    report = run_backtest(ThrottledKcexClient(), args.days, args.symbols, args.step_min, args.out,
-                          start_ts=to_ts(args.start), end_ts=(to_ts(args.end) + 86399) if args.end else None,
-                          source=args.source)
+    report = run_backtest(ThrottledKcexClient(), args.days, args.symbols, args.step_min, args.out)
     text = format_report(report, full=False)
     full_text = format_report(report, full=True)
     print(full_text)
