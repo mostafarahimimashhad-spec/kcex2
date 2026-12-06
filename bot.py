@@ -206,6 +206,16 @@ def build_signal_message(
     reasons = "\n".join(f"• {item}" for item in evidence[:3])
     trigger_text = "، ".join(TRIGGER_LABELS.get(t, t) for t in (triggers or [])) or "—"
 
+    risk_pct_value = float(risk.get("risk_pct", 0.0) or 0.0)
+    if risk_pct_value > 0:
+        position_pct = config.RISK_PER_TRADE_PCT / risk_pct_value * 100.0
+        needed_leverage = max(1, math.ceil(position_pct / 100.0))
+        position_line = (
+            f"⚙️ حجم پیشنهادی: ریسک <b>{config.RISK_PER_TRADE_PCT:g}٪ سرمایه</b> ⇒ پوزیشن ≈ <b>{position_pct:.0f}٪ سرمایه</b> "
+            f"(اهرم حداقل {needed_leverage}×)"
+        )
+    else:
+        position_line = f"⚙️ اهرم پیشنهادی: <b>{leverage}×</b>"
     if config.SINGLE_TARGET_MODE:
         target_lines = [
             f"هدف سود   │ <code>{fmt_price(float(risk['tp1']))}</code> <b>({signed_pct(tp_pct[0])})</b>",
@@ -232,7 +242,7 @@ def build_signal_message(
         *target_lines,
         "",
         f"📊 تغییر ۲۴ساعته: <b>{change_text}</b>",
-        f"⚙️ اهرم پیشنهادی: <b>{leverage}×</b>",
+        position_line,
         "",
         "<b>🔎 شواهد اصلی</b>",
         reasons,
