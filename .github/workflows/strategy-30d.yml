@@ -1,0 +1,62 @@
+name: KCEX 30-Day Strategy Research Backtest
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "research_backtest.py"
+      - "config.py"
+      - "bot.py"
+      - "kcex_client.py"
+      - ".github/workflows/strategy-30d.yml"
+  workflow_dispatch:
+  schedule:
+    - cron: "23 2 * * *"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: kcex-strategy-30d
+  cancel-in-progress: false
+
+jobs:
+  backtest:
+    name: Run 30-Day Research Backtest
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Run test-only strategy
+        env:
+          TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: |
+          END_TIME=$(date -u +%s)
+          python -u research_backtest.py \
+            --days 30 \
+            --symbols 40 \
+            --end-time "$END_TIME" \
+            --out strategy_30d_out \
+            --telegram
+
+      - name: Upload 30-day report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: KCEX-30-Day-Strategy-Backtest
+          path: strategy_30d_out/
+          if-no-files-found: warn
+          retention-days: 30
