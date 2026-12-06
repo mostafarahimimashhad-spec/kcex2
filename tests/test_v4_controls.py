@@ -51,6 +51,9 @@ class LossProtectionTests(unittest.TestCase):
         risk = {"entry": 100.0, "sl": 98.0, "tp1": 102.0, "tp2": 103.6, "tp3": 105.2}
         for i in range(4):
             tracker.add_tracked(state, f"S{i}USDT", f"S{i}_USDT", LONG, risk)
+        for sig in state["tracked_signals"].values():
+            sig["created_at"] = time.time() - 120
+            sig["checked_until"] = time.time() - 120
 
         class Client:
             def get_klines(self, symbol, interval, limit):
@@ -72,6 +75,8 @@ class LossProtectionTests(unittest.TestCase):
         state = {"loss_streak": 3}
         risk = {"entry": 100.0, "sl": 98.0, "tp1": 102.0, "tp2": 103.6, "tp3": 105.2}
         tracker.add_tracked(state, "WINUSDT", "WIN_USDT", LONG, risk)
+        next(iter(state["tracked_signals"].values()))["created_at"] = time.time() - 120
+        next(iter(state["tracked_signals"].values()))["checked_until"] = time.time() - 120
 
         class Client:
             def get_klines(self, symbol, interval, limit):

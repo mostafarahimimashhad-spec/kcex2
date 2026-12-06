@@ -47,10 +47,10 @@ class FakeHistoryClient:
         return [r for r in self.cache[key] if start <= r["time"] <= end]
 
 
-def stub_evaluate(symbol, ticker, c5, c15, c1h, flow, oi_change, block_long=False, block_short=False, precheck=None):
+def stub_evaluate(symbol, ticker, c5, c15, c1h, flow, oi_change, block_long=False, block_short=False, precheck=None, **kwargs):
     """Deterministic stand-in for the pipeline: emits a signal now and then."""
     from analysis_engine import make_risk_levels
-    key = int(c5[-1]["time"] // 300) + sum(map(ord, symbol))
+    key = int(c5[-1]["time"] // 900)
     if key % 9 != 0:
         return None, "composite_rejected", ""
     direction = LONG if (key // 9) % 2 == 0 else SHORT
@@ -87,7 +87,8 @@ class BacktestTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as out, patch.object(config, "FETCH_WORKERS", 2), \
              patch("backtest.evaluate_symbol", side_effect=stub_evaluate):
             report = run_backtest(FakeHistoryClient(n=6), days=6, n_symbols=6, step_min=30, out_dir=out)
-            rows = list(csv.DictReader(open(os.path.join(out, "backtest_trades.csv"), encoding="utf-8")))
+            with open(os.path.join(out, "backtest_trades.csv"), encoding="utf-8") as handle:
+                rows = list(csv.DictReader(handle))
         self.assertGreater(report["signals"], 10)
         self.assertEqual(len(rows), report["signals"])
         positive = sum(1 for r in rows if int(r["tp_hit"]) >= 1)
@@ -100,8 +101,8 @@ class BacktestTests(unittest.TestCase):
             if r["result"] == "SL" and int(r["tp_hit"]) == 0:
                 self.assertAlmostEqual(float(r["gross_r"]), -1.0, places=2)
                 self.assertLess(float(r["net_r"]), -1.0)  # costs make a loss slightly worse
-            if r["result"] == "TP3":
-                self.assertGreater(float(r["gross_r"]), 2.0)
+            if r["result"] == "TP":
+                self.assertAlmostEqual(float(r["gross_r"]), config.TARGET_RR, places=2)
         self.assertLessEqual(report["max_drawdown_r"], report["signals"] * 1.5)
 
 

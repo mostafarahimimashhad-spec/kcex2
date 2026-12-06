@@ -89,10 +89,10 @@ class EntryQualityFilterTests(unittest.TestCase):
 
     def test_default_profile_is_balanced_not_overly_strict(self):
         import config
-        self.assertEqual(config.MIN_CONSENSUS_PCT, 50.0)
+        self.assertEqual(config.MIN_CONSENSUS_PCT, 75.0)
         self.assertEqual(config.MIN_VOTE_COVERAGE_PCT, 55.0)
         self.assertEqual(config.MIN_BASE_COVERAGE_FOR_SIGNAL, 55.0)
-        self.assertLessEqual(config.MAX_SIGNALS_PER_SCAN, 4)
+        self.assertLessEqual(config.MAX_SIGNALS_PER_SCAN, 3)
         self.assertEqual(config.BASE_ENGINE_WEIGHT, 0.55)
         self.assertEqual(config.PROFESSIONAL_ENGINE_WEIGHT, 0.45)
         self.assertFalse(config.REQUIRE_1H_TREND)

@@ -41,7 +41,8 @@ class EarlyEntryTests(unittest.TestCase):
         risk = plan["risk"]
         self.assertLess(risk["sl"], plan["entry"])
         self.assertGreater(risk["tp1"], plan["entry"])
-        self.assertGreater(risk["tp3"], risk["tp2"])
+        self.assertAlmostEqual(risk["tp1"], risk["tp2"])
+        self.assertAlmostEqual(risk["tp2"], risk["tp3"])
 
     def test_no_trigger_means_no_entry(self):
         c5, c15 = flat(60, 300), flat(60, 900)

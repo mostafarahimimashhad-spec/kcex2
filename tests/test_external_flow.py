@@ -75,6 +75,30 @@ class ExternalFlowTests(unittest.TestCase):
         self.assertNotIn("native_cvd_ratio", result)
         self.assertIn("native_depth_imbalance", result)
 
+    def test_public_taker_buy_sell_volume_is_used_as_cvd_fallback(self):
+        now_ms = int(time.time() * 1000)
+        client = BinanceFuturesMarketData()
+        with patch.object(client, "exchange_symbols", return_value={"BTCUSDT"}), patch.object(
+            client,
+            "_get",
+            side_effect=lambda path, params=None: {
+                "/fapi/v1/depth": {"bids": [], "asks": []},
+                "/fapi/v1/aggTrades": [],
+                "/futures/data/openInterestHist": [],
+                "/fapi/v1/premiumIndex": {},
+                "/futures/data/globalLongShortAccountRatio": [],
+                "/futures/data/takerlongshortRatio": [{
+                    "buyVol": "150", "sellVol": "100", "buySellRatio": "1.5",
+                    "timestamp": now_ms,
+                }],
+            }[path],
+        ):
+            snapshot = client.get_snapshot("BTCUSDT")
+        self.assertAlmostEqual(snapshot["taker_cvd_ratio"], 0.2)
+        self.assertAlmostEqual(snapshot["taker_buy_sell_ratio"], 1.5)
+        self.assertIn("taker_cvd_ratio", snapshot)
+        self.assertTrue(snapshot["available"])
+
     def test_missing_external_data_does_not_return_available_values(self):
         result = BinanceFuturesMarketData._trade_features([])
         self.assertEqual(result, {})

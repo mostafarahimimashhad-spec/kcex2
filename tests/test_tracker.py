@@ -1,4 +1,5 @@
 import unittest
+import time
 from unittest.mock import patch
 
 import config
@@ -13,6 +14,7 @@ def sig(direction=LONG):
     key = tracker.add_tracked(state, "TESTUSDT", "TEST_USDT", direction, risk)
     record = state["tracked_signals"][key]
     record["checked_until"] = 0.0
+    record["created_at"] = 0.0
     return record
 
 
@@ -21,12 +23,12 @@ def candle(t, low, high):
 
 
 class TrackerTests(unittest.TestCase):
-    def test_long_tp1_then_tp2_then_tp3_in_order(self):
+    def test_single_target_closes_long_signal(self):
         s = sig(LONG)
-        events = tracker.evaluate(s, [candle(60, 100, 102.1), candle(120, 101, 103.7), candle(180, 102, 105.3)], 1000.0)
-        self.assertEqual([e[0] for e in events], ["TP1", "TP2", "TP3"])
+        events = tracker.evaluate(s, [candle(60, 100, 102.1), candle(120, 101, 103.7)], 1000.0)
+        self.assertEqual([e[0] for e in events], ["TP"])
         self.assertEqual(s["status"], "closed")
-        self.assertEqual(s["result"], "TP3")
+        self.assertEqual(s["result"], "TP")
 
     def test_stop_loss_is_reported_for_long(self):
         s = sig(LONG)
@@ -36,7 +38,7 @@ class TrackerTests(unittest.TestCase):
 
     def test_short_targets_and_stop(self):
         s = sig(SHORT)
-        self.assertEqual([e[0] for e in tracker.evaluate(s, [candle(60, 97.9, 100.0)], 1000.0)], ["TP1"])
+        self.assertEqual([e[0] for e in tracker.evaluate(s, [candle(60, 97.9, 100.0)], 1000.0)], ["TP"])
         s2 = sig(SHORT)
         self.assertEqual([e[0] for e in tracker.evaluate(s2, [candle(60, 99.0, 102.1)], 1000.0)], ["SL"])
 
@@ -45,17 +47,12 @@ class TrackerTests(unittest.TestCase):
         events = tracker.evaluate(s, [candle(60, 97.0, 103.0)], 1000.0)
         self.assertEqual([e[0] for e in events], ["SL"])
 
-    def test_stop_moves_to_breakeven_after_tp1_and_reports_be(self):
+    def test_single_target_has_no_intermediate_break_even_stage(self):
         s = sig(LONG)
-        with patch.object(config, "TRACK_MOVE_SL_TO_BE_AFTER_TP1", True):
-            first = tracker.evaluate(s, [candle(60, 99.5, 102.2)], 1000.0)
-            self.assertEqual([e[0] for e in first], ["TP1"])
-            self.assertEqual(s["sl"], 100.0)
-            # The very candle that produced TP1 cannot trigger the new break-even stop.
-            self.assertEqual(s["status"], "open")
-            second = tracker.evaluate(s, [candle(1000, 99.9, 101.0)], 2000.0)
-            self.assertEqual([e[0] for e in second], ["BE"])
-            self.assertEqual(s["result"], "BE")
+        events = tracker.evaluate(s, [candle(60, 99.5, 102.2)], 1000.0)
+        self.assertEqual([e[0] for e in events], ["TP"])
+        self.assertEqual(s["status"], "closed")
+        self.assertEqual(s["result"], "TP")
 
     def test_nothing_happens_inside_the_range(self):
         s = sig(LONG)
@@ -66,6 +63,8 @@ class TrackerTests(unittest.TestCase):
         state = {}
         risk = {"entry": 100.0, "sl": 98.0, "tp1": 102.0, "tp2": 103.6, "tp3": 105.2}
         tracker.add_tracked(state, "TESTUSDT", "TEST_USDT", LONG, risk)
+        next(iter(state["tracked_signals"].values()))["created_at"] = time.time() - 120
+        next(iter(state["tracked_signals"].values()))["checked_until"] = time.time() - 120
 
         class Client:
             def get_klines(self, symbol, interval, limit):
@@ -76,11 +75,11 @@ class TrackerTests(unittest.TestCase):
         sent = []
         with patch("tracker.time.sleep", return_value=None):
             count = tracker.check_tracked(state, Client(), {}, sent.append)
-        self.assertEqual(count, 3)
-        self.assertEqual(len(sent), 3)
-        self.assertIn("TP1", sent[0])
+        self.assertEqual(count, 1)
+        self.assertEqual(len(sent), 1)
+        self.assertIn("هدف سود خورد", sent[0])
         self.assertEqual(tracker.open_signals(state), {})
-        self.assertEqual(state["stats"]["tp1"], 1)
+        self.assertEqual(state["stats"]["tp"], 1)
 
 
 if __name__ == "__main__":
