@@ -40,24 +40,5 @@ class StructuralRiskTests(unittest.TestCase):
         self.assertIsNone(make_risk_levels(LONG, 100.0, 2.0, 97.0, 101.0))
 
 
-_SAVED = {}
-
-
-def setUpModule():
-    """These tests cover the legacy multi-target behaviour and the raw pipeline."""
-    import config as _config
-    _SAVED["single"] = _config.SINGLE_TARGET_MODE
-    _SAVED["trend"] = _config.TREND_GATES_ENABLED
-    _config.SINGLE_TARGET_MODE = False
-    _config.TREND_GATES_ENABLED = False
-
-
-def tearDownModule():
-    import config as _config
-    _config.SINGLE_TARGET_MODE = _SAVED["single"]
-    _config.TREND_GATES_ENABLED = _SAVED["trend"]
-
-
-
 if __name__ == "__main__":
     unittest.main()
