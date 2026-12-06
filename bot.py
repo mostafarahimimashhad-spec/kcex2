@@ -412,7 +412,10 @@ def merge_flow(ticker: dict[str, Any], state: dict[str, Any], symbol: str,
 
 def btc_trend_filter(client: KcexClient, contracts: dict[str, dict[str, Any]]) -> tuple[bool, bool, float | None]:
     """Return (block_long, block_short, btc_1h_change_pct)."""
-    if not config.BTC_FILTER_ENABLED:
+    # In the dedicated BTC-only bot, filtering BTC against BTC's own short-term
+    # move is circular and can suppress valid BTC setups. This gate is only for
+    # altcoin scans; BTC's 1h/4h market structure remains part of its analysis.
+    if not config.BTC_FILTER_ENABLED or getattr(config, "BTC_ONLY_MODE", False):
         return False, False, None
     contract = contracts.get("BTCUSDT")
     if not contract:
@@ -421,7 +424,7 @@ def btc_trend_filter(client: KcexClient, contracts: dict[str, dict[str, Any]]) -
         candles = client.get_klines(str(contract["_api_symbol"]), "Min15", 40)
         change = (float(candles[-1]["close"]) / float(candles[-5]["close"]) - 1.0) * 100.0
     except Exception as exc:
-        print(f"BTC FILTER UNAVAILABLE | {type(exc).__name__}")
+        print(f"BTC FILTER UNAVAILABLE | {type(exc).__name__}: {exc}")
         return False, False, None
     return change <= -config.BTC_FILTER_MOVE_PCT, change >= config.BTC_FILTER_MOVE_PCT, change
 
@@ -434,7 +437,7 @@ def fetch_btc_hourly(client: KcexClient, contracts: dict[str, dict[str, Any]]) -
     try:
         return client.get_klines(str(contract["_api_symbol"]), "Min60", config.KLINE_LIMIT)
     except Exception as exc:
-        print(f"BTC HOURLY UNAVAILABLE | {type(exc).__name__}")
+        print(f"BTC HOURLY UNAVAILABLE | {type(exc).__name__}: {exc}")
         return None
 
 
@@ -445,7 +448,7 @@ def fetch_hourly_symbol(client: KcexClient, contracts: dict[str, dict[str, Any]]
     try:
         return client.get_klines(str(contract["_api_symbol"]), "Min60", config.KLINE_LIMIT)
     except Exception as exc:
-        print(f"{symbol} HOURLY UNAVAILABLE | {type(exc).__name__}")
+        print(f"{symbol} HOURLY UNAVAILABLE | {type(exc).__name__}: {exc}")
         return None
 
 
@@ -550,6 +553,7 @@ def run_scan(client: KcexClient) -> tuple[int, int, int]:
     btc_hourly = fetch_btc_hourly(client, contracts)
     eth_hourly = fetch_hourly_symbol(client, contracts, "ETHUSDT")
     market_context = build_market_context(btc_hourly, eth_hourly, tickers_by_symbol, config.MIN_24H_TURNOVER_USDT)
+    print(f"BTC HOURLY DATA | candles={len(btc_hourly) if btc_hourly else 0} status={'ok' if btc_hourly else 'unavailable'}")
     if config.NEWS_INTELLIGENCE_ENABLED:
         intelligence = get_market_intelligence(state)
     else:
@@ -561,7 +565,7 @@ def run_scan(client: KcexClient) -> tuple[int, int, int]:
         f"MARKET INVENTORY | raw_contracts={len(contracts_raw)} active_USDT={len(contracts)} "
         f"exclusions={contract_reasons} tickers={len(tickers_by_symbol)} "
         f"matched={stats['ticker_matched']} scanning={len(candidates)}/{stats['candidates']} "
-        f"btc_1h={'n/a' if btc_change is None else f'{btc_change:+.2f}%'} tracked_events={tracked_events}"
+        f"btc_15m={'disabled' if getattr(config, 'BTC_ONLY_MODE', False) or not config.BTC_FILTER_ENABLED else ('n/a' if btc_change is None else f'{btc_change:+.2f}%')} tracked_events={tracked_events}"
     )
 
     signal_candidates: list[dict[str, Any]] = []
