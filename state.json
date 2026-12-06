@@ -1,6 +1,6 @@
 {
   "open_interest": {
-    "BTCUSDT": 289613772.0
+    "BTCUSDT": 293176576.0
   },
   "signals": {},
   "tracked_signals": {},
@@ -10,11 +10,20 @@
   "pause_until": 0.0,
   "loss_streak": 0,
   "scan_cursor": 0,
-  "last_scan_at": 1796557074.0893307,
-  "updated_at": 1796557078,
+  "last_scan_at": 1796557813.2364242,
+  "updated_at": 1796557819,
   "news_intelligence": {
-    "fetched_at": 1796557076.802486,
+    "fetched_at": 1796557816.8277943,
     "items": [
+      {
+        "source": "Decrypt",
+        "category": "news",
+        "trust": 0.7,
+        "title": "AI-Found Cryptography Weaknesses Not an 'Immediate Threat,' Say Anthropic and OpenAI",
+        "summary": "The AI firms say their discoveries don't affect post-quantum standards, as Bitcoin holders lock in a record $9 billion in losses in two days.",
+        "url": "https://decrypt.co/384652/ai-found-cryptography-weaknesses-not-an-immediate-threat-say-anthropic-and-openai",
+        "published_at": 1796557078.0
+      },
       {
         "source": "Cointelegraph",
         "category": "news",
@@ -744,11 +753,11 @@
     "source_errors": [
       "Coinbase Blog:HTTPError",
       "Solana News:HTTPError",
-      "Reddit Bitcoin:HTTPError",
+      "Reddit Ethereum:HTTPError",
       "Reddit CryptoCurrency:HTTPError",
-      "Reddit Ethereum:HTTPError"
+      "Reddit Bitcoin:HTTPError"
     ],
     "feed_count": 9,
-    "headline_count": 80
+    "headline_count": 81
   }
 }
