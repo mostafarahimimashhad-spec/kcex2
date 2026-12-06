@@ -17,7 +17,6 @@ from analysis_engine import (
 )
 from entry_planner import make_early_entry, trade_cost_ratio
 from professional_engine import analyze_professional, blend_decision
-from trend_filters import passes, trend_features
 
 NON_CRYPTO_NO_BTC_FILTER = {"BTCUSDT", "XAUUSDT", "XAUTUSDT", "PAXGUSDT", "XAGUSDT", "COPPERUSDT", "NATGASUSDT"}
 
@@ -35,8 +34,6 @@ def evaluate_symbol(
     block_long: bool = False,
     block_short: bool = False,
     precheck: Callable[[str], str | None] | None = None,
-    btc_c1h: list[dict[str, float]] | None = None,
-    apply_trend_gates: bool = True,
 ) -> Result:
     """Return (candidate, None, "") or (None, reject_stat_key, detail)."""
     votes, metrics = build_votes(candles_5m, candles_15m, candles_1h, ticker, oi_change)
@@ -64,10 +61,6 @@ def evaluate_symbol(
         (direction == LONG and block_long) or (direction == SHORT and block_short)
     ):
         return None, "btc_rejected", ""
-
-    trend = trend_features(direction, candles_1h, btc_c1h, symbol in NON_CRYPTO_NO_BTC_FILTER)
-    if apply_trend_gates and config.TREND_GATES_ENABLED and not passes(trend):
-        return None, "trend_rejected", ",".join(k for k, v in trend.items() if not v)
 
     structure_ok, structure_reasons, structure_details = structural_direction_gate(
         direction, professional, votes, metrics
@@ -149,5 +142,5 @@ def evaluate_symbol(
         "risk": risk, "oi_change": oi_change, "priority": priority_text,
         "professional": professional, "decision": decision,
         "quality_score": quality_score, "master_vote": master_vote,
-        "triggers": plan["triggers"], "trend": trend,
+        "triggers": plan["triggers"],
     }, None, ""

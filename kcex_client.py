@@ -23,10 +23,15 @@ class KcexClient:
     def __init__(self) -> None:
         self.bases = config.API_BASES
         self.last_base = ""
+        # Optional per-instance hook used to pace historical backtest requests.
+        # Normal scanner clients leave it unset and are therefore unchanged.
+        self._wait_for_request_slot = None
 
     def _get(self, path: str, params: dict[str, Any] | None = None) -> Any:
         errors: list[str] = []
         for base in self.bases:
+            if callable(self._wait_for_request_slot):
+                self._wait_for_request_slot()
             url = base + path
             if params:
                 url = f"{url}?{urllib.parse.urlencode(params)}"
@@ -53,8 +58,9 @@ class KcexClient:
             except urllib.error.HTTPError as exc:
                 body = exc.read().decode("utf-8", "replace")[:250]
                 errors.append(f"{base}{path}: HTTP {exc.code} {body}")
-                # 404 means this gateway may not expose the requested route.
-                if exc.code != 404:
+                # Try the alternate configured gateway on 403/404; a 403 can be
+                # gateway-specific. Do not retry other failures or rate limits.
+                if exc.code not in (403, 404):
                     raise KcexAPIError(errors[-1]) from exc
             except (urllib.error.URLError, TimeoutError, json.JSONDecodeError) as exc:
                 errors.append(f"{base}{path}: {type(exc).__name__}: {exc}")
