@@ -1,4 +1,4 @@
-"""BTC market context using public KCEX breadth and hourly candles."""
+"""Broad crypto-market regime using public KCEX breadth and hourly candles."""
 from __future__ import annotations
 
 from typing import Any

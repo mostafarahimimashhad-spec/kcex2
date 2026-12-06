@@ -37,15 +37,16 @@ TELEGRAM_TOKEN = os.getenv("TELEGRAM_TOKEN", "").strip()
 TELEGRAM_CHAT_ID = os.getenv("TELEGRAM_CHAT_ID", "").strip()
 
 # Universe and scheduling.
-MIN_24H_TURNOVER_USDT = env_float("MIN_24H_TURNOVER_USDT", 2_000_000.0)
+MIN_24H_TURNOVER_USDT = env_float("MIN_24H_TURNOVER_USDT", 5_000_000.0)
 LONG_EXTREME_CHANGE_PCT = env_float("LONG_EXTREME_CHANGE_PCT", 100.0)
 SHORT_EXTREME_CHANGE_PCT = env_float("SHORT_EXTREME_CHANGE_PCT", -50.0)
 KLINE_LIMIT = env_int("KLINE_LIMIT", 220)
 HTTP_TIMEOUT_SECONDS = env_int("HTTP_TIMEOUT_SECONDS", 18)
 REQUEST_DELAY_SECONDS = env_float("REQUEST_DELAY_SECONDS", 0.15)
 TELEGRAM_SEND_DELAY_SECONDS = env_float("TELEGRAM_SEND_DELAY_SECONDS", 0.35)
-# Hard cap: one complete scan can never send more than four market alerts.
-# A legacy value of 0 previously meant unlimited; it now maps to the safe cap of 4.
+# Status report to Telegram when no signal was sent for this many hours (0 = off).
+HEARTBEAT_HOURS = env_float("HEARTBEAT_HOURS", 3.0)
+# Quality-first limit: no more than three signals can be sent in one discovery run.
 _raw_max_signals = env_int("MAX_SIGNALS_PER_SCAN", 4)
 MAX_SIGNALS_PER_SCAN = min(4, max(1, _raw_max_signals if _raw_max_signals > 0 else 4))
 SIGNAL_COOLDOWN_MINUTES = env_int("SIGNAL_COOLDOWN_MINUTES", 90)
@@ -54,14 +55,16 @@ PULLBACK_ZONE_HALF_WIDTH_ATR = env_float("PULLBACK_ZONE_HALF_WIDTH_ATR", 0.16)
 MAX_PULLBACK_DISTANCE_ATR = env_float("MAX_PULLBACK_DISTANCE_ATR", 2.50)
 PULLBACK_INVALIDATION_ATR = env_float("PULLBACK_INVALIDATION_ATR", 0.55)
 PULLBACK_SETUP_TTL_SECONDS = env_int("PULLBACK_SETUP_TTL_SECONDS", 21600)
-SCAN_INTERVAL_SECONDS = max(300, env_int("SCAN_INTERVAL_SECONDS", 600))
+# The workflow wakes every 5m; new market discovery defaults to every 15m.
+SCAN_INTERVAL_SECONDS = max(240, env_int("SCAN_INTERVAL_SECONDS", 240))
+TRACK_CHECK_INTERVAL_SECONDS = max(300, env_int("TRACK_CHECK_INTERVAL_SECONDS", 300))
 
 # Main engine: 15 legacy technical votes are retained as one input, not as the
 # sole gate. The composite engine dynamically renormalizes missing data.
-MIN_CONSENSUS_PCT = env_float("MIN_CONSENSUS_PCT", 50.0)
+MIN_CONSENSUS_PCT = env_float("MIN_CONSENSUS_PCT", 58.0)
 MIN_VOTE_COVERAGE_PCT = env_float("MIN_VOTE_COVERAGE_PCT", 55.0)
 MIN_BASE_COVERAGE_FOR_SIGNAL = env_float("MIN_BASE_COVERAGE_FOR_SIGNAL", 55.0)
-MIN_COMPOSITE_COVERAGE_PCT = env_float("MIN_COMPOSITE_COVERAGE_PCT", 55.0)
+MIN_COMPOSITE_COVERAGE_PCT = env_float("MIN_COMPOSITE_COVERAGE_PCT", 62.0)
 
 # One master ballot (weights sum to 100). The 15 legacy indicators share 30;
 # remaining vote weight is split across independent professional evidence families.
@@ -78,8 +81,8 @@ COMPOSITE_BIAS_THRESHOLD = env_float("COMPOSITE_BIAS_THRESHOLD", 0.20)
 # Explicit indicator-vote gate: directional support is measured against all valid
 # configured vote weight, while agreement excludes neutral votes.
 # Winning side must lead the opposite side by at least this many ballot points.
-MIN_VOTE_MARGIN_PCT = env_float("MIN_VOTE_MARGIN_PCT", 15.0)
-MIN_DIRECTIONAL_VOTE_WEIGHT_PCT = env_float("MIN_DIRECTIONAL_VOTE_WEIGHT_PCT", 50.0)
+MIN_VOTE_MARGIN_PCT = env_float("MIN_VOTE_MARGIN_PCT", 10.0)
+MIN_DIRECTIONAL_VOTE_WEIGHT_PCT = env_float("MIN_DIRECTIONAL_VOTE_WEIGHT_PCT", 55.0)
 MIN_INDICATOR_AGREEMENT_PCT = env_float("MIN_INDICATOR_AGREEMENT_PCT", 70.0)
 MIN_SUPPORTING_INDICATOR_VOTES = env_int("MIN_SUPPORTING_INDICATOR_VOTES", 6)
 BASE_ENGINE_WEIGHT = env_float("BASE_ENGINE_WEIGHT", 0.55)
@@ -97,8 +100,8 @@ PRO_GROUP_WEIGHTS = {
     "momentum": env_float("PRO_WEIGHT_MOMENTUM", 12.0),
 }
 PRO_MIN_COVERAGE_PCT = env_float("PRO_MIN_COVERAGE_PCT", 50.0)
-MIN_PRO_GROUP_ALIGNMENT_PCT = env_float("MIN_PRO_GROUP_ALIGNMENT_PCT", 65.0)
-MIN_PRO_SUPPORTING_GROUPS = env_int("MIN_PRO_SUPPORTING_GROUPS", 2)
+MIN_PRO_GROUP_ALIGNMENT_PCT = env_float("MIN_PRO_GROUP_ALIGNMENT_PCT", 68.0)
+MIN_PRO_SUPPORTING_GROUPS = env_int("MIN_PRO_SUPPORTING_GROUPS", 3)
 PRO_ANALYSIS_ENABLED = env_bool("PRO_ANALYSIS_ENABLED", True)
 
 # Entry timing filters are intentionally soft. The professional engine handles
@@ -124,6 +127,8 @@ EXTERNAL_FLOW_MAX_SYMBOLS_PER_SCAN = env_int("EXTERNAL_FLOW_MAX_SYMBOLS_PER_SCAN
 EXTERNAL_FLOW_BASE = os.getenv("EXTERNAL_FLOW_BASE", "https://fapi.binance.com").strip().rstrip("/")
 EXTERNAL_FLOW_TIMEOUT_SECONDS = env_int("EXTERNAL_FLOW_TIMEOUT_SECONDS", 7)
 EXTERNAL_FLOW_MAX_AGE_SECONDS = env_int("EXTERNAL_FLOW_MAX_AGE_SECONDS", 600)
+# 15m candles in public OI and account-ratio feeds are timestamped at period start.
+EXTERNAL_DERIVATIVES_MAX_AGE_SECONDS = env_int("EXTERNAL_DERIVATIVES_MAX_AGE_SECONDS", 1200)
 EXTERNAL_AGG_TRADES_LIMIT = env_int("EXTERNAL_AGG_TRADES_LIMIT", 500)
 MIN_ORDERFLOW_TRADES = env_int("MIN_ORDERFLOW_TRADES", 10)
 
@@ -149,10 +154,10 @@ STRUCTURE_GATE_RELAXED = env_bool("STRUCTURE_GATE_RELAXED", True)
 
 # ---- Open-signal tracking (SL / TP notifications) ----
 TRACKING_ENABLED = env_bool("TRACKING_ENABLED", True)
-TRACK_MAX_HOURS = env_float("TRACK_MAX_HOURS", 24.0)
-TRACK_MOVE_SL_TO_BE_AFTER_TP1 = env_bool("TRACK_MOVE_SL_TO_BE_AFTER_TP1", True)
+TRACK_MAX_HOURS = env_float("TRACK_MAX_HOURS", 8.0)
+TRACK_MOVE_SL_TO_BE_AFTER_TP1 = False  # single-target mode closes at the one TP
 TRACK_CLOSED_KEEP_HOURS = env_float("TRACK_CLOSED_KEEP_HOURS", 72.0)
-MAX_TRACKED_SIGNALS = env_int("MAX_TRACKED_SIGNALS", 60)
+MAX_TRACKED_SIGNALS = env_int("MAX_TRACKED_SIGNALS", 100)
 
 # ---- Scan speed / reliability ----
 FETCH_WORKERS = max(1, env_int("FETCH_WORKERS", 6))
@@ -177,11 +182,31 @@ TAKER_FEE_PCT = env_float("TAKER_FEE_PCT", 0.01)
 ASSUMED_SLIPPAGE_PCT = env_float("ASSUMED_SLIPPAGE_PCT", 0.03)
 MAX_COST_RISK_RATIO = env_float("MAX_COST_RISK_RATIO", 0.15)
 # Correlation cap: open trades in one direction behave like one big BTC bet.
-MAX_OPEN_SAME_DIRECTION = env_int("MAX_OPEN_SAME_DIRECTION", 2)
+MAX_OPEN_SAME_DIRECTION = env_int("MAX_OPEN_SAME_DIRECTION", 4)
 # Loss protection.
-SYMBOL_SL_LOCK_HOURS = env_float("SYMBOL_SL_LOCK_HOURS", 4.0)
+SYMBOL_SL_LOCK_HOURS = env_float("SYMBOL_SL_LOCK_HOURS", 1.5)
 LOSS_STREAK_PAUSE_COUNT = env_int("LOSS_STREAK_PAUSE_COUNT", 4)
 LOSS_STREAK_PAUSE_MINUTES = env_int("LOSS_STREAK_PAUSE_MINUTES", 60)
+
+# ---- v6: single target + trend gates (classic trend-following filters) ----
+# One take-profit and one stop, nothing else: win = target first, loss = stop first.
+SINGLE_TARGET_MODE = True  # fixed by the requested signal format: one TP + one SL
+TARGET_RR = env_float("TARGET_RR", 1.5)  # target distance = TARGET_RR x stop distance
+SINGLE_TARGET_ROOM_FACTOR = env_float("SINGLE_TARGET_ROOM_FACTOR", 0.9)
+
+# Higher-timeframe trend gates (1h candles): Turtle/Donchian position, time-series
+# momentum (24h/72h/168h returns) and a 200-period EMA (Paul Tudor Jones style),
+# plus BTC regime for altcoins. TREND_GATE_SET picks which ones are required.
+TREND_GATES_ENABLED = env_bool("TREND_GATES_ENABLED", True)
+TREND_GATE_SET = os.getenv("TREND_GATE_SET", "ema200")
+TSMOM_MIN_AGREE = env_int("TSMOM_MIN_AGREE", 2)
+DONCHIAN_LEN = env_int("DONCHIAN_LEN", 55)
+DONCHIAN_MIN_POSITION = env_float("DONCHIAN_MIN_POSITION", 0.6)
+
+# ---- Backtest research settings ----
+GRID_RRS = os.getenv("GRID_RRS", "1.0,1.5,2.0,2.5,3.0")
+OOS_FRACTION = env_float("OOS_FRACTION", 0.34)  # last third of the window is the untouched test period
+MIN_TRADES_FOR_PICK = env_int("MIN_TRADES_FOR_PICK", 30)
 
 STATE_FILE = os.getenv("STATE_FILE", "state.json")
 
@@ -206,3 +231,10 @@ VOTE_WEIGHTS = {
 assert abs(sum(VOTE_WEIGHTS.values()) - 100.0) < 1e-9
 assert abs(sum(PRO_GROUP_WEIGHTS.values()) - 100.0) < 1e-9
 assert abs(sum(COMPOSITE_SECTION_WEIGHTS.values()) - 100.0) < 1e-9
+
+# ---- Free market/news intelligence ----
+MIN_QUALITY_SCORE = env_float("MIN_QUALITY_SCORE", 66.0)
+NEWS_INTELLIGENCE_ENABLED = env_bool("NEWS_INTELLIGENCE_ENABLED", True)
+NEWS_REFRESH_SECONDS = max(300, env_int("NEWS_REFRESH_SECONDS", 900))
+PUBLIC_TELEGRAM_CHANNELS = os.getenv("PUBLIC_TELEGRAM_CHANNELS", "").strip()
+ANALYST_RSS_FEEDS = os.getenv("ANALYST_RSS_FEEDS", "").strip()

@@ -173,12 +173,14 @@ class BinanceFuturesMarketData:
         oi_rows = None
         premium = None
         ratio_rows = None
+        taker_rows = None
         endpoints = (
             ("depth", "/fapi/v1/depth", {"symbol": symbol, "limit": 100}),
             ("trades", "/fapi/v1/aggTrades", {"symbol": symbol, "limit": min(1000, max(100, config.EXTERNAL_AGG_TRADES_LIMIT))}),
             ("oi", "/futures/data/openInterestHist", {"symbol": symbol, "period": "15m", "limit": 3}),
             ("premium", "/fapi/v1/premiumIndex", {"symbol": symbol}),
             ("ratio", "/futures/data/globalLongShortAccountRatio", {"symbol": symbol, "period": "15m", "limit": 3}),
+            ("taker", "/futures/data/takerlongshortRatio", {"symbol": symbol, "period": "5m", "limit": 3}),
         )
         for name, path, params in endpoints:
             try:
@@ -193,6 +195,8 @@ class BinanceFuturesMarketData:
                     premium = payload
                 elif name == "ratio":
                     ratio_rows = payload
+                elif name == "taker":
+                    taker_rows = payload
             except ExternalMarketDataError as exc:
                 errors.append(f"{name}:{str(exc)[:120]}")
 
@@ -231,6 +235,27 @@ class BinanceFuturesMarketData:
                 ratio = self._number(rows[-1].get("longShortRatio"))
                 if ratio is not None:
                     snapshot["long_short_ratio"] = ratio
+
+        # Taker buy/sell volume is a separate, public market-data family. It
+        # complements aggTrades; it is not treated as an account/whale ratio.
+        if isinstance(taker_rows, list) and taker_rows:
+            rows = [r for r in taker_rows if isinstance(r, dict)]
+            if rows:
+                rows.sort(key=lambda r: self._number(r.get("timestamp")) or 0)
+                latest = rows[-1]
+                buy_volume = self._number(latest.get("buyVol"))
+                sell_volume = self._number(latest.get("sellVol"))
+                ratio = self._number(latest.get("buySellRatio"))
+                timestamp = self._number(latest.get("timestamp"))
+                if buy_volume is not None and sell_volume is not None and buy_volume >= 0 and sell_volume >= 0 and buy_volume + sell_volume > 0:
+                    snapshot["taker_cvd_ratio"] = (buy_volume - sell_volume) / (buy_volume + sell_volume)
+                    snapshot["taker_buy_volume"] = buy_volume
+                    snapshot["taker_sell_volume"] = sell_volume
+                if ratio is not None:
+                    snapshot["taker_buy_sell_ratio"] = ratio
+                if timestamp:
+                    snapshot["taker_timestamp"] = timestamp / 1000.0
+
         # Staleness is checked per source family. The depth REST response was
         # fetched during this scan and has no exchange timestamp; an old last
         # trade must not invalidate that freshly fetched order book.
@@ -246,7 +271,7 @@ class BinanceFuturesMarketData:
         if isinstance(oi_rows, list) and snapshot.get("oi_timestamp"):
             oi_age = max(0.0, time.time() - float(snapshot["oi_timestamp"]))
             snapshot["oi_age_seconds"] = oi_age
-            if oi_age > config.EXTERNAL_FLOW_MAX_AGE_SECONDS:
+            if oi_age > config.EXTERNAL_DERIVATIVES_MAX_AGE_SECONDS:
                 snapshot.pop("oi_change_pct", None)
                 snapshot.pop("open_interest", None)
                 stale_components.append("open_interest")
@@ -269,9 +294,18 @@ class BinanceFuturesMarketData:
                 ratio_timestamp /= 1000.0
                 ratio_age = max(0.0, time.time() - ratio_timestamp)
                 snapshot["ratio_age_seconds"] = ratio_age
-                if ratio_age > config.EXTERNAL_FLOW_MAX_AGE_SECONDS:
+                if ratio_age > config.EXTERNAL_DERIVATIVES_MAX_AGE_SECONDS:
                     snapshot.pop("long_short_ratio", None)
                     stale_components.append("long_short_ratio")
+
+        taker_timestamp = self._number(snapshot.get("taker_timestamp"))
+        if taker_timestamp is not None:
+            taker_age = max(0.0, time.time() - taker_timestamp)
+            snapshot["taker_age_seconds"] = taker_age
+            if taker_age > config.EXTERNAL_FLOW_MAX_AGE_SECONDS:
+                for key in ("taker_cvd_ratio", "taker_buy_volume", "taker_sell_volume", "taker_buy_sell_ratio"):
+                    snapshot.pop(key, None)
+                stale_components.append("taker_volume")
 
         if last_trade_time is not None:
             snapshot["source_timestamp"] = last_trade_time
@@ -281,7 +315,7 @@ class BinanceFuturesMarketData:
             snapshot["errors"] = errors[:5]
         snapshot["available"] = any(
             key in snapshot
-            for key in ("cvd_ratio", "depth_imbalance", "oi_change_pct", "funding_rate", "long_short_ratio")
+            for key in ("cvd_ratio", "taker_cvd_ratio", "depth_imbalance", "oi_change_pct", "funding_rate", "long_short_ratio")
         )
         return snapshot
 

@@ -392,35 +392,37 @@ def analyze_professional(
     if len(candles_5m) < 55 or len(candles_15m) < 55 or len(candles_1h) < 55:
         return {"direction": NEUTRAL, "bias": 0.0, "confidence": 50.0, "coverage_pct": 0.0, "groups": {}, "features": {}, "evidence": []}
 
+    # Directional/professional analysis is anchored to 1h. The 15m series is
+    # retained as a secondary execution-structure observation, never the main bias.
     c15 = candles_15m[-180:]
     c1h = candles_1h[-180:]
     c4h = resample_4h(c1h)
-    price = float(c15[-1]["close"])
-    atr_value = _atr(c15)
+    price = float(c1h[-1]["close"])
+    atr_value = _atr(c1h)
     if price <= 0 or atr_value is None or atr_value <= 0:
         return {"direction": NEUTRAL, "bias": 0.0, "confidence": 50.0, "coverage_pct": 0.0, "groups": {}, "features": {}, "evidence": []}
 
     s15 = _structure(c15)
     s1h = _structure(c1h)
     s4h = _structure(c4h) if len(c4h) >= 40 else {"bias": _trend(c4h) if c4h else 0, "bos": "NONE", "sweep": "NONE"}
-    fvg = _find_fvg(c15, price, atr_value)
-    order_block = _order_block(c15, s15)
-    fib = _fib_setup(c15, price, atr_value)
-    profile = _volume_profile(c15)
-    anchored_vwap = _anchored_vwap(c15, s15)
-    current_vwap = _volume_weighted_average(c15[-48:])
-    rsi_value = _rsi([float(c["close"]) for c in c15])
-    adx_value = _adx(c15)
+    fvg = _find_fvg(c1h, price, atr_value)
+    order_block = _order_block(c1h, s1h)
+    fib = _fib_setup(c1h, price, atr_value)
+    profile = _volume_profile(c1h)
+    anchored_vwap = _anchored_vwap(c1h, s1h)
+    current_vwap = _volume_weighted_average(c1h[-48:])
+    rsi_value = _rsi([float(c["close"]) for c in c1h])
+    adx_value = _adx(c1h)
     atr_pct = atr_value / price * 100.0
-    e20, e50 = _ema([float(c["close"]) for c in c15], 20), _ema([float(c["close"]) for c in c15], 50)
-    momentum_bias = _macd_bias([float(c["close"]) for c in c15])
-    roc = (price / float(c15[-6]["close"]) - 1.0) * 100.0 if len(c15) > 6 and float(c15[-6]["close"]) > 0 else 0.0
+    e20, e50 = _ema([float(c["close"]) for c in c1h], 20), _ema([float(c["close"]) for c in c1h], 50)
+    momentum_bias = _macd_bias([float(c["close"]) for c in c1h])
+    roc = (price / float(c1h[-6]["close"]) - 1.0) * 100.0 if len(c1h) > 6 and float(c1h[-6]["close"]) > 0 else 0.0
     flow = _flow_inputs(flow_data)
 
     # Explicit liquidity pools are inferred from confirmed swing points.
     # They are not represented as exact liquidation-price heatmaps.
-    pivot_highs = s15.get("pivot_highs", [])[-8:]
-    pivot_lows = s15.get("pivot_lows", [])[-8:]
+    pivot_highs = s1h.get("pivot_highs", [])[-8:]
+    pivot_lows = s1h.get("pivot_lows", [])[-8:]
     liquidity_above = sorted({float(value) for _, value in pivot_highs if float(value) > price})[:4]
     liquidity_below = sorted(
         {float(value) for _, value in pivot_lows if float(value) < price}, reverse=True
@@ -444,8 +446,8 @@ def analyze_professional(
     if trade_time is not None and time.time() - trade_time <= 600 and tape_cvd is not None:
         reference_close = float(candles_5m[-4]["close"]) if len(candles_5m) >= 4 else float(candles_5m[-2]["close"])
         short_move_pct = (float(candles_5m[-1]["close"]) / reference_close - 1.0) * 100.0 if reference_close > 0 else 0.0
-        near_support = s15.get("last_swing_low") is not None and price - float(s15["last_swing_low"]) <= atr_value * 1.1
-        near_resistance = s15.get("last_swing_high") is not None and float(s15["last_swing_high"]) - price <= atr_value * 1.1
+        near_support = s1h.get("last_swing_low") is not None and price - float(s1h["last_swing_low"]) <= atr_value * 1.1
+        near_resistance = s1h.get("last_swing_high") is not None and float(s1h["last_swing_high"]) - price <= atr_value * 1.1
         if tape_cvd <= -0.12 and short_move_pct >= -0.05 and near_support:
             flow["absorption_bias"] = 1.0
         elif tape_cvd >= 0.12 and short_move_pct <= 0.05 and near_resistance:
@@ -463,18 +465,21 @@ def analyze_professional(
 
     # 2) Structure: multiple timeframes are independent observations.
     structure_signals: list[tuple[int, float, str]] = []
-    for name, value in (("۱۵ دقیقه", s15["bias"]), ("۱ ساعت", s1h["bias"]), ("۴ ساعت", s4h["bias"])):
+    for name, value, confidence in (("۱۵ دقیقه", s15["bias"], 0.45), ("۱ ساعت", s1h["bias"], 1.0), ("۴ ساعت", s4h["bias"], 0.85)):
         if value:
-            structure_signals.append((int(value), 0.85, f"ساختار {name} {'صعودی' if value > 0 else 'نزولی'}"))
-    if s15.get("bos") != "NONE":
-        b = 1 if str(s15["bos"]).endswith("LONG") else -1
-        structure_signals.append((b, 1.0, "CHoCH/BOS صعودی" if b > 0 else "CHoCH/BOS نزولی"))
+            structure_signals.append((int(value), confidence, f"ساختار {name} {'صعودی' if value > 0 else 'نزولی'}"))
+    if s1h.get("bos") != "NONE":
+        b = 1 if str(s1h["bos"]).endswith("LONG") else -1
+        structure_signals.append((b, 1.0, "CHoCH/BOS یک‌ساعته صعودی" if b > 0 else "CHoCH/BOS یک‌ساعته نزولی"))
 
     # 3) SMC: sweeps carry more weight than a single gap/OB observation.
     smc_signals: list[tuple[int, float, str]] = []
+    if s1h.get("sweep") != "NONE":
+        b = 1 if s1h["sweep"] == "BULLISH_SWEEP" else -1
+        smc_signals.append((b, 1.0, "شکار نقدینگی یک‌ساعته کف و برگشت صعودی" if b > 0 else "شکار نقدینگی یک‌ساعته سقف و برگشت نزولی"))
     if s15.get("sweep") != "NONE":
         b = 1 if s15["sweep"] == "BULLISH_SWEEP" else -1
-        smc_signals.append((b, 1.0, "شکار نقدینگی کف و برگشت صعودی" if b > 0 else "شکار نقدینگی سقف و برگشت نزولی"))
+        smc_signals.append((b, 0.45, "تأیید کوتاه‌مدت شکار نقدینگی کف" if b > 0 else "تأیید کوتاه‌مدت شکار نقدینگی سقف"))
     if _near_zone(price, fvg, atr_value):
         b = 1 if fvg["side"] == LONG else -1
         smc_signals.append((b, 0.75, "FVG صعودی نزدیک قیمت" if b > 0 else "FVG نزولی نزدیک قیمت"))
@@ -501,8 +506,8 @@ def analyze_professional(
     book_value = flow.get("native_depth_imbalance")
     if book_value is None:
         book_value = flow.get("depth_imbalance")
-    last_swing_high = s15.get("last_swing_high")
-    last_swing_low = s15.get("last_swing_low")
+    last_swing_high = s1h.get("last_swing_high")
+    last_swing_low = s1h.get("last_swing_low")
     near_resistance = (
         last_swing_high is not None
         and 0 <= float(last_swing_high) - price <= atr_value * 1.15
@@ -513,7 +518,7 @@ def analyze_professional(
     )
     if change_pct is not None and change_pct >= config.LONG_EXTREME_CHANGE_PCT:
         extreme_context.update({"is_extreme": True, "move": "PUMP"})
-        bearish_structure = s15.get("sweep") == "BEARISH_SWEEP" or str(s15.get("bos", "")).endswith("SHORT")
+        bearish_structure = s1h.get("sweep") == "BEARISH_SWEEP" or str(s1h.get("bos", "")).endswith("SHORT")
         bearish_pressure = (
             momentum_bias < 0 or (cvd_value is not None and cvd_value < -0.08)
             or (book_value is not None and book_value < -0.12) or (e20 is not None and price < e20)
@@ -533,8 +538,8 @@ def analyze_professional(
     elif change_pct is not None and change_pct <= config.SHORT_EXTREME_CHANGE_PCT:
         extreme_context.update({"is_extreme": True, "move": "DUMP"})
         bullish_structure = (
-            s15.get("sweep") == "BULLISH_SWEEP"
-            or str(s15.get("bos", "")).endswith("LONG")
+            s1h.get("sweep") == "BULLISH_SWEEP"
+            or str(s1h.get("bos", "")).endswith("LONG")
             or (near_support and flow.get("absorption_bias") == 1)
         )
         bullish_pressure = (
@@ -560,9 +565,9 @@ def analyze_professional(
             quant_signals.append((0, 0.45, "فیبوناچی فعال؛ قیمت بیرون ناحیه اصلاح مطلوب"))
     if profile:
         proximity = max(atr_value * 0.55, price * 0.002)
-        if abs(price - profile["val"]) <= proximity and price >= float(c15[-1]["open"]):
+        if abs(price - profile["val"]) <= proximity and price >= float(c1h[-1]["open"]):
             quant_signals.append((1, 0.8, "قیمت نزدیک VAL و واکنش مثبت"))
-        elif abs(price - profile["vah"]) <= proximity and price <= float(c15[-1]["open"]):
+        elif abs(price - profile["vah"]) <= proximity and price <= float(c1h[-1]["open"]):
             quant_signals.append((-1, 0.8, "قیمت نزدیک VAH و واکنش منفی"))
         elif price > profile["poc"] and trend_bias > 0:
             quant_signals.append((1, 0.65, "قیمت بالای POC"))
@@ -614,9 +619,9 @@ def analyze_professional(
     if absorption is not None and absorption != 0:
         flow_signals.append((int(absorption), 0.8, "نشانه جذب سفارش/واگرایی جریان"))
     if not flow_signals:
-        last = c15[-1]
+        last = c1h[-1]
         candle_delta = (1 if last["close"] > last["open"] else -1 if last["close"] < last["open"] else 0)
-        avg_vol = sum(float(c.get("volume", 0.0)) for c in c15[-21:-1]) / max(1, len(c15[-21:-1]))
+        avg_vol = sum(float(c.get("volume", 0.0)) for c in c1h[-21:-1]) / max(1, len(c1h[-21:-1]))
         vol_conf = min(0.30, 0.15 * float(last.get("volume", 0.0)) / avg_vol) if avg_vol > 0 else 0.0
         if candle_delta and vol_conf > 0:
             flow_signals.append((candle_delta, vol_conf, "پروکسی حجم کندل؛ CVD واقعی در دسترس نیست"))
@@ -629,9 +634,9 @@ def analyze_professional(
     if funding is None:
         funding = _finite(ticker.get("funding_rate"))
     if funding is not None:
-        if funding >= 0.0005 and (momentum_bias <= 0 or price < float(c15[-2]["close"])):
+        if funding >= 0.0005 and (momentum_bias <= 0 or price < float(c1h[-2]["close"])):
             derivative_signals.append((-1, 0.7, f"Funding بالا {funding * 100:+.4f}% · ازدحام لانگ"))
-        elif funding <= -0.0005 and (momentum_bias >= 0 or price > float(c15[-2]["close"])):
+        elif funding <= -0.0005 and (momentum_bias >= 0 or price > float(c1h[-2]["close"])):
             derivative_signals.append((1, 0.7, f"Funding منفی {funding * 100:+.4f}% · ازدحام شورت"))
         else:
             derivative_signals.append((0, 0.4, f"Funding {funding * 100:+.4f}%"))
@@ -639,7 +644,7 @@ def analyze_professional(
     if oi_delta is None:
         oi_delta = _finite(oi_change_pct)
     if oi_delta is not None and abs(oi_delta) >= 0.5:
-        price_direction = 1 if price > float(c15[-2]["close"]) else -1 if price < float(c15[-2]["close"]) else 0
+        price_direction = 1 if price > float(c1h[-2]["close"]) else -1 if price < float(c1h[-2]["close"]) else 0
         if oi_delta > 0:
             derivative_signals.append((price_direction, 0.8, f"افزایش Open Interest {oi_delta:+.2f}% · بررسی همراه قیمت"))
         else:
@@ -648,9 +653,9 @@ def analyze_professional(
             derivative_signals.append((0, 0.5, f"کاهش Open Interest {oi_delta:+.2f}% · خروج/کاهش موقعیت‌ها"))
     long_short = flow.get("long_short_ratio")
     if long_short is not None and long_short > 0:
-        if long_short >= 1.6 and (s15["bias"] < 0 or momentum_bias < 0):
+        if long_short >= 1.6 and (s1h["bias"] < 0 or momentum_bias < 0):
             derivative_signals.append((-1, 0.7, f"نسبت لانگ/شورت {long_short:.2f} · ازدحام لانگ"))
-        elif long_short <= 0.625 and (s15["bias"] > 0 or momentum_bias > 0):
+        elif long_short <= 0.625 and (s1h["bias"] > 0 or momentum_bias > 0):
             derivative_signals.append((1, 0.7, f"نسبت لانگ/شورت {long_short:.2f} · ازدحام شورت"))
         else:
             derivative_signals.append((0, 0.4, f"نسبت لانگ/شورت {long_short:.2f}"))
@@ -720,8 +725,8 @@ def analyze_professional(
             },
             "squeeze_context": squeeze_context,
             "extreme_context": extreme_context,
-            "recent_support": s15.get("last_swing_low"),
-            "recent_resistance": s15.get("last_swing_high"),
+            "recent_support": s1h.get("last_swing_low"),
+            "recent_resistance": s1h.get("last_swing_high"),
         },
         "evidence": list(dict.fromkeys(evidence))[:12],
     }

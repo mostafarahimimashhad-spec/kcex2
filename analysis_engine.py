@@ -181,16 +181,19 @@ def build_votes(
     ticker: dict[str, Any],
     oi_change_pct: float | None,
 ) -> tuple[dict[str, str | None], dict[str, float]]:
-    closes = [c["close"] for c in candles_15m]
-    highs = [c["high"] for c in candles_15m]
-    lows = [c["low"] for c in candles_15m]
-    volumes = [c["volume"] for c in candles_15m]
+    # The 1h candle series is the analytical backbone. 5m/15m are retained
+    # below only as independent entry/multi-timeframe confirmations.
+    primary = candles_1h
+    closes = [float(c["close"]) for c in primary]
+    highs = [float(c["high"]) for c in primary]
+    lows = [float(c["low"]) for c in primary]
+    volumes = [float(c.get("volume", 0.0)) for c in primary]
     close = closes[-1]
-    current_atr = atr(candles_15m)
+    current_atr = atr(primary)
     current_rsi = rsi(closes)
     macd_values = macd(closes)
     bb = bollinger(closes)
-    current_vwap = vwap(candles_15m)
+    current_vwap = vwap(primary)
 
     votes: dict[str, str | None] = {}
 
@@ -213,7 +216,7 @@ def build_votes(
     atr_for_levels = current_atr if current_atr and current_atr > 0 else close * 0.005
     support_candidates: list[tuple[float, int, int]] = []
     resistance_candidates: list[tuple[float, int, int]] = []
-    for timeframe, sample in (("15m", candles_15m[-120:]), ("1h", candles_1h[-80:])):
+    for timeframe, sample in (("15m", candles_15m[-120:]), ("1h", candles_1h[-120:])):
         sample_lows = [float(c["low"]) for c in sample]
         sample_highs = [float(c["high"]) for c in sample]
         for idx, level in _pivot_points(sample_lows, left=2, right=2, want_high=False):
@@ -278,7 +281,7 @@ def build_votes(
         votes["bollinger"] = NEUTRAL
 
     vol_avg = sma(volumes[:-1], 20)
-    last = candles_15m[-1]
+    last = primary[-1]
     if vol_avg is None or vol_avg <= 0:
         votes["volume"] = None
     elif last["volume"] >= vol_avg * 1.25:
@@ -305,8 +308,8 @@ def build_votes(
         votes["multi_timeframe"] = NEUTRAL
 
     rsi_hist = [rsi(closes[:i+1]) for i in range(30, len(closes))]
-    votes["divergence"] = _divergence_vote(candles_15m, [x for x in rsi_hist if x is not None])
-    votes["candlestick"] = _last_candle_vote(candles_15m)
+    votes["divergence"] = _divergence_vote(primary, [x for x in rsi_hist if x is not None])
+    votes["candlestick"] = _last_candle_vote(primary)
 
     funding = ticker.get("funding_rate")
     if funding is None:
@@ -970,10 +973,17 @@ def make_risk_levels(direction: str, entry: float, atr_value: float,
         room = resistance - entry if math.isfinite(resistance) and resistance > entry else float("inf")
         if room < risk * config.MIN_TP1_ROOM_R:
             return None
+        if config.SINGLE_TARGET_MODE:
+            target_distance = risk * config.TARGET_RR
+            if room < target_distance * config.SINGLE_TARGET_ROOM_FACTOR:
+                return None
+            tps = (entry + target_distance,) * 3
+        else:
+            tps = (entry + risk, entry + 1.8 * risk, entry + 2.6 * risk)
         return {
             "entry": entry, "sl": stop,
-            "tp1": entry + risk, "tp2": entry + 1.8 * risk,
-            "tp3": entry + 2.6 * risk,
+            "tp1": tps[0], "tp2": tps[1],
+            "tp3": tps[2],
             "risk_pct": risk / entry * 100.0,
             "stop_atr": risk / atr_value,
             "structure_level": support,
@@ -995,10 +1005,17 @@ def make_risk_levels(direction: str, entry: float, atr_value: float,
         room = entry - support if 0 < support < entry else float("inf")
         if room < risk * config.MIN_TP1_ROOM_R:
             return None
+        if config.SINGLE_TARGET_MODE:
+            target_distance = risk * config.TARGET_RR
+            if room < target_distance * config.SINGLE_TARGET_ROOM_FACTOR:
+                return None
+            tps = (entry - target_distance,) * 3
+        else:
+            tps = (entry - risk, entry - 1.8 * risk, entry - 2.6 * risk)
         return {
             "entry": entry, "sl": stop,
-            "tp1": entry - risk, "tp2": entry - 1.8 * risk,
-            "tp3": entry - 2.6 * risk,
+            "tp1": tps[0], "tp2": tps[1],
+            "tp3": tps[2],
             "risk_pct": risk / entry * 100.0,
             "stop_atr": risk / atr_value,
             "structure_level": resistance,

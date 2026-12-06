@@ -6,7 +6,7 @@ import time
 from typing import Any
 
 import config
-from analysis_engine import LONG, SHORT, ema, make_risk_levels
+from analysis_engine import LONG, SHORT, atr, ema, make_risk_levels
 
 
 def make_pullback_plan(
@@ -126,21 +126,28 @@ def early_triggers(direction: str, candles_5m: list[dict[str, float]],
     if direction not in (LONG, SHORT) or len(candles_5m) < 30 or len(candles_15m) < 40:
         return triggers
     lookback = max(3, int(config.EARLY_BREAK_LOOKBACK))
-    last = candles_5m[-1]
-    prior = candles_5m[-1 - lookback:-1]
     closes5 = [float(c["close"]) for c in candles_5m]
 
-    # 1) Micro-range break on the latest closed 5m candle.
-    if direction == LONG and last["close"] > max(float(c["high"]) for c in prior):
-        triggers.append("break_5m")
-    if direction == SHORT and last["close"] < min(float(c["low"]) for c in prior):
-        triggers.append("break_5m")
+    # 1) Micro-range break on either of the last two closed 5m candles.
+    # (GitHub cron can start a few minutes late, so one candle is too narrow.)
+    for back in (1, 2):
+        idx = len(candles_5m) - back
+        cand = candles_5m[idx]
+        prior = candles_5m[idx - lookback:idx]
+        if len(prior) < lookback:
+            continue
+        if direction == LONG and float(cand["close"]) > max(float(c["high"]) for c in prior):
+            triggers.append("break_5m")
+            break
+        if direction == SHORT and float(cand["close"]) < min(float(c["low"]) for c in prior):
+            triggers.append("break_5m")
+            break
 
     # 2) 5m close crossing EMA9 within the last three candles.
     ema9 = ema_series(closes5, 9)
     if len(ema9) >= 4:
         offset = len(closes5) - len(ema9)
-        for i in (-1, -2, -3):
+        for i in (-1, -2, -3, -4):
             c_now, c_prev = closes5[i], closes5[i - 1]
             e_now, e_prev = ema9[i], ema9[i - 1]
             if direction == LONG and c_now > e_now and c_prev <= e_prev:
@@ -153,7 +160,7 @@ def early_triggers(direction: str, candles_5m: list[dict[str, float]],
 
     # 3) RSI(5m) crossing 50 in direction within the last three candles.
     r_now = rsi(closes5)
-    r_old = rsi(closes5[:-3])
+    r_old = rsi(closes5[:-4])
     if r_now is not None and r_old is not None:
         if direction == LONG and r_old < 50 <= r_now:
             triggers.append("rsi_cross_50")
@@ -206,7 +213,9 @@ def make_early_entry(
     ema20 = ema(closes15, 20)
     if ema20 is None or entry <= 0:
         return None
-    extension = abs(entry - ema20) / atr_value
+    atr_15m = atr(candles_15m) or atr_value
+    atr_5m = atr(candles_5m) or atr_15m
+    extension = abs(entry - ema20) / atr_15m if atr_15m > 0 else float("inf")
     if extension > config.EARLY_MAX_EXTENSION_ATR:
         return None
 
@@ -223,7 +232,7 @@ def make_early_entry(
 
     # Do not chase a candle that is already a giant spike.
     last_range = float(candles_5m[-1]["high"]) - float(candles_5m[-1]["low"])
-    if last_range > 2.5 * atr_value:
+    if last_range > 2.5 * atr_5m:
         return None
 
     risk = make_risk_levels(direction, entry, atr_value, support, resistance)
