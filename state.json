@@ -1,6 +1,6 @@
 {
   "open_interest": {
-    "BTCUSDT": 298083016.0
+    "BTCUSDT": 310757188.0
   },
   "signals": {},
   "tracked_signals": {},
@@ -10,10 +10,10 @@
   "pause_until": 0.0,
   "loss_streak": 0,
   "scan_cursor": 0,
-  "last_scan_at": 1796558370.9399776,
-  "updated_at": 1796559258,
+  "last_scan_at": 1796559273.5708144,
+  "updated_at": 1796559278,
   "news_intelligence": {
-    "fetched_at": 1796558374.600105,
+    "fetched_at": 1796559275.6557693,
     "items": [
       {
         "source": "Decrypt",
@@ -752,9 +752,9 @@
     },
     "source_errors": [
       "Coinbase Blog:HTTPError",
-      "Solana News:HTTPError",
-      "Reddit Bitcoin:HTTPError",
       "Reddit CryptoCurrency:HTTPError",
+      "Reddit Bitcoin:HTTPError",
+      "Solana News:HTTPError",
       "Reddit Ethereum:HTTPError"
     ],
     "feed_count": 9,
