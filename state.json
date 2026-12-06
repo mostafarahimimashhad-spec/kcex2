@@ -1,18 +1,18 @@
 {
   "open_interest": {
-    "BTCUSDT": 205476068.0,
-    "ETHUSDT": 462933054.0,
-    "SOLUSDT": 443802750.0,
-    "CKBUSDT": 16978771.0,
-    "BNBUSDT": 1387650.0,
-    "ZECUSDT": 287250.0,
+    "BTCUSDT": 231355656.0,
+    "ETHUSDT": 471574692.0,
+    "SOLUSDT": 446431300.0,
+    "CKBUSDT": 17007216.0,
+    "BNBUSDT": 1399804.0,
+    "ZECUSDT": 397425.0,
     "DOGEUSDT": 24985222.0,
-    "ANTUSDT": 4255100.0,
+    "ANTUSDT": 4296800.0,
     "HYPEUSDT": 768794.0,
     "SOXLUSDT": 123131150.0,
     "BCHUSDT": 1365791.0,
     "XRPUSDT": 714249.0,
-    "STRKUSDT": 68173562.0,
+    "STRKUSDT": 73775846.0,
     "SNDKUSDT": 339455100.0,
     "QNTUSDT": 33475.0,
     "NVDAUSDT": 14503600.0,
@@ -31,18 +31,18 @@
     "EVAAUSDT": 646588.0,
     "MSTRUSDT": 1557350.0,
     "AAPLUSDT": 404288.0,
-    "QQQUSDT": 232873.0,
+    "QQQUSDT": 235900.0,
     "CRCLUSDT": 33856.0,
     "MNTUSDT": 14938.0,
     "SNXXUSDT": 4684487.0,
-    "SUIUSDT": 29453605.0,
+    "SUIUSDT": 29770525.0,
     "SKHYUSDT": 1008679.0,
     "RENDERUSDT": 437995.0,
     "UNIUSDT": 177839.0,
     "WLFIUSDT": 7389868.0,
     "MEMEUSDT": 30438565.0,
     "XAUUSDT": 3653080.0,
-    "MUUSDT": 184439.0,
+    "MUUSDT": 184491.0,
     "OUSDT": 136564.0,
     "POWERUSDT": 537867.0,
     "AAVEUSDT": 931029.0,
@@ -50,15 +50,15 @@
     "WLDUSDT": 20130171.0,
     "DATAUSDT": 1688.0,
     "VVVUSDT": 287714.0,
-    "COMPUSDT": 79308.0,
+    "COMPUSDT": 91417.0,
     "ADAUSDT": 4645144.0,
     "XAGUSDT": 30262783.0,
     "XPLUSDT": 11491099.0,
     "HBARUSDT": 3461080.0,
     "KORUUSDT": 102607612.0,
     "BULLAUSDT": 3903178.0,
-    "MUBARAKUSDT": 278523.0,
-    "AVAAIUSDT": 2477021.0,
+    "MUBARAKUSDT": 278529.0,
+    "AVAAIUSDT": 3213095.0,
     "PAXGUSDT": 296329.0,
     "ARBUSDT": 42737388.0,
     "INJUSDT": 5506396.0
@@ -71,10 +71,10 @@
   "pause_until": 0.0,
   "loss_streak": 0,
   "scan_cursor": 0,
-  "last_scan_at": 1796581723.451758,
-  "updated_at": 1796581735,
+  "last_scan_at": 1796585407.1951923,
+  "updated_at": 1796585415,
   "news_intelligence": {
-    "fetched_at": 1796581726.531219,
+    "fetched_at": 1796585410.3864408,
     "items": [
       {
         "source": "CoinDesk",
@@ -777,15 +777,6 @@
         "summary": "A cryptic tweet from Elon Musk followed warnings from the U.S. government and tech giants about cryptography. Here's what is known about the potential threat to Bitcoin and its security.",
         "url": "https://decrypt.co/384526/elon-musk-bitcoin-safe-for-now-what-does-that-mean-exactly",
         "published_at": 1796326682.0
-      },
-      {
-        "source": "Decrypt",
-        "category": "news",
-        "trust": 0.7,
-        "title": "What Is Lattice-Based Cryptography? Inside Post-Quantum Security",
-        "summary": "Lattice-based cryptography underpins new standards built to resist quantum computers. Here's how it works and why AI put it in the spotlight.",
-        "url": "https://decrypt.co/resources/what-is-lattice-based-cryptography-inside-post-quantum-security",
-        "published_at": 1796322962.0
       }
     ],
     "fear_greed": {
@@ -795,13 +786,13 @@
     },
     "source_errors": [
       "Coinbase Blog:HTTPError",
+      "Solana News:HTTPError",
       "Reddit CryptoCurrency:HTTPError",
       "Reddit Bitcoin:HTTPError",
-      "Solana News:HTTPError",
       "Reddit Ethereum:HTTPError"
     ],
     "feed_count": 9,
-    "headline_count": 79
+    "headline_count": 78
   },
   "last_signal_or_heartbeat_at": 1796574994.5260904
 }
