@@ -16,15 +16,15 @@ permissions:
   contents: write
 
 concurrency:
-  group: kcex-btc-intelligence
+  group: kcex-btc-state-sync
   cancel-in-progress: false
 
 jobs:
-  bitcoin-scanner:
+  scan:
     if: github.event_name != 'push' || github.actor != 'github-actions[bot]'
 
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
 
     steps:
       - name: Checkout repository
@@ -42,19 +42,20 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt
 
-      - name: Run tests
+      - name: Run tests on code changes or manual validation
         if: github.event_name != 'schedule'
-        continue-on-error: true
         run: python -m unittest discover -s tests -v
 
-      - name: Run BTC scanner and TP/SL tracker
+      - name: Run BTC-only scanner and 5-minute TP/SL tracker
         env:
           TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          BTC_ONLY_MODE: "true"
+          BTC_SYMBOL: "BTCUSDT"
         run: python -u bot.py
 
-      - name: Save bot state
+      - name: Persist scanner state
         if: success()
+        run: python scripts/persist_github_state.py
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: python scripts/persist_github_state.py
