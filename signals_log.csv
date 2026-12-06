@@ -1,2 +1,1 @@
 id,time_utc,hour_utc,symbol,group,direction,entry,sl,tp1,tp2,tp3,risk_pct,votes_pct,quality,triggers,atr_pct,btc_1h_pct,turnover_usdt,change_24h_pct,spread_pct,cost_ratio,result,r_multiple,tp_hit,closed_utc
-TRUMPUSDT:LONG:1796573416,2026-12-06 16:10,16,TRUMPUSDT,crypto,LONG,0.772,0.7422857142857143,0.8165714285714285,0.8165714285714285,0.8165714285714285,3.849,81.5,86.1,ema9_cross_5m,2.415,,89816954,0.39,0.1296,0.047,,,,

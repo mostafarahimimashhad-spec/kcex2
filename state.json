@@ -1,149 +1,69 @@
 {
   "open_interest": {
-    "BTCUSDT": 129934784.0,
-    "ETHUSDT": 419439132.0,
-    "SOLUSDT": 427893900.0,
-    "CKBUSDT": 16825911.0,
-    "BNBUSDT": 1366780.0,
-    "ZECUSDT": 722225.0,
-    "DOGEUSDT": 23839646.0,
-    "ANTUSDT": 4070750.0,
-    "HYPEUSDT": 625716.0,
-    "SOXLUSDT": 123053300.0,
-    "BCHUSDT": 1381760.0,
-    "XRPUSDT": 784253.0,
-    "STRKUSDT": 65408655.0,
-    "SNDKUSDT": 339450225.0,
+    "BTCUSDT": 319908540.0,
+    "ETHUSDT": 320791104.0,
+    "SOLUSDT": 362647730.0,
+    "CKBUSDT": 16181533.0,
+    "BNBUSDT": 1326020.0,
+    "ZECUSDT": 212250.0,
+    "DOGEUSDT": 18424726.0,
+    "ANTUSDT": 4043300.0,
+    "HYPEUSDT": 3873233.0,
+    "SOXLUSDT": 113723250.0,
+    "BCHUSDT": 1365791.0,
+    "XRPUSDT": 714249.0,
+    "STRKUSDT": 49798722.0,
+    "SNDKUSDT": 339201025.0,
     "QNTUSDT": 27648.0,
-    "NVDAUSDT": 15062520.0,
-    "NEARUSDT": 1607120.0,
-    "PEPEUSDT": 52600762.0,
-    "SKHYNIXUSDT": 225814.0,
-    "BTWUSDT": 5915.0,
+    "NVDAUSDT": 14503600.0,
+    "NEARUSDT": 1520961.0,
+    "PEPEUSDT": 47261397.0,
+    "SKHYNIXUSDT": 225699.0,
+    "BTWUSDT": 4623.0,
     "SOXSUSDT": 211503.0,
-    "PONSUSDT": 7164.0,
+    "PONSUSDT": 6978.0,
     "FIGHTUSDT": 61116.0,
     "ENAUSDT": 5332397.0,
     "PUMPFUNUSDT": 5161381.0,
     "LINKUSDT": 3759593.0,
-    "SPCXUSDT": 3252520.0,
-    "TRUMPUSDT": 14847245.0,
-    "EVAAUSDT": 433121.0,
-    "MSTRUSDT": 1557350.0,
-    "AAPLUSDT": 404522.0,
-    "QQQUSDT": 224976.0,
+    "SPCXUSDT": 3252440.0,
+    "TRUMPUSDT": 14411248.0,
+    "EVAAUSDT": 3048336.0,
+    "MSTRUSDT": 1556370.0,
+    "AAPLUSDT": 404288.0,
+    "QQQUSDT": 217370.0,
     "CRCLUSDT": 33856.0,
-    "MNTUSDT": 15105.0,
+    "MNTUSDT": 14938.0,
     "SNXXUSDT": 4684487.0,
     "SUIUSDT": 28960060.0,
     "SKHYUSDT": 1008679.0,
-    "RENDERUSDT": 443122.0,
-    "UNIUSDT": 173685.0,
-    "WLFIUSDT": 7275177.0,
+    "RENDERUSDT": 437995.0,
+    "UNIUSDT": 170176.0,
+    "WLFIUSDT": 7030712.0,
     "MEMEUSDT": 30438565.0,
     "XAUUSDT": 5767464.0,
     "MUUSDT": 184439.0,
-    "OUSDT": 136550.0,
-    "POWERUSDT": 128231.0,
-    "AAVEUSDT": 804156.0,
-    "BSVUSDT": 265300.0,
-    "WLDUSDT": 31652973.0,
+    "OUSDT": 136085.0,
+    "POWERUSDT": 1111214.0,
+    "AAVEUSDT": 710517.0,
+    "BSVUSDT": 263101.0,
+    "WLDUSDT": 20130171.0,
     "DATAUSDT": 1471.0,
-    "VVVUSDT": 287714.0,
-    "COMPUSDT": 78100.0,
-    "KORUUSDT": 102508038.0,
-    "XPLUSDT": 11442781.0,
-    "ADAUSDT": 4617074.0,
-    "XAGUSDT": 30220786.0,
-    "MUBARAKUSDT": 275832.0,
-    "ARBUSDT": 41813948.0,
-    "PAXGUSDT": 253150.0,
-    "SPYUSDT": 250532.0,
-    "HBARUSDT": 3359296.0,
-    "INJUSDT": 5410478.0,
-    "TAOUSDT": 457771.0,
-    "ALGOUSDT": 3293590.0,
-    "AVAAIUSDT": 2279973.0
+    "VVVUSDT": 287714.0
   },
-  "signals": {
-    "TRUMPUSDT:LONG": 1796573416.1944637
-  },
-  "tracked_signals": {
-    "TRUMPUSDT:LONG:1796573416": {
-      "symbol": "TRUMPUSDT",
-      "api_symbol": "TRUMP_USDT",
-      "direction": "LONG",
-      "entry": 0.772,
-      "sl": 0.7422857142857143,
-      "sl_initial": 0.7422857142857143,
-      "tp1": 0.8165714285714285,
-      "tp2": 0.8165714285714285,
-      "tp3": 0.8165714285714285,
-      "status": "open",
-      "tp_hit": 0,
-      "created_at": 1796573416.1944814,
-      "checked_until": 1796573416.1944814,
-      "rev": 1796573416.1944814,
-      "closed_at": null,
-      "result": null
-    }
-  },
+  "signals": {},
+  "tracked_signals": {},
   "stats": {},
   "schema_version": 3,
   "sl_lock": {},
   "pause_until": 0.0,
   "loss_streak": 0,
   "scan_cursor": 0,
-  "last_scan_at": 1796573403.2070262,
-  "updated_at": 1796573416,
+  "last_scan_at": 1796559588.9953232,
+  "updated_at": 1796559601,
   "news_intelligence": {
-    "fetched_at": 1796572866.6505299,
+    "fetched_at": 1796559592.8111055,
     "items": [
-      {
-        "source": "Decrypt",
-        "category": "news",
-        "trust": 0.7,
-        "title": "Tornado Cash Users Told to 'Calmly' Withdraw Funds as Ethereum Foundation Flags BN254 Flaw",
-        "summary": "The Ethereum Foundation says a curve used by Tornado Cash and other privacy tools is insecure, even against non-quantum attackers.",
-        "url": "https://decrypt.co/384656/tornado-cash-users-told-to-calmly-withdraw-as-ethereum-foundation-flags-bn254-flaw",
-        "published_at": 1796570300.0
-      },
-      {
-        "source": "Cointelegraph",
-        "category": "news",
-        "trust": 0.72,
-        "title": "Here’s what happened in crypto today",
-        "summary": "Need to know what happened in crypto today? Here is the latest news on daily trends and events impacting Bitcoin price, blockchain, DeFi, Web3 and crypto regulation.",
-        "url": "https://cointelegraph.com/news/what-happened-in-crypto-today?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
-        "published_at": 1796566800.0
-      },
-      {
-        "source": "Cointelegraph",
-        "category": "news",
-        "trust": 0.72,
-        "title": "Payward wins conditional OCC approval for US national trust bank",
-        "summary": "The conditional approval marks progress toward establishing a federally regulated, bank-level custody offering under OCC oversight.",
-        "url": "https://cointelegraph.com/news/payward-wins-conditional-occ-approval-for-us-national-trust-bank?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
-        "published_at": 1796566080.0
-      },
-      {
-        "source": "Decrypt",
-        "category": "news",
-        "trust": 0.7,
-        "title": "What Is Amazon Ergo? The Open-Weights AI Model Built for Coding",
-        "summary": "Amazon Ergo is a 1.1-trillion-parameter open-weights AI model for software engineering and AI agents. Here's how it works and what it can do.",
-        "url": "https://decrypt.co/resources/what-is-amazon-ergo-the-open-weights-ai-model-built-for-coding",
-        "published_at": 1796565662.0
-      },
-      {
-        "source": "Cointelegraph",
-        "category": "news",
-        "trust": 0.72,
-        "title": "France’s DeFi liability proposal could leave platforms paying",
-        "summary": "France’s proposed DeFi rules could make licensed crypto platforms liable for protocol failures, pushing European users towards less regulated access.",
-        "url": "https://cointelegraph.com/opinion/frances-defi-liability-proposal-could-leave-platforms-paying?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
-        "published_at": 1796565600.0
-      },
       {
         "source": "Decrypt",
         "category": "news",
@@ -170,15 +90,6 @@
         "summary": "The AI companies said mathematical weaknesses have always existed and backed faster transition to post-quantum cryptography.",
         "url": "https://cointelegraph.com/news/openai-anthropic-say-cryptography-has-weaknesses-but-faces-no-immediate-threat?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
         "published_at": 1796542800.0
-      },
-      {
-        "source": "Ethereum Blog",
-        "category": "official",
-        "trust": 0.95,
-        "title": "A security warning about the BN254 curve",
-        "summary": "This is a security warning about BN254, a curve relied upon by Tornado Cash and other SNARK-based systems across Ethereum and other networks. BN254 should now be treated as insecure, including against classical, non-quantum attackers. Ethereum L1 is not at risk. ETH and tokens held in ordinary wallets are...",
-        "url": "https://blog.ethereum.org/en/2026/12/06/bn254-security-warning",
-        "published_at": 1796515200.0
       },
       {
         "source": "CoinDesk",
@@ -215,6 +126,15 @@
         "summary": "As AI makes cyberattacks cheaper and faster, businesses are questioning whether the companies developing these powerful models should also bear some financial responsibility for the damage they help cause.",
         "url": "https://decrypt.co/384639/if-ai-helps-hack-your-company-who-pays-big-companies",
         "published_at": 1796486462.0
+      },
+      {
+        "source": "Cointelegraph",
+        "category": "news",
+        "trust": 0.72,
+        "title": "Here’s what happened in crypto today",
+        "summary": "Need to know what happened in crypto today? Here is the latest news on daily trends and events impacting Bitcoin price, blockchain, DeFi, Web3 and crypto regulation.",
+        "url": "https://cointelegraph.com/news/what-happened-in-crypto-today?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
+        "published_at": 1796481060.0
       },
       {
         "source": "CoinDesk",
@@ -775,6 +695,15 @@
         "published_at": 1796332562.0
       },
       {
+        "source": "Cointelegraph",
+        "category": "news",
+        "trust": 0.72,
+        "title": "Coinbase declares ‘Code Red’ as quantum fears could reshape crypto investing",
+        "summary": "Coinbase is accelerating quantum security upgrades as industry executives warn that security risks could reshape institutional crypto lending.",
+        "url": "https://cointelegraph.com/news/coinbase-declares-code-red-speed-up-quantum-security-upgrades?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
+        "published_at": 1796332159.0
+      },
+      {
         "source": "Decrypt",
         "category": "news",
         "trust": 0.7,
@@ -782,6 +711,15 @@
         "summary": "Zakura’s proposed “Bonsai” signature scheme, which developers reached broad consensus to deploy in December, sent ZEC up 17% even as Bitcoin plunged to a multi-year low on the same quantum fears.",
         "url": "https://decrypt.co/384534/zcash-pumps-bitcoin-crashes-quantum-safe-upgrade",
         "published_at": 1796330188.0
+      },
+      {
+        "source": "Cointelegraph",
+        "category": "news",
+        "trust": 0.72,
+        "title": "Nvidia CEO tells Senate he believes company’s chips are being smuggled to China",
+        "summary": "Jensen Huang defended Nvidia’s export compliance and acknowledged chip smuggling as a senator sought subpoenas for its board members.",
+        "url": "https://cointelegraph.com/news/nvidia-ceo-tells-senate-companys-chips-smuggled-china?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
+        "published_at": 1796329149.0
       },
       {
         "source": "Decrypt",
@@ -827,6 +765,33 @@
         "summary": "StarkWare CEO Eli Ben-Sasson on what Anthropic's lattice research and the NSA's warning mean for the field crypto is named after.",
         "url": "https://decrypt.co/384485/this-week-crypto-remembered-what-its-name-means",
         "published_at": 1796315462.0
+      },
+      {
+        "source": "Decrypt",
+        "category": "news",
+        "trust": 0.7,
+        "title": "Polygon Brings Its Cross-Border Payments Stack to Coinbase’s Base",
+        "summary": "Businesses paying sellers abroad can now send USDC on Base or deliver local currency to bank accounts through a single integration, as Polygon extends its payments platform to the Coinbase-incubated network.",
+        "url": "https://decrypt.co/384023/polygon-cross-border-payments-stack-coinbase-base",
+        "published_at": 1796306463.0
+      },
+      {
+        "source": "Decrypt",
+        "category": "news",
+        "trust": 0.7,
+        "title": "ApeCoin Drops to Record Low After ApeChain Exploit Conjures 268M APE",
+        "summary": "An attacker doubled a balance of 1 APE 28 times in a single transaction, bridging out 138 million tokens before ApeChain was paused.",
+        "url": "https://decrypt.co/384472/apecoin-drops-to-record-low-after-apechain-exploit-conjures-268m-ape",
+        "published_at": 1796305964.0
+      },
+      {
+        "source": "Decrypt",
+        "category": "news",
+        "trust": 0.7,
+        "title": "Morning Minute: Bitcoin Plummets as The NSA Warns Post-Quantum Crypto Needed Now",
+        "summary": "Bitcoin has fallen 15% overnight to new multi-year lows in the wake of the latest warning about AI-powered threats to cryptography.",
+        "url": "https://decrypt.co/384468/morning-minute-bitcoin-plummets-as-the-nsa-warns-post-quantum-crypto-needed-now",
+        "published_at": 1796303981.0
       }
     ],
     "fear_greed": {
@@ -835,14 +800,13 @@
       "timestamp": 1796515200
     },
     "source_errors": [
-      "Coinbase Blog:HTTPError",
       "Solana News:HTTPError",
       "Reddit CryptoCurrency:HTTPError",
       "Reddit Bitcoin:HTTPError",
-      "Reddit Ethereum:HTTPError"
+      "Reddit Ethereum:HTTPError",
+      "Coinbase Blog:HTTPError"
     ],
     "feed_count": 9,
     "headline_count": 81
-  },
-  "last_signal_or_heartbeat_at": 1796565951.558767
+  }
 }
