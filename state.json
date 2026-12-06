@@ -1,34 +1,34 @@
 {
   "open_interest": {
-    "BTCUSDT": 57905876.0,
-    "ETHUSDT": 386386362.0,
-    "SOLUSDT": 401576410.0,
-    "CKBUSDT": 16384948.0,
-    "BNBUSDT": 1352894.0,
+    "BTCUSDT": 69582296.0,
+    "ETHUSDT": 391128516.0,
+    "SOLUSDT": 402091930.0,
+    "CKBUSDT": 16411745.0,
+    "BNBUSDT": 1353484.0,
     "ZECUSDT": 467925.0,
-    "DOGEUSDT": 18424726.0,
+    "DOGEUSDT": 21699942.0,
     "ANTUSDT": 4050750.0,
-    "HYPEUSDT": 3873233.0,
-    "SOXLUSDT": 119667050.0,
-    "BCHUSDT": 1372601.0,
+    "HYPEUSDT": 4269343.0,
+    "SOXLUSDT": 120574400.0,
+    "BCHUSDT": 1374291.0,
     "XRPUSDT": 758011.0,
-    "STRKUSDT": 61323170.0,
-    "SNDKUSDT": 339201025.0,
-    "QNTUSDT": 27648.0,
+    "STRKUSDT": 62457848.0,
+    "SNDKUSDT": 339208475.0,
+    "QNTUSDT": 28802.0,
     "NVDAUSDT": 14503600.0,
     "NEARUSDT": 1520961.0,
     "PEPEUSDT": 47261397.0,
-    "SKHYNIXUSDT": 225699.0,
-    "BTWUSDT": 4623.0,
+    "SKHYNIXUSDT": 225814.0,
+    "BTWUSDT": 5417.0,
     "SOXSUSDT": 211503.0,
     "PONSUSDT": 7154.0,
-    "FIGHTUSDT": 61116.0,
-    "ENAUSDT": 5332397.0,
-    "PUMPFUNUSDT": 5161381.0,
+    "FIGHTUSDT": 63065.0,
+    "ENAUSDT": 6576107.0,
+    "PUMPFUNUSDT": 5617049.0,
     "LINKUSDT": 3759593.0,
     "SPCXUSDT": 3252440.0,
     "TRUMPUSDT": 14796462.0,
-    "EVAAUSDT": 3048336.0,
+    "EVAAUSDT": 262328.0,
     "MSTRUSDT": 1556370.0,
     "AAPLUSDT": 404522.0,
     "QQQUSDT": 217370.0,
@@ -40,19 +40,24 @@
     "RENDERUSDT": 438646.0,
     "UNIUSDT": 173685.0,
     "WLFIUSDT": 7030712.0,
-    "MEMEUSDT": 30438565.0,
-    "XAUUSDT": 5767464.0,
+    "MEMEUSDT": 30917836.0,
+    "XAUUSDT": 6243816.0,
     "MUUSDT": 184439.0,
-    "OUSDT": 136085.0,
+    "OUSDT": 136448.0,
     "POWERUSDT": 1170114.0,
     "AAVEUSDT": 710517.0,
     "BSVUSDT": 263101.0,
-    "WLDUSDT": 20130171.0,
-    "DATAUSDT": 1471.0,
+    "WLDUSDT": 21316722.0,
+    "DATAUSDT": 1517.0,
     "VVVUSDT": 287714.0,
     "COMPUSDT": 69342.0,
     "KORUUSDT": 102504586.0,
-    "XPLUSDT": 11160421.0
+    "XPLUSDT": 11160421.0,
+    "ADAUSDT": 4617074.0,
+    "XAGUSDT": 30220786.0,
+    "MUBARAKUSDT": 275832.0,
+    "ARBUSDT": 40628981.0,
+    "PAXGUSDT": 212885.0
   },
   "signals": {},
   "tracked_signals": {},
@@ -62,11 +67,20 @@
   "pause_until": 0.0,
   "loss_streak": 0,
   "scan_cursor": 0,
-  "last_scan_at": 1796565939.6427963,
-  "updated_at": 1796566119,
+  "last_scan_at": 1796567118.6797385,
+  "updated_at": 1796567133,
   "news_intelligence": {
-    "fetched_at": 1796565942.9710908,
+    "fetched_at": 1796567123.4486413,
     "items": [
+      {
+        "source": "Cointelegraph",
+        "category": "news",
+        "trust": 0.72,
+        "title": "Payward wins conditional OCC approval for US national trust bank",
+        "summary": "The conditional approval marks progress toward establishing a federally regulated, bank-level custody offering under OCC oversight.",
+        "url": "https://cointelegraph.com/news/payward-wins-conditional-occ-approval-for-us-national-trust-bank?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
+        "published_at": 1796566080.0
+      },
       {
         "source": "Decrypt",
         "category": "news",
@@ -75,6 +89,15 @@
         "summary": "Amazon Ergo is a 1.1-trillion-parameter open-weights AI model for software engineering and AI agents. Here's how it works and what it can do.",
         "url": "https://decrypt.co/resources/what-is-amazon-ergo-the-open-weights-ai-model-built-for-coding",
         "published_at": 1796565662.0
+      },
+      {
+        "source": "Cointelegraph",
+        "category": "news",
+        "trust": 0.72,
+        "title": "France’s DeFi liability proposal could leave platforms paying",
+        "summary": "France’s proposed DeFi rules could make licensed crypto platforms liable for protocol failures, pushing European users towards less regulated access.",
+        "url": "https://cointelegraph.com/opinion/frances-defi-liability-proposal-could-leave-platforms-paying?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
+        "published_at": 1796565600.0
       },
       {
         "source": "Decrypt",
@@ -102,6 +125,15 @@
         "summary": "The AI companies said mathematical weaknesses have always existed and backed faster transition to post-quantum cryptography.",
         "url": "https://cointelegraph.com/news/openai-anthropic-say-cryptography-has-weaknesses-but-faces-no-immediate-threat?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
         "published_at": 1796542800.0
+      },
+      {
+        "source": "Ethereum Blog",
+        "category": "official",
+        "trust": 0.95,
+        "title": "A security warning about the BN254 curve",
+        "summary": "This is a security warning about BN254, a curve relied upon by Tornado Cash and other SNARK-based systems across Ethereum and other networks. BN254 should now be treated as insecure, including against classical, non-quantum attackers. Ethereum L1 is not at risk. ETH and tokens held in ordinary wallets are...",
+        "url": "https://blog.ethereum.org/en/2026/12/06/bn254-security-warning",
+        "published_at": 1796515200.0
       },
       {
         "source": "CoinDesk",
@@ -707,15 +739,6 @@
         "published_at": 1796332562.0
       },
       {
-        "source": "Cointelegraph",
-        "category": "news",
-        "trust": 0.72,
-        "title": "Coinbase declares ‘Code Red’ as quantum fears could reshape crypto investing",
-        "summary": "Coinbase is accelerating quantum security upgrades as industry executives warn that security risks could reshape institutional crypto lending.",
-        "url": "https://cointelegraph.com/news/coinbase-declares-code-red-speed-up-quantum-security-upgrades?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
-        "published_at": 1796332159.0
-      },
-      {
         "source": "Decrypt",
         "category": "news",
         "trust": 0.7,
@@ -723,15 +746,6 @@
         "summary": "Zakura’s proposed “Bonsai” signature scheme, which developers reached broad consensus to deploy in December, sent ZEC up 17% even as Bitcoin plunged to a multi-year low on the same quantum fears.",
         "url": "https://decrypt.co/384534/zcash-pumps-bitcoin-crashes-quantum-safe-upgrade",
         "published_at": 1796330188.0
-      },
-      {
-        "source": "Cointelegraph",
-        "category": "news",
-        "trust": 0.72,
-        "title": "Nvidia CEO tells Senate he believes company’s chips are being smuggled to China",
-        "summary": "Jensen Huang defended Nvidia’s export compliance and acknowledged chip smuggling as a senator sought subpoenas for its board members.",
-        "url": "https://cointelegraph.com/news/nvidia-ceo-tells-senate-companys-chips-smuggled-china?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
-        "published_at": 1796329149.0
       },
       {
         "source": "Decrypt",
@@ -787,12 +801,12 @@
     "source_errors": [
       "Coinbase Blog:HTTPError",
       "Solana News:HTTPError",
-      "Reddit Ethereum:HTTPError",
       "Reddit Bitcoin:HTTPError",
-      "Reddit CryptoCurrency:HTTPError"
+      "Reddit CryptoCurrency:HTTPError",
+      "Reddit Ethereum:HTTPError"
     ],
     "feed_count": 9,
-    "headline_count": 79
+    "headline_count": 80
   },
   "last_signal_or_heartbeat_at": 1796565951.558767
 }
