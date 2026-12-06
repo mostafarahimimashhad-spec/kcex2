@@ -50,7 +50,7 @@ class FakeHistoryClient:
 def stub_evaluate(symbol, ticker, c5, c15, c1h, flow, oi_change, block_long=False, block_short=False, precheck=None, **kwargs):
     """Deterministic stand-in for the pipeline: emits a signal now and then."""
     from analysis_engine import make_risk_levels
-    key = int(c5[-1]["time"] // 900)
+    key = int(c5[-1]["time"] // 300) + sum(map(ord, symbol))
     if key % 9 != 0:
         return None, "composite_rejected", ""
     direction = LONG if (key // 9) % 2 == 0 else SHORT

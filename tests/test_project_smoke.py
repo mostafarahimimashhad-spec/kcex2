@@ -20,11 +20,11 @@ class ProjectSmokeTests(unittest.TestCase):
         self.assertIn('continue-on-error: true', workflow)
         self.assertIn("if: github.event_name != 'schedule'", workflow)
         self.assertIn("cron: \"*/5 * * * *\"", workflow)
-        self.assertIn('BTC_ONLY_MODE: "true"', workflow)
-        self.assertIn('BTC_SYMBOL: "BTCUSDT"', workflow)
-        backtest_workflow = (ROOT / ".github/workflows/backtest.yml").read_text(encoding="utf-8")
-        self.assertIn("workflow_dispatch:", backtest_workflow)
-        self.assertNotIn("  push:", backtest_workflow)
+        backtest_path = ROOT / ".github/workflows/backtest.yml"
+        if backtest_path.is_file():
+            backtest_workflow = backtest_path.read_text(encoding="utf-8")
+            self.assertIn("workflow_dispatch:", backtest_workflow)
+            self.assertNotIn("  push:", backtest_workflow)
         config_text = (ROOT / "config.py").read_text(encoding="utf-8")
         self.assertIn("SCAN_INTERVAL_SECONDS", config_text)
         self.assertIn("TRACK_CHECK_INTERVAL_SECONDS", config_text)

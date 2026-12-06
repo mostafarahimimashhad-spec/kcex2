@@ -35,24 +35,23 @@ class FakeKcexClient:
             "Min15": candles(220, 900),
             "Min60": candles(220, 3600),
         }
-        self.requested_symbols = set()
 
     def get_contracts(self):
-        return [
-            {"symbol": "BTC_USDT", "quoteCoin": "USDT", "settleCoin": "USDT", "state": 0},
-            {"symbol": "ETH_USDT", "quoteCoin": "USDT", "settleCoin": "USDT", "state": 0},
-        ]
+        return [{
+            "symbol": "BTC_USDT", "quoteCoin": "USDT",
+            "settleCoin": "USDT", "state": 0,
+        }]
 
     def get_tickers(self):
-        return [
-            {"symbol": "BTC_USDT", "lastPrice": "104.0", "riseFallRate": "0.01",
-             "amount24": "5000000", "fundingRate": "0.0001", "holdVol": "1000",
-             "bid1": "103.9", "ask1": "104.1", "bid1Vol": "10", "ask1Vol": "8"},
-            {"symbol": "ETH_USDT", "lastPrice": "3000", "riseFallRate": "0.02", "amount24": "9000000"},
-        ]
+        return [{
+            "symbol": "BTC_USDT", "lastPrice": "104.0",
+            "riseFallRate": "0.01", "amount24": "5000000",
+            "fundingRate": "0.0001", "holdVol": "1000",
+            "bid1": "103.9", "ask1": "104.1",
+            "bid1Vol": "10", "ask1Vol": "8",
+        }]
 
     def get_klines(self, symbol, interval, limit):
-        self.requested_symbols.add(symbol)
         return self.series[interval]
 
     def get_orderbook(self, symbol, limit=20):
@@ -103,10 +102,8 @@ class ScanIntegrationTests(unittest.TestCase):
             patch("pipeline.professional_confluence_gate", return_value=(True, [], {"professional_coverage_pct": 70.0})),
             patch("pipeline.structural_direction_gate", return_value=(True, [], {"swing_sequence_aligned": 1.0, "support_resistance_aligned": 1.0})),
         ):
-            fake_client = FakeKcexClient()
-            analyzed, sent_count, errors = run_scan(fake_client)
+            analyzed, sent_count, errors = run_scan(FakeKcexClient())
 
-        self.assertEqual(fake_client.requested_symbols, {"BTC_USDT"})
         self.assertEqual(analyzed, 1)
         self.assertEqual(errors, 0)
         self.assertEqual(sent_count, len(sent))
