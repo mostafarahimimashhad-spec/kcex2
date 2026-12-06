@@ -6,7 +6,7 @@ import time
 from typing import Any
 
 import config
-from analysis_engine import LONG, SHORT, ema, make_risk_levels
+from analysis_engine import LONG, SHORT, atr, ema, make_risk_levels
 
 
 def make_pullback_plan(
@@ -206,7 +206,9 @@ def make_early_entry(
     ema20 = ema(closes15, 20)
     if ema20 is None or entry <= 0:
         return None
-    extension = abs(entry - ema20) / atr_value
+    atr_15m = atr(candles_15m) or atr_value
+    atr_5m = atr(candles_5m) or atr_15m
+    extension = abs(entry - ema20) / atr_15m if atr_15m > 0 else float("inf")
     if extension > config.EARLY_MAX_EXTENSION_ATR:
         return None
 
@@ -223,7 +225,7 @@ def make_early_entry(
 
     # Do not chase a candle that is already a giant spike.
     last_range = float(candles_5m[-1]["high"]) - float(candles_5m[-1]["low"])
-    if last_range > 2.5 * atr_value:
+    if last_range > 2.5 * atr_5m:
         return None
 
     risk = make_risk_levels(direction, entry, atr_value, support, resistance)

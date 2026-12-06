@@ -15,7 +15,7 @@ from typing import Any
 import config
 from analysis_engine import LONG, SHORT, ema_series
 
-GATE_NAMES = ("ema200", "tsmom", "donchian", "btc")
+GATE_NAMES = ("ema200", "tsmom", "donchian", "btc", "4h")
 
 
 def _closes(candles: list[dict[str, float]]) -> list[float]:
@@ -81,11 +81,25 @@ def trend_features(direction: str, candles_1h: list[dict[str, float]],
         btc_ok = _ema200_ok(direction, _closes(btc_candles_1h))
     else:
         btc_ok = False
+    from professional_engine import resample_4h
+    candles_4h = resample_4h(candles_1h)
+    closes_4h = _closes(candles_4h)
+    ema20_4h = ema_series(closes_4h, 20) if len(closes_4h) >= 20 else []
+    ema50_4h = ema_series(closes_4h, 50) if len(closes_4h) >= 50 else []
+    if ema20_4h and ema50_4h:
+        four_hour_ok = (
+            closes_4h[-1] > ema20_4h[-1] > ema50_4h[-1]
+            if direction == LONG else
+            closes_4h[-1] < ema20_4h[-1] < ema50_4h[-1]
+        )
+    else:
+        four_hour_ok = False
     return {
         "ema200": _ema200_ok(direction, closes),
         "tsmom": tsmom_ok,
         "donchian": _donchian_ok(direction, candles_1h),
         "btc": btc_ok,
+        "4h": four_hour_ok,
     }
 
 
