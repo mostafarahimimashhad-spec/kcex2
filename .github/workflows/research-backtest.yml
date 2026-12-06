@@ -1,0 +1,66 @@
+
+name: KCEX Strategy Research - 1H + 15M
+
+on:
+  workflow_dispatch:
+    inputs:
+      start:
+        description: "Start date UTC (inclusive)"
+        required: true
+        default: "2024-07-01"
+        type: string
+
+      end:
+        description: "End date UTC (exclusive)"
+        required: true
+        default: "2025-01-01"
+        type: string
+
+      symbols:
+        description: "Number of current top-turnover symbols"
+        required: true
+        default: "40"
+        type: string
+
+      rr:
+        description: "Fixed risk:reward"
+        required: true
+        default: "1.5"
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  research:
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+
+      - name: Setup Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Run 1H + 15M strategy comparison
+        run: |
+          python -u research_backtest.py \
+            --start "${{ inputs.start }}" \
+            --end "${{ inputs.end }}" \
+            --symbols "${{ inputs.symbols }}" \
+            --rr "${{ inputs.rr }}"
+
+      - name: Upload research report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: kcex-strategy-research-2024-h2
+          path: research_out/
