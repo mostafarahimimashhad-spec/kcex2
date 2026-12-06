@@ -197,14 +197,9 @@ class KcexClient:
                 row["time"] /= 1000.0
         rows.sort(key=lambda row: row["time"])
         rows = [row for row in rows if row["time"] + interval_seconds <= now]
-        # Small diagnostic windows (for example 40 candles for the BTC 15m
-        # regime filter) must not be rejected by the full-analysis 80-candle
-        # floor. Require the smaller of 80 and the caller's requested limit.
-        required = min(80, max(5, int(limit)))
-        if len(rows) < required:
+        if len(rows) < 80:
             raise KcexAPIError(
-                f"Only {len(rows)} completed {interval} candles for {symbol}; "
-                f"{required} required (requested {limit})"
+                f"Only {len(rows)} completed {interval} candles for {symbol}; at least 80 required"
             )
         return rows[-limit:]
 

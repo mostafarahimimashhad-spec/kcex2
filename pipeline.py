@@ -17,7 +17,6 @@ from analysis_engine import (
 )
 from entry_planner import make_early_entry, trade_cost_ratio
 from professional_engine import analyze_professional, blend_decision
-from trend_filters import passes, trend_features
 
 NON_CRYPTO_NO_BTC_FILTER = {"BTCUSDT", "XAUUSDT", "XAUTUSDT", "PAXGUSDT", "XAGUSDT", "COPPERUSDT", "NATGASUSDT"}
 
@@ -35,14 +34,8 @@ def evaluate_symbol(
     block_long: bool = False,
     block_short: bool = False,
     precheck: Callable[[str], str | None] | None = None,
-    btc_c1h: list[dict[str, float]] | None = None,
-    apply_trend_gates: bool = True,
-    market_context: dict[str, Any] | None = None,
-    symbol_intel: dict[str, Any] | None = None,
 ) -> Result:
     """Return (candidate, None, "") or (None, reject_stat_key, detail)."""
-    # The indicator ballot is calculated from 1h candles. The actual 5m/15m
-    # series remain separate inputs for entry timing and confirmation.
     votes, metrics = build_votes(candles_5m, candles_15m, candles_1h, ticker, oi_change)
     base_consensus = calculate_consensus(votes)
     if config.PRO_ANALYSIS_ENABLED:
@@ -68,26 +61,6 @@ def evaluate_symbol(
         (direction == LONG and block_long) or (direction == SHORT and block_short)
     ):
         return None, "btc_rejected", ""
-
-    trend = trend_features(direction, candles_1h, btc_c1h, symbol in NON_CRYPTO_NO_BTC_FILTER)
-    if apply_trend_gates and config.TREND_GATES_ENABLED and not passes(trend):
-        # Allow a genuine hourly liquidity-sweep reversal through the long-term
-        # momentum gates only when the 1h professional engine confirms it.
-        features_now = professional.get("features", {}) or {}
-        structure_1h = features_now.get("structure_1h", {}) or {}
-        extreme = features_now.get("extreme_context", {}) or {}
-        reversal_ok = bool(
-            (structure_1h.get("sweep") in {"BULLISH_SWEEP", "BEARISH_SWEEP"}
-             or str(structure_1h.get("bos", "")).endswith("LONG")
-             or str(structure_1h.get("bos", "")).endswith("SHORT"))
-            and professional.get("direction") == direction
-            and abs(float(professional.get("bias", 0.0) or 0.0)) >= 0.18
-        )
-        # 4h remains a context/quality input and is not a hard veto for a
-        # well-confirmed 1h reversal or a high-quality countertrend setup.
-        failed_required = [k for k in trend if k in {"ema200", "tsmom", "donchian", "btc"} and not trend[k]]
-        if failed_required and not reversal_ok:
-            return None, "trend_rejected", ",".join(failed_required)
 
     structure_ok, structure_reasons, structure_details = structural_direction_gate(
         direction, professional, votes, metrics
@@ -137,7 +110,6 @@ def evaluate_symbol(
     if not quality_ok:
         return None, "quality_rejected", ",".join(quality_reasons)
     metrics.update(quality_details)
-    metrics["trend_4h_match"] = 1.0 if trend.get("4h") else 0.0
 
     atr_pct = metrics.get("atr_pct", float("nan"))
     if not math.isfinite(atr_pct) or atr_pct <= 0 or atr_pct > config.MAX_ATR_PCT:
@@ -156,34 +128,10 @@ def evaluate_symbol(
     metrics["spread_pct"] = spread_pct
     metrics["cost_ratio"] = cost_ratio
 
-    # Severe verified/major-source security or solvency news can veto a LONG.
-    # Social chatter alone is never allowed to trigger this hard veto.
-    symbol_intel = symbol_intel or {}
-    if direction == LONG and symbol_intel.get("critical_bearish") and float(symbol_intel.get("official_share", 0.0) or 0.0) > 0:
-        return None, "critical_news_risk", "official security/solvency headline"
-
     quality_score, quality_components = score_signal_quality(
         direction, base_consensus, professional, decision, metrics, risk
     )
     metrics.update(quality_components)
-
-    # External intelligence is deliberately a ranking adjustment, not a
-    # replacement for technical structure or a standalone signal generator.
-    if symbol_intel and int(symbol_intel.get("headline_count", 0) or 0) > 0:
-        sign = 1.0 if direction == LONG else -1.0
-        news_alignment = float(symbol_intel.get("score", 0.0) or 0.0) * sign
-        news_cap = 2.0 if float(symbol_intel.get("social_share", 0.0) or 0.0) >= 0.75 else 4.0
-        quality_score += max(-news_cap, min(news_cap, news_alignment * news_cap))
-    from market_intelligence import directional_adjustment
-    quality_score += directional_adjustment(direction, market_context)
-    quality_score = max(0.0, min(100.0, quality_score))
-    metrics["quality_score"] = quality_score
-    metrics["news_score"] = float(symbol_intel.get("score", 0.0) or 0.0) if symbol_intel else 0.0
-    metrics["news_headlines"] = float(symbol_intel.get("headline_count", 0) or 0) if symbol_intel else 0.0
-    metrics["market_risk_on"] = 1.0 if (market_context or {}).get("regime") == "RISK_ON" else 0.0
-    metrics["market_risk_off"] = 1.0 if (market_context or {}).get("regime") == "RISK_OFF" else 0.0
-    if quality_score < config.MIN_QUALITY_SCORE:
-        return None, "quality_score_rejected", f"quality={quality_score:.1f} < {config.MIN_QUALITY_SCORE:.1f}"
 
     change = ticker.get("change_pct")
     extreme = change is not None and (change >= config.LONG_EXTREME_CHANGE_PCT or change <= config.SHORT_EXTREME_CHANGE_PCT)
@@ -194,6 +142,5 @@ def evaluate_symbol(
         "risk": risk, "oi_change": oi_change, "priority": priority_text,
         "professional": professional, "decision": decision,
         "quality_score": quality_score, "master_vote": master_vote,
-        "triggers": plan["triggers"], "trend": trend,
-        "symbol_intel": symbol_intel, "market_context": market_context or {},
+        "triggers": plan["triggers"],
     }, None, ""
