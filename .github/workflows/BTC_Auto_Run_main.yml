@@ -1,0 +1,64 @@
+name: KCEX Bitcoin 1H Intelligence
+
+on:
+  schedule:
+    # GitHub checks every 5 minutes; bot.py handles 15-minute discovery
+    # and checks open TP/SL signals on every scheduled run.
+    - cron: "*/5 * * * *"
+
+  workflow_dispatch:
+
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: write
+
+concurrency:
+  group: kcex-btc-state-sync
+  cancel-in-progress: false
+
+jobs:
+  scan:
+    # Prevent the state commit made by this workflow from starting another run.
+    if: github.event_name != 'push' || github.actor != 'github-actions[bot]'
+
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - name: Setup Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Run tests (do not block the live scanner)
+        if: github.event_name != 'schedule'
+        continue-on-error: true
+        run: python -m unittest discover -s tests -v
+
+      - name: Run BTC-only scanner and TP/SL tracker
+        env:
+          TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          BTC_ONLY_MODE: "true"
+          BTC_SYMBOL: "BTCUSDT"
+          PYTHONUNBUFFERED: "1"
+        run: python -u bot.py
+
+      - name: Persist scanner state
+        if: success()
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python -u scripts/persist_github_state.py
