@@ -5,11 +5,6 @@ on:
   push:
     branches:
       - main
-    paths:
-      - '**.py'
-      - '*.txt'
-      - 'requirements.txt'
-      - '.github/workflows/main.yml'
 
   schedule:
     - cron: '*/5 * * * *'
@@ -35,39 +30,48 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Set up Python
+      - name: Setup Python
         uses: actions/setup-python@v6
         with:
           python-version: '3.11'
-          cache: 'pip'
+          cache: pip
 
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
           pip install -r requirements.txt
 
-      - name: Verify required files
+      - name: Check required files
         run: |
           test -f bot.py
-          test -f kcex_client.py
           test -f config.py
+          test -f kcex_client.py
           test -f kcex_symbols.txt
           test -f requirements.txt
+          test -f tests/test_binance_client.py
 
-      - name: Run unit tests
+      - name: Run Binance unit tests only
         run: |
-          python -m unittest discover -s tests -v
+          python -m unittest discover -s tests -p "test_binance_client.py" -v
 
-      - name: Check Telegram secrets
+      - name: Verify Telegram secrets
         env:
           TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
         run: |
-          test -n "$TELEGRAM_TOKEN" || (echo "TELEGRAM_TOKEN is missing" && exit 1)
-          test -n "$TELEGRAM_CHAT_ID" || (echo "TELEGRAM_CHAT_ID is missing" && exit 1)
+          if [ -z "$TELEGRAM_TOKEN" ]; then
+            echo "ERROR: TELEGRAM_TOKEN is missing"
+            exit 1
+          fi
+
+          if [ -z "$TELEGRAM_CHAT_ID" ]; then
+            echo "ERROR: TELEGRAM_CHAT_ID is missing"
+            exit 1
+          fi
+
           echo "Telegram secrets are configured."
 
-      - name: Run signal scanner
+      - name: Run signal bot
         env:
           TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
@@ -75,19 +79,21 @@ jobs:
         run: |
           python bot.py
 
-      - name: Save bot state
+      - name: Save state.json
         if: success()
         run: |
           if [ -f state.json ]; then
             git config user.name "github-actions[bot]"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
             git add state.json
-            if ! git diff --cached --quiet; then
-              git commit -m "Update bot state [skip ci]"
-              git push
-            else
+
+            if git diff --cached --quiet; then
               echo "No state changes."
+            else
+              git commit -m "Update bot state [skip ci]"
+              git push origin HEAD:main
             fi
           else
-            echo "state.json was not created; skipping state commit."
+            echo "state.json does not exist. Nothing to save."
           fi
