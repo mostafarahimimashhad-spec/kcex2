@@ -1,1 +1,2 @@
 id,time_utc,hour_utc,symbol,group,direction,entry,sl,tp1,tp2,tp3,risk_pct,votes_pct,quality,triggers,atr_pct,btc_1h_pct,turnover_usdt,change_24h_pct,spread_pct,cost_ratio,result,r_multiple,tp_hit,closed_utc
+BTCUSDT:LONG:1796627769,2026-12-07 07:16,7,BTCUSDT,crypto,LONG,48049.0,46989.98285714286,49637.525714285715,49637.525714285715,49637.525714285715,2.204,65.6,91.4,ema9_cross_5m,1.376,,10546891692,3.56,0.0002,0.023,,,,

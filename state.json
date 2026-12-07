@@ -1,6 +1,6 @@
 {
   "open_interest": {
-    "BTCUSDT": 183744568.0,
+    "BTCUSDT": 195173412.0,
     "ETHUSDT": 640848402.0,
     "SOLUSDT": 484612800.0,
     "CKBUSDT": 17604636.0,
@@ -70,18 +70,39 @@
     "BZUSDT": 778899.0,
     "TQQQUSDT": 69808.0
   },
-  "signals": {},
-  "tracked_signals": {},
+  "signals": {
+    "BTCUSDT:LONG": 1796627769.904404
+  },
+  "tracked_signals": {
+    "BTCUSDT:LONG:1796627769": {
+      "symbol": "BTCUSDT",
+      "api_symbol": "BTC_USDT",
+      "direction": "LONG",
+      "entry": 48049.0,
+      "sl": 46989.98285714286,
+      "sl_initial": 46989.98285714286,
+      "tp1": 49637.525714285715,
+      "tp2": 49637.525714285715,
+      "tp3": 49637.525714285715,
+      "status": "open",
+      "tp_hit": 0,
+      "created_at": 1796627769.9044209,
+      "checked_until": 1796627769.9044209,
+      "rev": 1796627769.9044209,
+      "closed_at": null,
+      "result": null
+    }
+  },
   "stats": {},
   "schema_version": 3,
   "sl_lock": {},
   "pause_until": 0.0,
   "loss_streak": 0,
   "scan_cursor": 0,
-  "last_scan_at": 1796625939.449631,
-  "updated_at": 1796625946,
+  "last_scan_at": 1796627764.1747558,
+  "updated_at": 1796627770,
   "news_intelligence": {
-    "fetched_at": 1796625944.124,
+    "fetched_at": 1796627767.347675,
     "items": [
       {
         "source": "Cointelegraph",
@@ -748,9 +769,9 @@
     },
     "source_errors": [
       "Solana News:HTTPError",
-      "Reddit Bitcoin:HTTPError",
       "Coinbase Blog:HTTPError",
       "Reddit CryptoCurrency:HTTPError",
+      "Reddit Bitcoin:HTTPError",
       "Reddit Ethereum:HTTPError"
     ],
     "feed_count": 9,
