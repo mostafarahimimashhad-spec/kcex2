@@ -42,7 +42,9 @@ def main():
     track_open(state,client)
     try: tickers=client.tickers()
     except Exception as exc:
-        print("TICKER ERROR:",exc); save_state(state); return
+        print("TICKER ERROR:",exc)
+        save_state(state)
+        raise SystemExit(1)
     markets=[x for x in tickers if x["symbol"].endswith("USDT") and x["last"]>0 and x["turnover"]>=MIN_TURNOVER_USDT]
     markets=sorted(markets,key=lambda x:x["turnover"],reverse=True)[:MAX_SYMBOLS]
     print(f"MARKET: tickers={len(tickers)} eligible={len(markets)}")
@@ -52,7 +54,8 @@ def main():
         symbol=t["symbol"]
         if now-state["last_sent"].get(symbol,0)<COOLDOWN_MINUTES*60: continue
         try:
-            # API interval aliases used by the KCEX/MEXC-compatible futures candle route.
+            # Preserve the exact contract identifier returned by the ticker API.
+            api_symbol = t["api_symbol"]
             c5=client.klines(api_symbol,"Min5",100)
             c15=client.klines(api_symbol,"Min15",120)
             c1=client.klines(api_symbol,"Hour1",120)
