@@ -474,6 +474,7 @@ REJECT_LABELS_FA = {
     "sl_locked": "قفل بعد از SL",
     "corr_capped": "سقف هم‌جهت",
     "below_turnover": "حجم معاملات کم",
+    "critical_news_risk": "ریسک خبری شدید",
 }
 
 
@@ -503,7 +504,7 @@ def maybe_send_heartbeat(state: dict[str, Any], stats: dict[str, int], sent: int
     ]
     lines += [f"• {REJECT_LABELS_FA[k]}: {v}" for k, v in rows[:5]] or ["• همه ارزها بررسی شدند و شرایط ورود نبود"]
     if stats.get("errors"):
-        lines.append(f"\n⚠️ خطا در اسکن: {stats['errors']}")
+        lines.append(f"\n⚠️ خطا در اسکن: {stats['errors']} (دریافت داده: {stats.get('fetch_errors', 0)})")
     lines.append("\nربات سالم است و اسکن ادامه دارد.")
     try:
         send_with_retry("\n".join(lines))
@@ -556,10 +557,13 @@ def run_scan(client: KcexClient) -> tuple[int, int, int]:
         "professional_rejected": 0, "composite_rejected": 0, "structure_rejected": 0,
         "cooldown_suppressed": 0, "signals_found": 0, "errors": 0,
         "native_flow_symbols": 0, "external_flow_symbols": 0, "time_budget_cut": 0,
+        "quality_score_rejected": 0, "critical_news_risk": 0, "fetch_errors": 0,
     }
 
     candidates: list[tuple[int, float, float, str, dict[str, Any], dict[str, Any]]] = []
     for symbol, contract in contracts.items():
+        if config.BTC_ONLY_MODE and symbol != config.BTC_SYMBOL:
+            continue
         ticker = tickers_by_symbol.get(symbol)
         if ticker is None:
             stats["ticker_missing"] += 1
@@ -569,7 +573,7 @@ def run_scan(client: KcexClient) -> tuple[int, int, int]:
         if turnover is None:
             stats["turnover_missing"] += 1
             continue
-        if turnover < config.MIN_24H_TURNOVER_USDT:
+        if turnover < config.MIN_24H_TURNOVER_USDT and not config.BTC_ONLY_MODE:
             stats["below_turnover"] += 1
             continue
         if change is None:
@@ -626,6 +630,11 @@ def run_scan(client: KcexClient) -> tuple[int, int, int]:
                 stats["time_budget_cut"] = 1
                 print("TIME BUDGET REACHED | remaining symbols skipped this run")
                 break
+            except Exception as fetch_exc:
+                stats["fetch_errors"] += 1
+                stats["errors"] += 1
+                print(f"FETCH ERROR | {symbol}: {type(fetch_exc).__name__}: {str(fetch_exc)[:300]}")
+                continue
             candles_5m, candles_15m, candles_1h = bundle["c5"], bundle["c15"], bundle["c1h"]
             stats["analyzed"] += 1
 

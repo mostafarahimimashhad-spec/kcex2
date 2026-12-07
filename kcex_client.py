@@ -6,6 +6,7 @@ Only HTTP GET market-data routes are used. No order endpoints or API keys.
 from __future__ import annotations
 
 import json
+import threading
 import time
 import urllib.error
 import urllib.parse
@@ -23,42 +24,51 @@ class KcexClient:
     def __init__(self) -> None:
         self.bases = config.API_BASES
         self.last_base = ""
+        self._rate_lock = threading.Lock()
+        self._next_slot = 0.0
+
+    def _throttle(self) -> None:
+        """Shared limiter so parallel threads never exceed MAX_REQUESTS_PER_SECOND."""
+        gap = 1.0 / max(0.5, config.MAX_REQUESTS_PER_SECOND)
+        with self._rate_lock:
+            now = time.monotonic()
+            wait = self._next_slot - now
+            self._next_slot = max(now, self._next_slot) + gap
+        if wait > 0:
+            time.sleep(wait)
 
     def _get(self, path: str, params: dict[str, Any] | None = None) -> Any:
         errors: list[str] = []
-        for base in self.bases:
-            url = base + path
-            if params:
-                url = f"{url}?{urllib.parse.urlencode(params)}"
-            request = urllib.request.Request(
-                url,
-                headers={
-                    "User-Agent": "KCEX-Futures-Signal-Scanner/2.0",
-                    "Accept": "application/json",
-                },
-                method="GET",
-            )
-            try:
-                with urllib.request.urlopen(
-                    request, timeout=config.HTTP_TIMEOUT_SECONDS
-                ) as response:
-                    payload = json.loads(response.read().decode("utf-8", "replace"))
-                if isinstance(payload, dict) and payload.get("success") is False:
-                    raise KcexAPIError(
-                        f"KCEX API rejected {path}: code={payload.get('code')} "
-                        f"message={payload.get('message') or payload.get('msg')}"
-                    )
-                self.last_base = base
-                return payload
-            except urllib.error.HTTPError as exc:
-                body = exc.read().decode("utf-8", "replace")[:250]
-                errors.append(f"{base}{path}: HTTP {exc.code} {body}")
-                # 404 means this gateway may not expose the requested route.
-                if exc.code != 404:
-                    raise KcexAPIError(errors[-1]) from exc
-            except (urllib.error.URLError, TimeoutError, json.JSONDecodeError) as exc:
-                errors.append(f"{base}{path}: {type(exc).__name__}: {exc}")
-        raise KcexAPIError(" | ".join(errors) or f"No API base configured for {path}")
+        for attempt in range(config.HTTP_RETRIES):
+            for base in self.bases:
+                url = base + path
+                if params:
+                    url = f"{url}?{urllib.parse.urlencode(params)}"
+                request = urllib.request.Request(
+                    url,
+                    headers={"User-Agent": "KCEX-Futures-Signal-Scanner/2.0", "Accept": "application/json"},
+                    method="GET",
+                )
+                self._throttle()
+                try:
+                    with urllib.request.urlopen(request, timeout=config.HTTP_TIMEOUT_SECONDS) as response:
+                        payload = json.loads(response.read().decode("utf-8", "replace"))
+                    if isinstance(payload, dict) and payload.get("success") is False:
+                        errors.append(
+                            f"{base}{path}: code={payload.get('code')} "
+                            f"message={payload.get('message') or payload.get('msg')}"
+                        )
+                        continue
+                    self.last_base = base
+                    return payload
+                except urllib.error.HTTPError as exc:
+                    body = exc.read().decode("utf-8", "replace")[:150]
+                    errors.append(f"{base}{path}: HTTP {exc.code} {body}")
+                except (urllib.error.URLError, TimeoutError, OSError, json.JSONDecodeError) as exc:
+                    errors.append(f"{base}{path}: {type(exc).__name__}: {exc}")
+            if attempt < config.HTTP_RETRIES - 1:
+                time.sleep(min(8.0, 0.8 * (2 ** attempt)))
+        raise KcexAPIError(" | ".join(errors[-3:]) or f"No API base configured for {path}")
 
     @staticmethod
     def _unwrap(payload: Any) -> Any:

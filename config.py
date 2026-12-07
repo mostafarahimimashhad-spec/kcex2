@@ -36,6 +36,10 @@ API_BASES = [
 TELEGRAM_TOKEN = os.getenv("TELEGRAM_TOKEN", "").strip()
 TELEGRAM_CHAT_ID = os.getenv("TELEGRAM_CHAT_ID", "").strip()
 
+# Bitcoin-only mode: scan just BTC_SYMBOL.
+BTC_ONLY_MODE = env_bool("BTC_ONLY_MODE", True)
+BTC_SYMBOL = os.getenv("BTC_SYMBOL", "BTCUSDT").strip().upper() or "BTCUSDT"
+
 # Universe and scheduling.
 MIN_24H_TURNOVER_USDT = env_float("MIN_24H_TURNOVER_USDT", 5_000_000.0)
 LONG_EXTREME_CHANGE_PCT = env_float("LONG_EXTREME_CHANGE_PCT", 100.0)
@@ -61,7 +65,7 @@ TRACK_CHECK_INTERVAL_SECONDS = max(300, env_int("TRACK_CHECK_INTERVAL_SECONDS", 
 
 # Main engine: 15 legacy technical votes are retained as one input, not as the
 # sole gate. The composite engine dynamically renormalizes missing data.
-MIN_CONSENSUS_PCT = env_float("MIN_CONSENSUS_PCT", 58.0)
+MIN_CONSENSUS_PCT = env_float("MIN_CONSENSUS_PCT", 60.0)
 MIN_VOTE_COVERAGE_PCT = env_float("MIN_VOTE_COVERAGE_PCT", 55.0)
 MIN_BASE_COVERAGE_FOR_SIGNAL = env_float("MIN_BASE_COVERAGE_FOR_SIGNAL", 55.0)
 MIN_COMPOSITE_COVERAGE_PCT = env_float("MIN_COMPOSITE_COVERAGE_PCT", 62.0)
@@ -160,7 +164,9 @@ TRACK_CLOSED_KEEP_HOURS = env_float("TRACK_CLOSED_KEEP_HOURS", 72.0)
 MAX_TRACKED_SIGNALS = env_int("MAX_TRACKED_SIGNALS", 100)
 
 # ---- Scan speed / reliability ----
-FETCH_WORKERS = max(1, env_int("FETCH_WORKERS", 6))
+FETCH_WORKERS = max(1, env_int("FETCH_WORKERS", 3))
+HTTP_RETRIES = max(1, env_int("HTTP_RETRIES", 4))
+MAX_REQUESTS_PER_SECOND = env_float("MAX_REQUESTS_PER_SECOND", 6.0)
 SCAN_TIME_BUDGET_SECONDS = env_int("SCAN_TIME_BUDGET_SECONDS", 480)
 ALWAYS_SCAN_TOP_N = env_int("ALWAYS_SCAN_TOP_N", 60)
 MAX_CANDIDATES_PER_SCAN = env_int("MAX_CANDIDATES_PER_SCAN", 160)
