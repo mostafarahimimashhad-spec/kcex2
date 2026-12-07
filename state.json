@@ -1,6 +1,6 @@
 {
   "open_interest": {
-    "BTCUSDT": 134202684.0,
+    "BTCUSDT": 183744568.0,
     "ETHUSDT": 640848402.0,
     "SOLUSDT": 484612800.0,
     "CKBUSDT": 17604636.0,
@@ -78,11 +78,29 @@
   "pause_until": 0.0,
   "loss_streak": 0,
   "scan_cursor": 0,
-  "last_scan_at": 1796620972.5617208,
-  "updated_at": 1796620979,
+  "last_scan_at": 1796625939.449631,
+  "updated_at": 1796625946,
   "news_intelligence": {
-    "fetched_at": 1796620976.5755174,
+    "fetched_at": 1796625944.124,
     "items": [
+      {
+        "source": "Cointelegraph",
+        "category": "news",
+        "trust": 0.72,
+        "title": "BN254 explained: What Ethereum’s warning means for crypto",
+        "summary": "Dozens of crypto protocols, networks and developer tools currently or previously relied on BN254 in some way.",
+        "url": "https://cointelegraph.com/news/bn254-explained-what-ethereums-warning-means-for-crypto?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
+        "published_at": 1796623211.0
+      },
+      {
+        "source": "CoinDesk",
+        "category": "news",
+        "trust": 0.78,
+        "title": "Bitcoin jumps 2% after steepest weekly slide since Three Arrows' collapse",
+        "summary": "",
+        "url": "https://www.coindesk.com/markets/2026/12/07/bitcoin-jumps-2-after-steepest-weekly-slide-since-three-arrows-collapse",
+        "published_at": 1796621236.0
+      },
       {
         "source": "CoinDesk",
         "category": "news",
@@ -678,15 +696,6 @@
         "published_at": 1796383246.0
       },
       {
-        "source": "CoinDesk",
-        "category": "news",
-        "trust": 0.78,
-        "title": "Ark buys the market slump with biggest Coinbase, Circle purchases in months",
-        "summary": "",
-        "url": "https://www.coindesk.com/markets/2026/12/04/ark-buys-the-market-slump-with-biggest-coinbase-circle-purchases-in-months",
-        "published_at": 1796382070.0
-      },
-      {
         "source": "Cointelegraph",
         "category": "news",
         "trust": 0.72,
@@ -738,14 +747,14 @@
       "timestamp": 1796601600
     },
     "source_errors": [
+      "Solana News:HTTPError",
+      "Reddit Bitcoin:HTTPError",
       "Coinbase Blog:HTTPError",
       "Reddit CryptoCurrency:HTTPError",
-      "Reddit Bitcoin:HTTPError",
-      "Reddit Ethereum:HTTPError",
-      "Solana News:HTTPError"
+      "Reddit Ethereum:HTTPError"
     ],
     "feed_count": 9,
-    "headline_count": 72
+    "headline_count": 73
   },
-  "last_signal_or_heartbeat_at": 1796612181.3578246
+  "last_signal_or_heartbeat_at": 1796625946.037083
 }
