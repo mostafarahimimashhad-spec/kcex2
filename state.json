@@ -1,4 +1,11 @@
 {
   "signals": {},
-  "last_sent": {}
+  "last_sent": {},
+  "open_interest": {},
+  "tracked_signals": {},
+  "stats": {},
+  "sl_lock": {},
+  "pause_until": 0.0,
+  "schema_version": 3,
+  "updated_at": 1796658305
 }
