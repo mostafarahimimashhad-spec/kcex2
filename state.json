@@ -1,6 +1,6 @@
 {
   "open_interest": {
-    "BTCUSDT": 273907592.0,
+    "BTCUSDT": 308421596.0,
     "ETHUSDT": 640848402.0,
     "SOLUSDT": 484612800.0,
     "CKBUSDT": 17604636.0,
@@ -87,8 +87,8 @@
       "status": "open",
       "tp_hit": 0,
       "created_at": 1796627769.9044209,
-      "checked_until": 1796637189.3500988,
-      "rev": 1796637189.3500988,
+      "checked_until": 1796641241.601931,
+      "rev": 1796641241.601931,
       "closed_at": null,
       "result": null
     }
@@ -99,11 +99,56 @@
   "pause_until": 0.0,
   "loss_streak": 0,
   "scan_cursor": 0,
-  "last_scan_at": 1796637186.8815074,
-  "updated_at": 1796637194,
+  "last_scan_at": 1796641239.7457457,
+  "updated_at": 1796641244,
   "news_intelligence": {
-    "fetched_at": 1796637191.8711696,
+    "fetched_at": 1796641242.7170453,
     "items": [
+      {
+        "source": "Decrypt",
+        "category": "news",
+        "trust": 0.7,
+        "title": "NSA Weighs Security Clearances for AI Cryptography Research: Report",
+        "summary": "The proposals would be the toughest U.S. curbs on cryptography since the 1990s, with Google, OpenAI and Anthropic already pausing work.",
+        "url": "https://decrypt.co/384661/nsa-weighs-security-clearances-for-ai-cryptography-research-report",
+        "published_at": 1796640003.0
+      },
+      {
+        "source": "Cointelegraph",
+        "category": "news",
+        "trust": 0.72,
+        "title": "BTC price rebounds 19% from $40.8K low: Three things to know in Bitcoin this week",
+        "summary": "Bitcoin recovered toward $50,000 after Sunday’s weekly close as the debate around crypto quantum attack resistance continued.",
+        "url": "https://cointelegraph.com/markets/btc-price-rebounds-low-three-things-know-bitcoin-week?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
+        "published_at": 1796639817.0
+      },
+      {
+        "source": "CoinDesk",
+        "category": "news",
+        "trust": 0.78,
+        "title": "UK regulators set mid-2028 target for tokenized securities rules as digital gilt nears",
+        "summary": "",
+        "url": "https://www.coindesk.com/policy/2026/12/07/uk-regulators-set-mid-2028-target-for-tokenized-securities-rules-as-digital-gilt-nears",
+        "published_at": 1796638160.0
+      },
+      {
+        "source": "Cointelegraph",
+        "category": "news",
+        "trust": 0.72,
+        "title": "UK targets near-final tokenized securities framework by mid-2028",
+        "summary": "The FCA will publish guidance on tokenized versions of existing securities in the first quarter of 2027 and plans to consult on tokenized gold in the first half.",
+        "url": "https://cointelegraph.com/news/uk-plans-tokenized-securities-framework-mid-2028?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
+        "published_at": 1796638110.0
+      },
+      {
+        "source": "CoinDesk",
+        "category": "news",
+        "trust": 0.78,
+        "title": "Fed and Bank of Canada rate decisions, U.S. inflation data: Crypto Week Ahead",
+        "summary": "",
+        "url": "https://www.coindesk.com/markets/2026/12/07/fed-and-bank-of-canada-rate-decisions-u-s-inflation-data-crypto-week-ahead",
+        "published_at": 1796637195.0
+      },
       {
         "source": "Cointelegraph",
         "category": "news",
@@ -706,42 +751,6 @@
         "summary": "",
         "url": "https://www.coindesk.com/daybook-us/2026/12/04/quantum-security-scare-aside-don-t-forget-the-dollar-and-u-s-payrolls-data",
         "published_at": 1796386646.0
-      },
-      {
-        "source": "CoinDesk",
-        "category": "news",
-        "trust": 0.78,
-        "title": "Bitcoin extends decline, tests $50,000 amid AI stock selloff, quantum-resistant tokens rally",
-        "summary": "",
-        "url": "https://www.coindesk.com/markets/2026/12/04/bitcoin-extends-decline-tests-usd50-000-amid-ai-stock-selloff-quantum-resistant-tokens-rally",
-        "published_at": 1796385307.0
-      },
-      {
-        "source": "CoinDesk",
-        "category": "news",
-        "trust": 0.78,
-        "title": "Early bitcoin miners move $183 million in BTC to new addresses in apparent defensive shift",
-        "summary": "",
-        "url": "https://www.coindesk.com/markets/2026/12/04/early-bitcoin-miners-move-usd183-million-in-btc-to-secure-addresses-in-apparent-defensive-shift",
-        "published_at": 1796383246.0
-      },
-      {
-        "source": "Cointelegraph",
-        "category": "news",
-        "trust": 0.72,
-        "title": "Bitcoin price tags $50K as developers pledge January quantum ‘proposals’",
-        "summary": "Bitcoin fell to $50,000 for the first time since August 2024 while onchain realized losses set all-time highs on Thursday.",
-        "url": "https://cointelegraph.com/markets/bitcoin-price-developers-pledge-january-quantum-proposals?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
-        "published_at": 1796381661.0
-      },
-      {
-        "source": "Decrypt",
-        "category": "news",
-        "trust": 0.7,
-        "title": "'What Was the First Clue, Sherlock?': Senators Grill Jensen Huang Over China Chips",
-        "summary": "Nvidia's CEO conceded chips were being smuggled into China, as Elizabeth Warren accused him of lying to Congress and Trump hedged his support.",
-        "url": "https://decrypt.co/384542/what-was-the-first-clue-sherlock-senators-grill-jensen-huang-over-china-chips",
-        "published_at": 1796380575.0
       }
     ],
     "fear_greed": {
@@ -751,13 +760,13 @@
     },
     "source_errors": [
       "Coinbase Blog:HTTPError",
-      "Solana News:HTTPError",
-      "Reddit CryptoCurrency:HTTPError",
       "Reddit Bitcoin:HTTPError",
+      "Reddit CryptoCurrency:HTTPError",
+      "Solana News:HTTPError",
       "Reddit Ethereum:HTTPError"
     ],
     "feed_count": 9,
-    "headline_count": 71
+    "headline_count": 72
   },
   "last_signal_or_heartbeat_at": 1796637193.910344
 }
