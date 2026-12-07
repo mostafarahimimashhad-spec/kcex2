@@ -1,6 +1,6 @@
 {
   "open_interest": {
-    "BTCUSDT": 195173412.0,
+    "BTCUSDT": 216726916.0,
     "ETHUSDT": 640848402.0,
     "SOLUSDT": 484612800.0,
     "CKBUSDT": 17604636.0,
@@ -87,8 +87,8 @@
       "status": "open",
       "tp_hit": 0,
       "created_at": 1796627769.9044209,
-      "checked_until": 1796627769.9044209,
-      "rev": 1796627769.9044209,
+      "checked_until": 1796632015.9569533,
+      "rev": 1796632015.9569533,
       "closed_at": null,
       "result": null
     }
@@ -99,10 +99,10 @@
   "pause_until": 0.0,
   "loss_streak": 0,
   "scan_cursor": 0,
-  "last_scan_at": 1796627764.1747558,
-  "updated_at": 1796627770,
+  "last_scan_at": 1796632013.4509182,
+  "updated_at": 1796632020,
   "news_intelligence": {
-    "fetched_at": 1796627767.347675,
+    "fetched_at": 1796632017.372992,
     "items": [
       {
         "source": "Cointelegraph",
@@ -126,7 +126,7 @@
         "source": "CoinDesk",
         "category": "news",
         "trust": 0.78,
-        "title": "U.K. Highstreet lender Lloyds Bank joins the FCA’s crypto asset register",
+        "title": "U.K.'s third-largest lender, Lloyds Bank, joins the FCA’s crypto asset register",
         "summary": "",
         "url": "https://www.coindesk.com/business/2026/12/07/u-k-highstreet-lender-lloyds-bank-joins-the-fca-s-crypto-asset-register",
         "published_at": 1796620543.0
@@ -742,24 +742,6 @@
         "summary": "Three implant variants share elements that could point to the same attacker or related parties, former Mt. Gox CEO Mark Karpelès said.",
         "url": "https://cointelegraph.com/news/hardware-wallet-implants-source-mark-karpeles?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
         "published_at": 1796377224.0
-      },
-      {
-        "source": "Cointelegraph",
-        "category": "news",
-        "trust": 0.72,
-        "title": "Metaplanet drops 100K Bitcoin target, may sell about 15% of holdings",
-        "summary": "Metaplanet still aims to hold 210,000 Bitcoin but removed its 2027 deadline and could use proceeds from Bitcoin sales to buy back shares.",
-        "url": "https://cointelegraph.com/news/metaplanet-withdraws-bitcoin-accumulation-target-btc-sales?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
-        "published_at": 1796370752.0
-      },
-      {
-        "source": "Cointelegraph",
-        "category": "news",
-        "trust": 0.72,
-        "title": "Ethereum’s next post-quantum test puts 65,536 validators on the clock",
-        "summary": "Developers aim to launch the test Tuesday across 182 nodes to see how quickly the network can process votes signed with quantum-resistant keys.",
-        "url": "https://cointelegraph.com/news/ethereums-next-post-quantum-test-validators-clock?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
-        "published_at": 1796368675.0
       }
     ],
     "fear_greed": {
@@ -768,14 +750,14 @@
       "timestamp": 1796601600
     },
     "source_errors": [
-      "Solana News:HTTPError",
       "Coinbase Blog:HTTPError",
-      "Reddit CryptoCurrency:HTTPError",
+      "Solana News:HTTPError",
       "Reddit Bitcoin:HTTPError",
+      "Reddit CryptoCurrency:HTTPError",
       "Reddit Ethereum:HTTPError"
     ],
     "feed_count": 9,
-    "headline_count": 73
+    "headline_count": 71
   },
   "last_signal_or_heartbeat_at": 1796625946.037083
 }
