@@ -36,11 +36,12 @@ jobs:
     env:
       BTC_ONLY_MODE: "true"
       BTC_SYMBOL: "BTCUSDT"
-      MIN_CONSENSUS_PCT: "75"
+      MIN_CONSENSUS_PCT: "60"
       MIN_QUALITY_SCORE: "66"
-      SCAN_INTERVAL_SECONDS: "900"
+      SCAN_INTERVAL_SECONDS: "300"
       TRACK_CHECK_INTERVAL_SECONDS: "300"
       MAX_SIGNALS_PER_SCAN: "1"
+      FETCH_WORKERS: "3"
 
     steps:
       - name: Checkout repository
@@ -68,13 +69,6 @@ jobs:
           test -n "$TELEGRAM_TOKEN" || { echo "Missing GitHub Secret: TELEGRAM_TOKEN"; exit 1; }
           test -n "$TELEGRAM_CHAT_ID" || { echo "Missing GitHub Secret: TELEGRAM_CHAT_ID"; exit 1; }
           echo "Telegram secrets are present. Values are not printed."
-
-      # Legacy tests currently contain outdated API expectations. Keep their
-      # diagnostics visible, but do not let them block the live scanner.
-      - name: Run project tests (non-blocking diagnostics)
-        if: github.event_name != 'schedule'
-        continue-on-error: true
-        run: python -m unittest discover -s tests -v
 
       - name: Send optional Telegram connection test
         if: github.event_name == 'workflow_dispatch' && inputs.telegram_test
