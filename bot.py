@@ -42,11 +42,10 @@ def main():
     track_open(state,client)
     try: tickers=client.tickers()
     except Exception as exc:
-        print("TICKER ERROR:",exc)
-        save_state(state)
-        raise SystemExit(1)
+        print("TICKER ERROR:",exc); save_state(state); return
     markets=[x for x in tickers if x["symbol"].endswith("USDT") and x["last"]>0 and x["turnover"]>=MIN_TURNOVER_USDT]
     markets=sorted(markets,key=lambda x:x["turnover"],reverse=True)[:MAX_SYMBOLS]
+    print(f"DATA SOURCE: Binance USD-M Futures | KCEX allowlist symbols={len(client._kcex_symbols)}")
     print(f"MARKET: tickers={len(tickers)} eligible={len(markets)}")
     sent=0; now=time.time()
     for t in markets:
@@ -54,8 +53,7 @@ def main():
         symbol=t["symbol"]
         if now-state["last_sent"].get(symbol,0)<COOLDOWN_MINUTES*60: continue
         try:
-            # Preserve the exact contract identifier returned by the ticker API.
-            api_symbol = t["api_symbol"]
+            # API interval aliases used by the KCEX/MEXC-compatible futures candle route.
             c5=client.klines(api_symbol,"Min5",100)
             c15=client.klines(api_symbol,"Min15",120)
             c1=client.klines(api_symbol,"Hour1",120)
@@ -71,6 +69,7 @@ def main():
                 f"🎯 ورود: <code>{fprice(setup['entry'])}</code>\n"
                 f"🛑 حد ضرر: <code>{fprice(setup['sl'])}</code>\n"
                 f"💰 هدف: <code>{fprice(setup['tp'])}</code>\n"
+                f"📡 داده قیمت/کندل: <b>Binance Futures</b> (مرجع قیمت؛ نه قیمت لحظه‌ای KCEX)\n"
                 f"📊 RSI یک‌ساعته: {setup['rsi']} | حجم: {setup['volume_ratio']}x\n"
                 f"📍 حمایت: {fprice(setup['support']) if setup['support'] else '—'} | مقاومت: {fprice(setup['resistance']) if setup['resistance'] else '—'}\n"
                 f"⏱ روند ۱H: {setup['trend_1h']} | روند ۴H: {setup['trend_4h']}\n"
