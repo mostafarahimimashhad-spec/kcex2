@@ -1,1 +1,1 @@
-# No third-party Python packages are required.
+requests>=2.31,<3
