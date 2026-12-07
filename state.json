@@ -1,26 +1,26 @@
 {
   "open_interest": {
-    "BTCUSDT": 365404480.0,
-    "ETHUSDT": 582810606.0,
-    "SOLUSDT": 469565820.0,
-    "CKBUSDT": 17176433.0,
-    "BNBUSDT": 1416272.0,
-    "ZECUSDT": 176450.0,
-    "DOGEUSDT": 26708842.0,
-    "ANTUSDT": 4316550.0,
+    "BTCUSDT": 387775332.0,
+    "ETHUSDT": 593282592.0,
+    "SOLUSDT": 471686110.0,
+    "CKBUSDT": 17239705.0,
+    "BNBUSDT": 1416424.0,
+    "ZECUSDT": 191375.0,
+    "DOGEUSDT": 26984510.0,
+    "ANTUSDT": 4335350.0,
     "HYPEUSDT": 1608113.0,
     "SOXLUSDT": 126182700.0,
     "BCHUSDT": 1434451.0,
     "XRPUSDT": 827880.0,
     "STRKUSDT": 80056904.0,
     "SNDKUSDT": 339455100.0,
-    "QNTUSDT": 35577.0,
+    "QNTUSDT": 36763.0,
     "NVDAUSDT": 17409620.0,
     "NEARUSDT": 1749350.0,
-    "PEPEUSDT": 56740293.0,
+    "PEPEUSDT": 57066411.0,
     "SKHYNIXUSDT": 225818.0,
     "BTWUSDT": 911.0,
-    "SOXSUSDT": 211854.0,
+    "SOXSUSDT": 214119.0,
     "PONSUSDT": 7376.0,
     "FIGHTUSDT": 79144.0,
     "ENAUSDT": 7598151.0,
@@ -39,7 +39,7 @@
     "SKHYUSDT": 1008679.0,
     "RENDERUSDT": 437995.0,
     "UNIUSDT": 177839.0,
-    "WLFIUSDT": 7392440.0,
+    "WLFIUSDT": 7640327.0,
     "MEMEUSDT": 30438565.0,
     "XAUUSDT": 5056056.0,
     "MUUSDT": 184491.0,
@@ -51,19 +51,21 @@
     "DATAUSDT": 3673.0,
     "VVVUSDT": 287714.0,
     "COMPUSDT": 94689.0,
-    "ADAUSDT": 4645144.0,
-    "XAGUSDT": 30287902.0,
-    "XPLUSDT": 11491099.0,
-    "HBARUSDT": 69382.0,
-    "KORUUSDT": 102611668.0,
+    "ADAUSDT": 4659417.0,
+    "XAGUSDT": 30364276.0,
+    "XPLUSDT": 16441644.0,
+    "HBARUSDT": 129347.0,
+    "KORUUSDT": 102614970.0,
     "BULLAUSDT": 3903178.0,
     "MUBARAKUSDT": 278722.0,
-    "AVAAIUSDT": 780034.0,
+    "AVAAIUSDT": 1422523.0,
     "PAXGUSDT": 417806.0,
     "ARBUSDT": 43112164.0,
     "INJUSDT": 5506396.0,
     "ALGOUSDT": 3981200.0,
-    "ESPORTSUSDT": 9564807.0
+    "ESPORTSUSDT": 9564807.0,
+    "CLUSDT": 2143440.0,
+    "SPYUSDT": 252603.0
   },
   "signals": {},
   "tracked_signals": {},
@@ -73,11 +75,20 @@
   "pause_until": 0.0,
   "loss_streak": 0,
   "scan_cursor": 0,
-  "last_scan_at": 1796600603.9750764,
-  "updated_at": 1796600617,
+  "last_scan_at": 1796603441.1627822,
+  "updated_at": 1796603450,
   "news_intelligence": {
-    "fetched_at": 1796600607.7527573,
+    "fetched_at": 1796603443.616406,
     "items": [
+      {
+        "source": "Cointelegraph",
+        "category": "news",
+        "trust": 0.72,
+        "title": "Cryptography behind Tornado Cash can ‘no longer be trusted,’ EF says",
+        "summary": "Cryptographers have however questioned the assumptions behind the Ethereum Foundation’s latest security warning.",
+        "url": "https://cointelegraph.com/news/cryptography-behind-tornado-cash-can-no-longer-be-trusted-ef-says?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
+        "published_at": 1796600971.0
+      },
       {
         "source": "Cointelegraph",
         "category": "news",
@@ -728,19 +739,19 @@
       }
     ],
     "fear_greed": {
-      "value": 8,
+      "value": 6,
       "classification": "Extreme Fear",
-      "timestamp": 1796515200
+      "timestamp": 1796601600
     },
     "source_errors": [
       "Coinbase Blog:HTTPError",
       "Solana News:HTTPError",
-      "Reddit CryptoCurrency:HTTPError",
       "Reddit Bitcoin:HTTPError",
+      "Reddit CryptoCurrency:HTTPError",
       "Reddit Ethereum:HTTPError"
     ],
     "feed_count": 9,
-    "headline_count": 72
+    "headline_count": 73
   },
   "last_signal_or_heartbeat_at": 1796600616.5210216
 }
