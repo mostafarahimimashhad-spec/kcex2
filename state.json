@@ -1,6 +1,6 @@
 {
   "open_interest": {
-    "BTCUSDT": 95476696.0,
+    "BTCUSDT": 134202684.0,
     "ETHUSDT": 640848402.0,
     "SOLUSDT": 484612800.0,
     "CKBUSDT": 17604636.0,
@@ -78,11 +78,47 @@
   "pause_until": 0.0,
   "loss_streak": 0,
   "scan_cursor": 0,
-  "last_scan_at": 1796616148.3491852,
-  "updated_at": 1796616153,
+  "last_scan_at": 1796620972.5617208,
+  "updated_at": 1796620979,
   "news_intelligence": {
-    "fetched_at": 1796616151.2225337,
+    "fetched_at": 1796620976.5755174,
     "items": [
+      {
+        "source": "CoinDesk",
+        "category": "news",
+        "trust": 0.78,
+        "title": "U.K. Highstreet lender Lloyds Bank joins the FCA’s crypto asset register",
+        "summary": "",
+        "url": "https://www.coindesk.com/business/2026/12/07/u-k-highstreet-lender-lloyds-bank-joins-the-fca-s-crypto-asset-register",
+        "published_at": 1796620543.0
+      },
+      {
+        "source": "CoinDesk",
+        "category": "news",
+        "trust": 0.78,
+        "title": "XRP Ledger tests quantum-safe security without restarting its network",
+        "summary": "",
+        "url": "https://www.coindesk.com/tech/2026/12/07/xrp-ledger-tests-quantum-safe-security-without-restarting-its-network",
+        "published_at": 1796619728.0
+      },
+      {
+        "source": "CoinDesk",
+        "category": "news",
+        "trust": 0.78,
+        "title": "Google, OpenAI and Anthropic reportedly froze AI encryption research at the NSA's request",
+        "summary": "",
+        "url": "https://www.coindesk.com/tech/2026/12/07/google-openai-and-anthropic-reportedly-froze-ai-encryption-research-at-the-nsa-s-request",
+        "published_at": 1796619248.0
+      },
+      {
+        "source": "CoinDesk",
+        "category": "news",
+        "trust": 0.78,
+        "title": "Binance moves 248,600 bitcoin, worth $11 billion, to new wallets after AI warnings",
+        "summary": "",
+        "url": "https://www.coindesk.com/markets/2026/12/07/binance-moves-248-600-bitcoin-worth-usd11-billion-to-new-wallets-after-ai-warnings",
+        "published_at": 1796618372.0
+      },
       {
         "source": "Cointelegraph",
         "category": "news",
@@ -651,15 +687,6 @@
         "published_at": 1796382070.0
       },
       {
-        "source": "CoinDesk",
-        "category": "news",
-        "trust": 0.78,
-        "title": "Live updates: No bottom in sight as bitcoin falls below $50,000, then $49,000",
-        "summary": "",
-        "url": "https://www.coindesk.com/tech/2026/12/04/live-news-bitcoin-tests-usd50-000-as-openai-revenue-report-sparks-global-tech-selloff",
-        "published_at": 1796382012.0
-      },
-      {
         "source": "Cointelegraph",
         "category": "news",
         "trust": 0.72,
@@ -669,15 +696,6 @@
         "published_at": 1796381661.0
       },
       {
-        "source": "CoinDesk",
-        "category": "news",
-        "trust": 0.78,
-        "title": "MakerDAO co-founder Rune Christensen leaves Sky board 3 days after saying he would stay",
-        "summary": "",
-        "url": "https://www.coindesk.com/business/2026/12/04/makerdao-co-founder-rune-christensen-leaves-sky-board-3-days-after-saying-he-would-stay",
-        "published_at": 1796381101.0
-      },
-      {
         "source": "Decrypt",
         "category": "news",
         "trust": 0.7,
@@ -685,24 +703,6 @@
         "summary": "Nvidia's CEO conceded chips were being smuggled into China, as Elizabeth Warren accused him of lying to Congress and Trump hedged his support.",
         "url": "https://decrypt.co/384542/what-was-the-first-clue-sherlock-senators-grill-jensen-huang-over-china-chips",
         "published_at": 1796380575.0
-      },
-      {
-        "source": "CoinDesk",
-        "category": "news",
-        "trust": 0.78,
-        "title": "OpenAI revenue said to fall short of target, sparking global AI selloff",
-        "summary": "",
-        "url": "https://www.coindesk.com/markets/2026/12/04/openai-revenue-said-to-fall-short-of-target-sparking-global-ai-selloff",
-        "published_at": 1796380030.0
-      },
-      {
-        "source": "CoinDesk",
-        "category": "news",
-        "trust": 0.78,
-        "title": "Hyperliquid says its main blockchain is ‘well-positioned to move to post-quantum’",
-        "summary": "",
-        "url": "https://www.coindesk.com/business/2026/12/04/hyperliquid-says-its-main-blockchain-is-well-positioned-to-move-to-post-quantum",
-        "published_at": 1796377281.0
       },
       {
         "source": "Cointelegraph",
@@ -730,15 +730,6 @@
         "summary": "Developers aim to launch the test Tuesday across 182 nodes to see how quickly the network can process votes signed with quantum-resistant keys.",
         "url": "https://cointelegraph.com/news/ethereums-next-post-quantum-test-validators-clock?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
         "published_at": 1796368675.0
-      },
-      {
-        "source": "Cointelegraph",
-        "category": "news",
-        "trust": 0.72,
-        "title": "Satoshi-era Bitcoin awakenings hit 2.9K BTC amid ‘cryptographic war mode’",
-        "summary": "Chainalysis says the transfers represent the largest movement of pre-2011 Bitcoin in at least two years.",
-        "url": "https://cointelegraph.com/news/satoshi-era-bitcoin-awakenings-hit-23k-btc-cryptographic-war-mode?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
-        "published_at": 1796359979.0
       }
     ],
     "fear_greed": {
@@ -748,13 +739,13 @@
     },
     "source_errors": [
       "Coinbase Blog:HTTPError",
-      "Solana News:HTTPError",
+      "Reddit CryptoCurrency:HTTPError",
       "Reddit Bitcoin:HTTPError",
       "Reddit Ethereum:HTTPError",
-      "Reddit CryptoCurrency:HTTPError"
+      "Solana News:HTTPError"
     ],
     "feed_count": 9,
-    "headline_count": 73
+    "headline_count": 72
   },
   "last_signal_or_heartbeat_at": 1796612181.3578246
 }
