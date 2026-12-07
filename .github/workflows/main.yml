@@ -38,10 +38,12 @@ jobs:
       BTC_SYMBOL: "BTCUSDT"
       MIN_CONSENSUS_PCT: "60"
       MIN_QUALITY_SCORE: "66"
-      SCAN_INTERVAL_SECONDS: "300"
+      SCAN_INTERVAL_SECONDS: "240"
       TRACK_CHECK_INTERVAL_SECONDS: "300"
       MAX_SIGNALS_PER_SCAN: "1"
       FETCH_WORKERS: "3"
+      TREND_GATES_ENABLED: "true"
+      TREND_GATE_SET: "donchian"
 
     steps:
       - name: Checkout repository
