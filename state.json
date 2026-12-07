@@ -1,6 +1,6 @@
 {
   "open_interest": {
-    "BTCUSDT": 308421596.0,
+    "BTCUSDT": 340934720.0,
     "ETHUSDT": 640848402.0,
     "SOLUSDT": 484612800.0,
     "CKBUSDT": 17604636.0,
@@ -87,8 +87,8 @@
       "status": "open",
       "tp_hit": 0,
       "created_at": 1796627769.9044209,
-      "checked_until": 1796641241.601931,
-      "rev": 1796641241.601931,
+      "checked_until": 1796644802.4311855,
+      "rev": 1796644802.4311855,
       "closed_at": null,
       "result": null
     }
@@ -99,11 +99,56 @@
   "pause_until": 0.0,
   "loss_streak": 0,
   "scan_cursor": 0,
-  "last_scan_at": 1796641239.7457457,
-  "updated_at": 1796641244,
+  "last_scan_at": 1796644799.947754,
+  "updated_at": 1796644807,
   "news_intelligence": {
-    "fetched_at": 1796641242.7170453,
+    "fetched_at": 1796644804.4641645,
     "items": [
+      {
+        "source": "CoinDesk",
+        "category": "news",
+        "trust": 0.78,
+        "title": "Live news: bitcoin recovers from weekend rout as tech futures slip",
+        "summary": "",
+        "url": "https://www.coindesk.com/tech/2026/12/07/live-news-bitcoin-recovers-from-weekend-rout-as-tech-futures-slip",
+        "published_at": 1796644180.0
+      },
+      {
+        "source": "CoinDesk",
+        "category": "news",
+        "trust": 0.78,
+        "title": "Bitcoin bounces after hitting two-year low as AI firms play down encryption threat",
+        "summary": "",
+        "url": "https://www.coindesk.com/markets/2026/12/07/bitcoin-bounces-after-hitting-two-year-low-as-ai-firms-play-down-encryption-threat",
+        "published_at": 1796643710.0
+      },
+      {
+        "source": "Decrypt",
+        "category": "news",
+        "trust": 0.7,
+        "title": "UK Regulators Target 2028 for Permanent Tokenized Securities Regime",
+        "summary": "The FCA and the Bank of England have published 18 commitments to help firms issue, trade and settle tokenized assets in UK wholesale markets.",
+        "url": "https://decrypt.co/384672/uk-regulators-target-2028-for-permanent-tokenized-securities-regime",
+        "published_at": 1796643649.0
+      },
+      {
+        "source": "Cointelegraph",
+        "category": "news",
+        "trust": 0.72,
+        "title": "Quantum-exposed Bitcoin supply falls 3.7% as early miner moves $714M",
+        "summary": "Galaxy Research traced 15,400 BTC to 308 block rewards from 2009 and 2010. Separately, Binance moved about $15 billion in BTC to eight new addresses.",
+        "url": "https://cointelegraph.com/news/quantum-exposed-bitcoin-falls-miner-moves-galaxy?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
+        "published_at": 1796643508.0
+      },
+      {
+        "source": "Decrypt",
+        "category": "news",
+        "trust": 0.7,
+        "title": "UK's Smarter Web Company Sells Over a Quarter of Its Bitcoin to Repay Coinbase Loan",
+        "summary": "The London-listed firm sold 805 BTC at about a third of its average purchase price, as it seeks to remove liquidation risk.",
+        "url": "https://decrypt.co/384669/uks-smarter-web-company-sells-over-a-quarter-of-its-bitcoin-to-repay-coinbase-loan",
+        "published_at": 1796642915.0
+      },
       {
         "source": "Decrypt",
         "category": "news",
@@ -699,15 +744,6 @@
         "published_at": 1796392140.0
       },
       {
-        "source": "CoinDesk",
-        "category": "news",
-        "trust": 0.78,
-        "title": "U.S. unexpectedly lost 6,000 jobs in November even as unemployment rate dropped to 4%",
-        "summary": "",
-        "url": "https://www.coindesk.com/markets/2026/12/04/u-s-lost-6-000-jobs-in-november-even-as-unemployment-rate-dropped-to-4",
-        "published_at": 1796391152.0
-      },
-      {
         "source": "Decrypt",
         "category": "news",
         "trust": 0.7,
@@ -742,15 +778,6 @@
         "summary": "The Tokyo-listed Bitcoin treasury firm says it may sell part of its stack to fund share buybacks, as Bitcoin slumps to two-year lows.",
         "url": "https://decrypt.co/384545/metaplanet-could-sell-15-of-its-bitcoin-ditches-100000-btc-target",
         "published_at": 1796387255.0
-      },
-      {
-        "source": "CoinDesk",
-        "category": "news",
-        "trust": 0.78,
-        "title": "Quantum security scare aside, don’t forget the dollar and U.S. payrolls data",
-        "summary": "",
-        "url": "https://www.coindesk.com/daybook-us/2026/12/04/quantum-security-scare-aside-don-t-forget-the-dollar-and-u-s-payrolls-data",
-        "published_at": 1796386646.0
       }
     ],
     "fear_greed": {
@@ -760,13 +787,13 @@
     },
     "source_errors": [
       "Coinbase Blog:HTTPError",
+      "Solana News:HTTPError",
       "Reddit Bitcoin:HTTPError",
       "Reddit CryptoCurrency:HTTPError",
-      "Solana News:HTTPError",
       "Reddit Ethereum:HTTPError"
     ],
     "feed_count": 9,
-    "headline_count": 72
+    "headline_count": 75
   },
   "last_signal_or_heartbeat_at": 1796637193.910344
 }
