@@ -1,6 +1,6 @@
 {
   "open_interest": {
-    "BTCUSDT": 216726916.0,
+    "BTCUSDT": 273907592.0,
     "ETHUSDT": 640848402.0,
     "SOLUSDT": 484612800.0,
     "CKBUSDT": 17604636.0,
@@ -87,8 +87,8 @@
       "status": "open",
       "tp_hit": 0,
       "created_at": 1796627769.9044209,
-      "checked_until": 1796632015.9569533,
-      "rev": 1796632015.9569533,
+      "checked_until": 1796637189.3500988,
+      "rev": 1796637189.3500988,
       "closed_at": null,
       "result": null
     }
@@ -99,11 +99,20 @@
   "pause_until": 0.0,
   "loss_streak": 0,
   "scan_cursor": 0,
-  "last_scan_at": 1796632013.4509182,
-  "updated_at": 1796632020,
+  "last_scan_at": 1796637186.8815074,
+  "updated_at": 1796637194,
   "news_intelligence": {
-    "fetched_at": 1796632017.372992,
+    "fetched_at": 1796637191.8711696,
     "items": [
+      {
+        "source": "Cointelegraph",
+        "category": "news",
+        "trust": 0.72,
+        "title": "Bitcoin ETF assets plunge 21% in a week amid quantum, AI scare",
+        "summary": "US spot Bitcoin ETF assets fell to $56 billion as quantum computing fears rattled the market and weekly net outflows reached $1.8 billion.",
+        "url": "https://cointelegraph.com/markets/bitcoin-etf-assets-56-billion-quantum-fears?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
+        "published_at": 1796632822.0
+      },
       {
         "source": "Cointelegraph",
         "category": "news",
@@ -733,15 +742,6 @@
         "summary": "Nvidia's CEO conceded chips were being smuggled into China, as Elizabeth Warren accused him of lying to Congress and Trump hedged his support.",
         "url": "https://decrypt.co/384542/what-was-the-first-clue-sherlock-senators-grill-jensen-huang-over-china-chips",
         "published_at": 1796380575.0
-      },
-      {
-        "source": "Cointelegraph",
-        "category": "news",
-        "trust": 0.72,
-        "title": "Hardware wallet implants may share a source, Mark Karpelès says",
-        "summary": "Three implant variants share elements that could point to the same attacker or related parties, former Mt. Gox CEO Mark Karpelès said.",
-        "url": "https://cointelegraph.com/news/hardware-wallet-implants-source-mark-karpeles?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
-        "published_at": 1796377224.0
       }
     ],
     "fear_greed": {
@@ -752,12 +752,12 @@
     "source_errors": [
       "Coinbase Blog:HTTPError",
       "Solana News:HTTPError",
-      "Reddit Bitcoin:HTTPError",
       "Reddit CryptoCurrency:HTTPError",
+      "Reddit Bitcoin:HTTPError",
       "Reddit Ethereum:HTTPError"
     ],
     "feed_count": 9,
     "headline_count": 71
   },
-  "last_signal_or_heartbeat_at": 1796625946.037083
+  "last_signal_or_heartbeat_at": 1796637193.910344
 }
