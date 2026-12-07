@@ -1,6 +1,6 @@
 {
   "open_interest": {
-    "BTCUSDT": 340934720.0,
+    "BTCUSDT": 392267120.0,
     "ETHUSDT": 640848402.0,
     "SOLUSDT": 484612800.0,
     "CKBUSDT": 17604636.0,
@@ -84,31 +84,72 @@
       "tp1": 49637.525714285715,
       "tp2": 49637.525714285715,
       "tp3": 49637.525714285715,
-      "status": "open",
+      "status": "closed",
       "tp_hit": 0,
       "created_at": 1796627769.9044209,
       "checked_until": 1796644802.4311855,
-      "rev": 1796644802.4311855,
-      "closed_at": null,
-      "result": null
+      "rev": 1796649514.8379622,
+      "closed_at": 1796649514.8379622,
+      "result": "SL",
+      "logged": true
     }
   },
-  "stats": {},
+  "stats": {
+    "sl": 1
+  },
   "schema_version": 3,
-  "sl_lock": {},
+  "sl_lock": {
+    "BTCUSDT": 1796654915.1675627
+  },
   "pause_until": 0.0,
-  "loss_streak": 0,
+  "loss_streak": 1,
   "scan_cursor": 0,
-  "last_scan_at": 1796644799.947754,
-  "updated_at": 1796644807,
+  "last_scan_at": 1796649513.8478103,
+  "updated_at": 1796649519,
   "news_intelligence": {
-    "fetched_at": 1796644804.4641645,
+    "fetched_at": 1796649517.1206496,
     "items": [
+      {
+        "source": "Cointelegraph",
+        "category": "news",
+        "trust": 0.72,
+        "title": "Bitcoin’s AI security risks are harder to predict than quantum threats",
+        "summary": "Developers can track advances in quantum hardware, but AI could uncover weaknesses in the math behind Bitcoin signatures, Ethan Heilman says.",
+        "url": "https://cointelegraph.com/news/bitcoins-ai-security-risk-vs-quantum-threat?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
+        "published_at": 1796648926.0
+      },
       {
         "source": "CoinDesk",
         "category": "news",
         "trust": 0.78,
-        "title": "Live news: bitcoin recovers from weekend rout as tech futures slip",
+        "title": "Coinbase to move European cash accounts to Luxembourg, uniting fiat and crypto arms",
+        "summary": "",
+        "url": "https://www.coindesk.com/business/2026/12/07/coinbase-to-move-european-cash-accounts-to-luxembourg-uniting-fiat-and-crypto-arms",
+        "published_at": 1796647381.0
+      },
+      {
+        "source": "CoinDesk",
+        "category": "news",
+        "trust": 0.78,
+        "title": "Bitcoin’s price crash may be nearing bottom as it drops through key Fibonacci level",
+        "summary": "",
+        "url": "https://www.coindesk.com/daybook-us/2026/12/07/bitcoin-s-price-crash-may-be-nearing-bottom-as-it-drops-through-key-fibonacci-level",
+        "published_at": 1796646424.0
+      },
+      {
+        "source": "CoinDesk",
+        "category": "news",
+        "trust": 0.78,
+        "title": "Tesla ends SpaceX merger talks after failing to agree on valuation; Hyperliquid TSLA perp drops 9%",
+        "summary": "",
+        "url": "https://www.coindesk.com/markets/2026/12/07/tesla-ends-spacex-merger-talks-after-failing-to-agree-on-valuation-hyperliquid-tsla-perp-drops-9",
+        "published_at": 1796644836.0
+      },
+      {
+        "source": "CoinDesk",
+        "category": "news",
+        "trust": 0.78,
+        "title": "Live updates: Modest bounce for bitcoin as markets brace for Fed rate hike",
         "summary": "",
         "url": "https://www.coindesk.com/tech/2026/12/07/live-news-bitcoin-recovers-from-weekend-rout-as-tech-futures-slip",
         "published_at": 1796644180.0
@@ -672,15 +713,6 @@
         "published_at": 1796404737.0
       },
       {
-        "source": "CoinDesk",
-        "category": "news",
-        "trust": 0.78,
-        "title": "U.S. CFTC issues prediction markets rule to ensure trades are in public interest",
-        "summary": "",
-        "url": "https://www.coindesk.com/policy/2026/12/04/u-s-cftc-issues-prediction-markets-rule-to-ensure-trades-are-in-public-interest",
-        "published_at": 1796404264.0
-      },
-      {
         "source": "Cointelegraph",
         "category": "news",
         "trust": 0.72,
@@ -697,15 +729,6 @@
         "summary": "Google plans to stop trusting certain digital certificates in March as quantum fears rattle crypto markets. Bitcoin uses a different mathematical curve with the same underlying digital signature algorithm.",
         "url": "https://decrypt.co/384555/google-block-elliptic-curve-cryptography-what-means-bitcoin",
         "published_at": 1796403430.0
-      },
-      {
-        "source": "CoinDesk",
-        "category": "news",
-        "trust": 0.78,
-        "title": "Bitcoin adds to plunge, falling under $46,000 for first time in nearly three years",
-        "summary": "",
-        "url": "https://www.coindesk.com/markets/2026/12/04/bitcoin-adds-to-plunge-falling-under-usd50-000-for-first-time-in-nearly-three-years",
-        "published_at": 1796402407.0
       },
       {
         "source": "Cointelegraph",
@@ -726,15 +749,6 @@
         "published_at": 1796399142.0
       },
       {
-        "source": "CoinDesk",
-        "category": "news",
-        "trust": 0.78,
-        "title": "Ethereum puts quantum security first, shelves centerpiece of its 2027 upgrade",
-        "summary": "",
-        "url": "https://www.coindesk.com/tech/2026/12/04/ethereum-puts-quantum-security-first-shelves-centerpiece-of-its-2027-upgrade",
-        "published_at": 1796397031.0
-      },
-      {
         "source": "Cointelegraph",
         "category": "news",
         "trust": 0.72,
@@ -742,42 +756,6 @@
         "summary": "Hyperliquid is the latest crypto protocol to accelerate its post-quantum security shift after warnings from US security agencies about AI’s emerging threat to encryption systems.",
         "url": "https://cointelegraph.com/news/hyperliquid-post-quantum-technical-proposal-q1-2027?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
         "published_at": 1796392140.0
-      },
-      {
-        "source": "Decrypt",
-        "category": "news",
-        "trust": 0.7,
-        "title": "Morning Minute: Bitcoin Core Developers Promise Quantum Proposals by End of January",
-        "summary": "The NSA forced Bitcoin core devs' hands, now moving up their post quantum timeline; plus Vitalik, Justin Drake and Brian Armstrong weigh in.",
-        "url": "https://decrypt.co/384548/morning-minute-bitcoin-core-developers-promise-quantum-proposals-by-end-of-january",
-        "published_at": 1796390267.0
-      },
-      {
-        "source": "Cointelegraph",
-        "category": "news",
-        "trust": 0.72,
-        "title": "BlackRock says L2 fee sharing may improve Ether value accrual",
-        "summary": "BlackRock said redirecting some L2 fees would strengthen ETH value accrual for token holders, arguing that expanding blob capacity would not necessarily mean higher fees paid to the Ethereum mainnet.",
-        "url": "https://cointelegraph.com/news/blackrock-l2-fee-sharing-improve-ether-value-accrual?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
-        "published_at": 1796389260.0
-      },
-      {
-        "source": "Cointelegraph",
-        "category": "news",
-        "trust": 0.72,
-        "title": "Gemini eyes switch to Amazon after Cloudflare CEO’s crypto warning",
-        "summary": "Cameron Winklevoss questioned Matthew Prince’s judgment over his warning about the cryptography Bitcoin wallets use to sign transactions.",
-        "url": "https://cointelegraph.com/news/gemini-weighs-shift-cloudflare-quantum-security-controversy?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
-        "published_at": 1796387920.0
-      },
-      {
-        "source": "Decrypt",
-        "category": "news",
-        "trust": 0.7,
-        "title": "Metaplanet Could Sell 15% of Its Bitcoin, Ditches 100,000 BTC Target",
-        "summary": "The Tokyo-listed Bitcoin treasury firm says it may sell part of its stack to fund share buybacks, as Bitcoin slumps to two-year lows.",
-        "url": "https://decrypt.co/384545/metaplanet-could-sell-15-of-its-bitcoin-ditches-100000-btc-target",
-        "published_at": 1796387255.0
       }
     ],
     "fear_greed": {
@@ -788,12 +766,12 @@
     "source_errors": [
       "Coinbase Blog:HTTPError",
       "Solana News:HTTPError",
-      "Reddit Bitcoin:HTTPError",
       "Reddit CryptoCurrency:HTTPError",
+      "Reddit Bitcoin:HTTPError",
       "Reddit Ethereum:HTTPError"
     ],
     "feed_count": 9,
-    "headline_count": 75
+    "headline_count": 72
   },
-  "last_signal_or_heartbeat_at": 1796637193.910344
+  "last_signal_or_heartbeat_at": 1796649518.6214683
 }
