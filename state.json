@@ -1,6 +1,6 @@
 {
   "open_interest": {
-    "BTCUSDT": 69301344.0,
+    "BTCUSDT": 84039312.0,
     "ETHUSDT": 640848402.0,
     "SOLUSDT": 484612800.0,
     "CKBUSDT": 17604636.0,
@@ -78,10 +78,10 @@
   "pause_until": 0.0,
   "loss_streak": 0,
   "scan_cursor": 0,
-  "last_scan_at": 1796612168.4744196,
-  "updated_at": 1796612182,
+  "last_scan_at": 1796614049.6834085,
+  "updated_at": 1796614056,
   "news_intelligence": {
-    "fetched_at": 1796612172.2596483,
+    "fetched_at": 1796614053.7567983,
     "items": [
       {
         "source": "Cointelegraph",
@@ -748,10 +748,10 @@
     },
     "source_errors": [
       "Coinbase Blog:HTTPError",
-      "Solana News:HTTPError",
-      "Reddit Ethereum:HTTPError",
+      "Reddit CryptoCurrency:HTTPError",
       "Reddit Bitcoin:HTTPError",
-      "Reddit CryptoCurrency:HTTPError"
+      "Reddit Ethereum:HTTPError",
+      "Solana News:HTTPError"
     ],
     "feed_count": 9,
     "headline_count": 73
