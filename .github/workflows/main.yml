@@ -1,8 +1,11 @@
 name: KCEX Market Intelligence
 
+# GitHub's cron is best-effort (runs are often late or skipped), so each run
+# stays alive ~13 minutes and scans every ~4 minutes. A new run starts every
+# 15 minutes, which keeps the bot scanning almost continuously.
 on:
   schedule:
-    - cron: "*/5 * * * *"
+    - cron: "*/15 * * * *"
   workflow_dispatch:
 
 permissions:
@@ -15,7 +18,7 @@ concurrency:
 jobs:
   scanner:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 17
     steps:
       - name: Get latest repository
         uses: actions/checkout@v5
@@ -36,14 +39,22 @@ jobs:
         continue-on-error: true
         run: python -m unittest discover -s tests
 
-      - name: Run KCEX scanner
+      - name: Scan every 4 minutes for 13 minutes
         env:
           TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
-        run: python -u bot.py
-
-      - name: Save bot state
-        if: ${{ !cancelled() }}
-        env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: python scripts/persist_github_state.py
+          LOOP_SECONDS: "780"
+          LOOP_GAP_SECONDS: "240"
+        run: |
+          rc=0
+          start=$SECONDS
+          while true; do
+            python -u bot.py || rc=$?
+            python scripts/persist_github_state.py || true
+            if [ $((SECONDS - start + LOOP_GAP_SECONDS + 60)) -ge "$LOOP_SECONDS" ]; then
+              break
+            fi
+            sleep "$LOOP_GAP_SECONDS"
+          done
+          exit $rc
