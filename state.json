@@ -33,7 +33,7 @@
       "sl": 0.015107871428571428,
       "tp": 0.017341457142857144,
       "created": 1796734282.601378,
-      "checked": 1796738400.0,
+      "checked": 1796742600.0,
       "status": "PENDING"
     },
     "XLMUSDT_1796734282": {
@@ -57,8 +57,9 @@
       "sl": 145.32089682539686,
       "tp": 147.0281103896104,
       "created": 1796738518.2012508,
-      "checked": 1796738518.2012508,
-      "status": "PENDING"
+      "checked": 1796742600.0,
+      "status": "ACTIVE",
+      "fill_bar": 1796741700.0
     },
     "SOXLUSDT_1796738518": {
       "symbol": "SOXLUSDT",
@@ -69,8 +70,8 @@
       "sl": 35.86671428571429,
       "tp": 34.285095238095245,
       "created": 1796738518.2012508,
-      "checked": 1796738518.2012508,
-      "status": "PENDING"
+      "checked": 1796742600.0,
+      "status": "CANCELLED"
     },
     "SAMSUNGSTOCKUSDT_1796738518": {
       "symbol": "SAMSUNGSTOCKUSDT",
@@ -81,8 +82,8 @@
       "sl": 141.51314285714284,
       "tp": 139.60914285714284,
       "created": 1796738518.2012508,
-      "checked": 1796738518.2012508,
-      "status": "PENDING"
+      "checked": 1796742600.0,
+      "status": "CANCELLED"
     },
     "EVAAUSDT_1796738518": {
       "symbol": "EVAAUSDT",
@@ -93,7 +94,55 @@
       "sl": 0.5140357142857143,
       "tp": 0.4340785714285715,
       "created": 1796738518.2012508,
-      "checked": 1796738518.2012508,
+      "checked": 1796742600.0,
+      "status": "PENDING"
+    },
+    "SPCXSTOCKUSDT_1796742791": {
+      "symbol": "SPCXSTOCKUSDT",
+      "api_symbol": "SPCXSTOCKUSDT",
+      "direction": "SHORT",
+      "kind": "LIMIT",
+      "entry": 131.34904945054944,
+      "sl": 131.764978021978,
+      "tp": 130.20242857142856,
+      "created": 1796742791.505724,
+      "checked": 1796742791.505724,
+      "status": "PENDING"
+    },
+    "INTCSTOCKUSDT_1796742791": {
+      "symbol": "INTCSTOCKUSDT",
+      "api_symbol": "INTCSTOCKUSDT",
+      "direction": "SHORT",
+      "kind": "LIMIT",
+      "entry": 55.53135714285714,
+      "sl": 55.78528571428571,
+      "tp": 54.73642857142857,
+      "created": 1796742791.505724,
+      "checked": 1796742791.505724,
+      "status": "PENDING"
+    },
+    "NBISSTOCKUSDT_1796742791": {
+      "symbol": "NBISSTOCKUSDT",
+      "api_symbol": "NBISSTOCKUSDT",
+      "direction": "SHORT",
+      "kind": "LIMIT",
+      "entry": 92.87846428571429,
+      "sl": 93.52807142857142,
+      "tp": 88.21235714285716,
+      "created": 1796742791.505724,
+      "checked": 1796742791.505724,
+      "status": "PENDING"
+    },
+    "HYPEUSDT_1796742791": {
+      "symbol": "HYPEUSDT",
+      "api_symbol": "HYPEUSDT",
+      "direction": "SHORT",
+      "kind": "LIMIT",
+      "entry": 59.31659285714286,
+      "sl": 59.668814285714284,
+      "tp": 58.46027142857143,
+      "created": 1796742791.505724,
+      "checked": 1796742791.505724,
       "status": "PENDING"
     }
   },
@@ -105,6 +154,10 @@
     "EWYUSDT": 1796738518.2012508,
     "SOXLUSDT": 1796738518.2012508,
     "SAMSUNGSTOCKUSDT": 1796738518.2012508,
-    "EVAAUSDT": 1796738518.2012508
+    "EVAAUSDT": 1796738518.2012508,
+    "SPCXSTOCKUSDT": 1796742791.505724,
+    "INTCSTOCKUSDT": 1796742791.505724,
+    "NBISSTOCKUSDT": 1796742791.505724,
+    "HYPEUSDT": 1796742791.505724
   }
 }
