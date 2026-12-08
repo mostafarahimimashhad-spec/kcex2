@@ -59,10 +59,50 @@ jobs:
           python -m compileall -q .
           python -m unittest discover -s tests -v
 
+      - name: Diagnose KCEX network access
+        continue-on-error: true
+        env:
+          KCEX_HTTP_PROXY: ${{ secrets.KCEX_HTTP_PROXY }}
+        run: |
+          python - <<'PY'
+          import os
+          import requests
+
+          session = requests.Session()
+          proxy = os.getenv("KCEX_HTTP_PROXY", "").strip()
+          if proxy:
+              session.proxies.update({"http": proxy, "https": proxy})
+              print("KCEX_HTTP_PROXY: configured (value hidden)")
+          else:
+              print("KCEX_HTTP_PROXY: not configured; using GitHub runner egress")
+
+          try:
+              r = session.get("https://api.ipify.org", timeout=10)
+              print("Runner egress IP:", r.text.strip() if r.ok else f"lookup HTTP {r.status_code}")
+          except Exception as exc:
+              print("Egress IP lookup failed:", type(exc).__name__)
+
+          for url in (
+              "https://www.kcex.com/fapi/v1/contract/ticker",
+              "https://api.kcex.com/api/v1/contract/ticker",
+          ):
+              try:
+                  r = session.get(url, timeout=15, headers={"Accept": "application/json"})
+                  print(f"KCEX {url}: HTTP {r.status_code}")
+                  for key in ("server", "cf-ray", "x-cache", "x-request-id"):
+                      if r.headers.get(key):
+                          print(f"  {key}: {r.headers[key]}")
+                  if r.status_code != 200:
+                      print("  response:", " ".join((r.text or "").split())[:220])
+              except Exception as exc:
+                  print(f"KCEX {url}: {type(exc).__name__}: {str(exc)[:180]}")
+          PY
+
       - name: Run scanner
         env:
           TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN || secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          KCEX_HTTP_PROXY: ${{ secrets.KCEX_HTTP_PROXY }}
           PYTHONUNBUFFERED: "1"
         run: |
           python -u bot.py
