@@ -46,6 +46,24 @@ class ClientTests(unittest.TestCase):
         self.assertEqual(get.call_args_list[0].args[0], "https://first.example/fapi/v1/contract/ticker")
         self.assertEqual(get.call_args_list[1].args[0], "https://second.example/api/v1/contract/ticker")
 
+    def test_optional_proxy_is_applied_from_environment(self):
+        with patch.dict(os.environ, {"KCEX_HTTP_PROXY": "http://proxy.example:8080"}):
+            c = KCEXClient()
+        self.assertEqual(c.session.proxies.get("http"), "http://proxy.example:8080")
+        self.assertEqual(c.session.proxies.get("https"), "http://proxy.example:8080")
+
+    def test_403_error_includes_edge_diagnostics(self):
+        from unittest.mock import Mock
+        import kcex_client
+        c = KCEXClient()
+        denied = Mock(status_code=403)
+        denied.headers = {"server": "cloudflare", "cf-ray": "abc123"}
+        denied.text = "Access denied by edge policy"
+        with patch.object(kcex_client, "API_BASES", ["https://blocked.example/fapi/v1"]), \
+             patch.object(c.session, "get", return_value=denied):
+            with self.assertRaisesRegex(Exception, "cf-ray=abc123"):
+                c._get("/contract/ticker")
+
     def test_aggregate_4h(self):
         rows = hour_rows(12, start=14400 * 100)  # three full 4h buckets
         out = aggregate_4h(rows)
