@@ -9,8 +9,8 @@
       "sl": 950.0304285714285,
       "tp": 973.2501428571428,
       "created": 1796734282.601378,
-      "checked": 1796734282.601378,
-      "status": "ACTIVE"
+      "checked": 1796738400.0,
+      "status": "STOP LOSS"
     },
     "KORUUSDT_1796734282": {
       "symbol": "KORUUSDT",
@@ -21,8 +21,8 @@
       "sl": 7.392287815126052,
       "tp": 7.8033214285714285,
       "created": 1796734282.601378,
-      "checked": 1796734282.601378,
-      "status": "ACTIVE"
+      "checked": 1796738400.0,
+      "status": "STOP LOSS"
     },
     "BLESSUSDT_1796734282": {
       "symbol": "BLESSUSDT",
@@ -33,7 +33,7 @@
       "sl": 0.015107871428571428,
       "tp": 0.017341457142857144,
       "created": 1796734282.601378,
-      "checked": 1796734282.601378,
+      "checked": 1796738400.0,
       "status": "PENDING"
     },
     "XLMUSDT_1796734282": {
@@ -45,7 +45,55 @@
       "sl": 0.12029680952380954,
       "tp": 0.12402385714285713,
       "created": 1796734282.601378,
-      "checked": 1796734282.601378,
+      "checked": 1796738400.0,
+      "status": "CANCELLED"
+    },
+    "EWYUSDT_1796738518": {
+      "symbol": "EWYUSDT",
+      "api_symbol": "EWYUSDT",
+      "direction": "LONG",
+      "kind": "LIMIT",
+      "entry": 145.86121825396827,
+      "sl": 145.32089682539686,
+      "tp": 147.0281103896104,
+      "created": 1796738518.2012508,
+      "checked": 1796738518.2012508,
+      "status": "PENDING"
+    },
+    "SOXLUSDT_1796738518": {
+      "symbol": "SOXLUSDT",
+      "api_symbol": "SOXLUSDT",
+      "direction": "SHORT",
+      "kind": "LIMIT",
+      "entry": 35.51378571428572,
+      "sl": 35.86671428571429,
+      "tp": 34.285095238095245,
+      "created": 1796738518.2012508,
+      "checked": 1796738518.2012508,
+      "status": "PENDING"
+    },
+    "SAMSUNGSTOCKUSDT_1796738518": {
+      "symbol": "SAMSUNGSTOCKUSDT",
+      "api_symbol": "SAMSUNGSTOCKUSDT",
+      "direction": "SHORT",
+      "kind": "LIMIT",
+      "entry": 140.887,
+      "sl": 141.51314285714284,
+      "tp": 139.60914285714284,
+      "created": 1796738518.2012508,
+      "checked": 1796738518.2012508,
+      "status": "PENDING"
+    },
+    "EVAAUSDT_1796738518": {
+      "symbol": "EVAAUSDT",
+      "api_symbol": "EVAAUSDT",
+      "direction": "SHORT",
+      "kind": "LIMIT",
+      "entry": 0.5032196428571428,
+      "sl": 0.5140357142857143,
+      "tp": 0.4340785714285715,
+      "created": 1796738518.2012508,
+      "checked": 1796738518.2012508,
       "status": "PENDING"
     }
   },
@@ -53,6 +101,10 @@
     "SKHYNIXSTOCKUSDT": 1796734282.601378,
     "KORUUSDT": 1796734282.601378,
     "BLESSUSDT": 1796734282.601378,
-    "XLMUSDT": 1796734282.601378
+    "XLMUSDT": 1796734282.601378,
+    "EWYUSDT": 1796738518.2012508,
+    "SOXLUSDT": 1796738518.2012508,
+    "SAMSUNGSTOCKUSDT": 1796738518.2012508,
+    "EVAAUSDT": 1796738518.2012508
   }
 }
