@@ -173,7 +173,10 @@ def main():
         if sent >= MAX_SIGNALS_PER_SCAN:
             break
         sym = t["symbol"]
-        if not send_message(build_message(sym, s)):
+        msg = build_message(sym, s)
+        if t.get("price_source", "KCEX") != "KCEX":
+            msg += f"\nℹ️ منبع داده: {t['price_source']} (دسترسی به KCEX ممکن نبود؛ قیمت‌ها نزدیک ولی نه دقیقاً KCEX است)"
+        if not send_message(msg):
             continue
         sid = f"{sym}_{int(now)}"
         state["signals"][sid] = {

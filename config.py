@@ -8,6 +8,10 @@ API_BASES = list(dict.fromkeys(
     for x in (os.getenv("KCEX_API_BASES") or _DEFAULT_API_BASES).split(",")
     if x.strip()
 ))
+# Automatic fallback when KCEX itself is unreachable (KCEX blocks US IPs, GitHub runners are in the US).
+# Same data format as the KCEX futures API. Set FALLBACK_API_BASES=none to disable.
+_fb = (os.getenv("FALLBACK_API_BASES") or "https://contract.mexc.com/api/v1").strip()
+FALLBACK_API_BASES = [] if _fb.lower() == "none" else [x.strip().rstrip("/") for x in _fb.split(",") if x.strip()]
 HTTP_RETRIES = int(os.getenv("HTTP_RETRIES", "3"))
 MAX_REQUESTS_PER_SECOND = float(os.getenv("MAX_REQUESTS_PER_SECOND", "6"))
 TELEGRAM_TOKEN = os.getenv("TELEGRAM_TOKEN", "")

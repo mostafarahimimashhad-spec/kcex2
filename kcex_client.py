@@ -10,11 +10,13 @@ import time
 
 import requests
 
-from config import API_BASES, HTTP_RETRIES, HTTP_TIMEOUT, MAX_REQUESTS_PER_SECOND
+from config import API_BASES, FALLBACK_API_BASES, HTTP_RETRIES, HTTP_TIMEOUT, MAX_REQUESTS_PER_SECOND
 
 STEP = {"Min1": 60, "Min5": 300, "Min15": 900, "Min60": 3600, "Hour1": 3600}
 KCEX_INTERVAL = {"Min1": "1m", "Min5": "5m", "Min15": "15m", "Min60": "60m", "Hour1": "60m"}
 CHUNK_CANDLES = 900  # candles per kline request (KCEX max is 1000)
+FALLBACK_INTERVAL = {"Min1": "Min1", "Min5": "Min5", "Min15": "Min15", "Min60": "Min60", "Hour1": "Min60"}
+FALLBACK_NAME = "MEXC"
 
 
 class KCEXError(RuntimeError):
@@ -159,6 +161,7 @@ class KCEXClient:
         self._lock = threading.Lock()
         self._next = 0.0
         self._api_symbols: dict[str, str] | None = None
+        self._primary_down = False
 
     def _throttle(self):
         gap = 1.0 / max(0.5, MAX_REQUESTS_PER_SECOND)
@@ -169,9 +172,9 @@ class KCEXClient:
         if wait > 0:
             time.sleep(wait)
 
-    def _get(self, path, params=None):
+    def _get(self, path, params=None, bases=None):
         errors = []
-        bases = API_BASES or ["https://api.kcex.com/api/v1"]
+        bases = bases or API_BASES or ["https://api.kcex.com/api/v1"]
         for attempt in range(max(1, HTTP_RETRIES)):
             for base in bases:
                 self._throttle()
@@ -233,7 +236,7 @@ class KCEXClient:
             self._api_symbols = result
         return self._api_symbols
 
-    def tickers(self) -> list[dict]:
+    def _tickers_kcex(self) -> list[dict]:
         contracts = self._contracts()
         allow = _futures_allowlist()
         out = []
@@ -260,7 +263,7 @@ class KCEXClient:
             raise KCEXError("KCEX returned no usable tickers")
         return out
 
-    def _range(self, api_symbol, interval, start, end) -> list[dict]:
+    def _range_kcex(self, api_symbol, interval, start, end) -> list[dict]:
         step = STEP[interval]
         sym = normalize_symbol(api_symbol)
         got: dict[float, dict] = {}
@@ -274,6 +277,65 @@ class KCEXClient:
                 got[row["time"]] = row
             cursor = chunk_end  # boundary candle is re-requested and de-duplicated by timestamp
         return sorted(got.values(), key=lambda r: r["time"])
+
+
+    # ---------------------------------------------------------------- fallback
+    # Used only when every KCEX host is unreachable (e.g. HTTP 403/451 from a US runner).
+    def _tickers_fallback(self) -> list[dict]:
+        out = []
+        for row in rows_of(self._get("/contract/ticker", bases=FALLBACK_API_BASES)):
+            raw = str(row.get("symbol", "")).strip()
+            sym = normalize_symbol(raw)
+            last = num(row, "lastPrice", "last", "price")
+            if not sym.endswith("USDT") or not last or last <= 0:
+                continue
+            rate = num(row, "riseFallRate", "rise_fall_rate")
+            out.append({"symbol": sym, "api_symbol": sym, "last": last,
+                        "change_pct": rate * 100.0 if rate is not None else 0.0,
+                        "turnover": num(row, "amount24", "quoteVolume", "turnover24", default=0.0) or 0.0,
+                        "price_source": FALLBACK_NAME})
+        if not out:
+            raise KCEXError("fallback source returned no usable tickers")
+        return out
+
+    def _range_fallback(self, api_symbol, interval, start, end) -> list[dict]:
+        sym = normalize_symbol(api_symbol)
+        sym = sym[:-4] + "_USDT" if sym.endswith("USDT") else sym
+        step = STEP[interval]
+        got: dict[float, dict] = {}
+        cursor = int(start)
+        while cursor < end:
+            chunk_end = min(int(end), cursor + step * 240)
+            payload = self._get(f"/contract/kline/{sym}", {"interval": FALLBACK_INTERVAL[interval],
+                                                          "start": cursor, "end": chunk_end},
+                                bases=FALLBACK_API_BASES)
+            for row in parse_klines(payload):
+                got[row["time"]] = row
+            cursor = chunk_end
+        return sorted(got.values(), key=lambda r: r["time"])
+
+    def tickers(self) -> list[dict]:
+        if not self._primary_down:
+            try:
+                return self._tickers_kcex()
+            except KCEXError as exc:
+                if not FALLBACK_API_BASES:
+                    raise
+                print("KCEX UNREACHABLE, switching to fallback source:", str(exc)[:300])
+                self._primary_down = True
+        elif not FALLBACK_API_BASES:
+            raise KCEXError("KCEX public API unavailable")
+        return self._tickers_fallback()
+
+    def _range(self, api_symbol, interval, start, end) -> list[dict]:
+        if not self._primary_down:
+            try:
+                return self._range_kcex(api_symbol, interval, start, end)
+            except KCEXError:
+                if not FALLBACK_API_BASES:
+                    raise
+                self._primary_down = True
+        return self._range_fallback(api_symbol, interval, start, end)
 
     def klines(self, api_symbol, interval, limit=180) -> list[dict]:
         """Candles including the newest, possibly unfinished one (strategy drops it)."""

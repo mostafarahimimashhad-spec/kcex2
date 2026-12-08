@@ -1,22 +1,23 @@
-اتصال به KCEX (رایگان، بدون API Key)
-======================================
-ربات حالا از API عمومی رسمی KCEX استفاده می‌کند:
-  https://api.kcex.com/api/v1  (ping, exchangeInfo, ticker/24hr, klines)
-فقط GET است؛ هیچ سفارشی ارسال نمی‌شود و کلید لازم نیست.
+اتصال به KCEX
+==============
+علت احتمالی خطا: KCEX برای آمریکا بسته است و سرورهای GitHub Actions در آمریکا هستند؛
+پس فایروال KCEX درخواست را رد می‌کند (HTTP 403 یا 451).
 
-۱) تست اتصال
-  - GitHub > Actions > KCEX Market Intelligence > Run workflow
-  - در لاگ، مرحله «Test KCEX connection» باید پایان «Connection OK» داشته باشد.
-  - محلی: python scripts/test_connection.py
+راه حل‌ها (از ساده به مطمئن):
 
-۲) اگر لاگ HTTP 403 نشان داد (فایروال KCEX جلوی IP گیت‌هاب را گرفته)
-  راه رایگان: Cloudflare Worker
-  - cloudflare.com > Workers & Pages > Create Worker > محتوای cloudflare_worker.js را Paste و Deploy کن.
-  - آدرس Worker مثل https://name.account.workers.dev است.
-  - GitHub > Settings > Secrets and variables > Actions > تب Variables > New repository variable
-      Name : KCEX_API_BASES
-      Value: https://name.account.workers.dev/api/v1
-  - دوباره Run workflow بزن.
+۱) فال‌بک خودکار (در این نسخه فعال است)
+   اگر KCEX در دسترس نباشد، ربات خودش به API عمومی MEXC (همان فرمت فیوچرز) می‌رود.
+   قیمت‌ها نزدیک‌اند ولی دقیقاً KCEX نیستند؛ در پیام سیگنال «منبع داده: MEXC» نوشته می‌شود.
+   غیرفعال کردن: متغیر FALLBACK_API_BASES=none
 
-نکته: داده‌ها از بازار اسپات KCEX است (قیمت/حجم/کندل). Funding و Open Interest در API عمومی KCEX نیست؛
-این بخش‌ها «ناموجود» حساب می‌شوند و موتور رأی جعلی نمی‌سازد.
+۲) Cloudflare Worker رایگان (ممکن است باز هم IP آمریکا ببیند؛ تضمینی نیست)
+   cloudflare_worker.js را در Workers بساز، سپس در GitHub > Settings > Secrets and variables >
+   Actions > Variables: KCEX_API_BASES = https://NAME.ACCOUNT.workers.dev/api/v1
+
+۳) تنها راه مطمئن برای داده دقیق KCEX: اجرا از خارج آمریکا
+   - کامپیوتر/لپ‌تاپ یا گوشی (Termux):   python scripts/run_local.py
+     (قبلش TELEGRAM_TOKEN و TELEGRAM_CHAT_ID را export کن؛ هر ۱۰ دقیقه اجرا می‌شود)
+   - سرور رایگان در اروپا (مثلاً Oracle Cloud Always Free) با همان دستور.
+   - یا Self-hosted runner گیت‌هاب روی همان کامپیوتر: در main.yml مقدار runs-on را self-hosted بگذار.
+
+تست اتصال: python scripts/test_connection.py (خط «data source» منبع را نشان می‌دهد)
