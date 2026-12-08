@@ -1,4 +1,58 @@
 {
-  "signals": {},
-  "last_sent": {}
+  "signals": {
+    "SKHYNIXSTOCKUSDT_1796734282": {
+      "symbol": "SKHYNIXSTOCKUSDT",
+      "api_symbol": "SKHYNIXSTOCKUSDT",
+      "direction": "LONG",
+      "kind": "EARLY",
+      "entry": 957.31,
+      "sl": 950.0304285714285,
+      "tp": 973.2501428571428,
+      "created": 1796734282.601378,
+      "checked": 1796734282.601378,
+      "status": "ACTIVE"
+    },
+    "KORUUSDT_1796734282": {
+      "symbol": "KORUUSDT",
+      "api_symbol": "KORUUSDT",
+      "direction": "LONG",
+      "kind": "EARLY",
+      "entry": 7.521,
+      "sl": 7.392287815126052,
+      "tp": 7.8033214285714285,
+      "created": 1796734282.601378,
+      "checked": 1796734282.601378,
+      "status": "ACTIVE"
+    },
+    "BLESSUSDT_1796734282": {
+      "symbol": "BLESSUSDT",
+      "api_symbol": "BLESSUSDT",
+      "direction": "LONG",
+      "kind": "LIMIT",
+      "entry": 0.015735814285714286,
+      "sl": 0.015107871428571428,
+      "tp": 0.017341457142857144,
+      "created": 1796734282.601378,
+      "checked": 1796734282.601378,
+      "status": "PENDING"
+    },
+    "XLMUSDT_1796734282": {
+      "symbol": "XLMUSDT",
+      "api_symbol": "XLMUSDT",
+      "direction": "LONG",
+      "kind": "LIMIT",
+      "entry": 0.12104445238095239,
+      "sl": 0.12029680952380954,
+      "tp": 0.12402385714285713,
+      "created": 1796734282.601378,
+      "checked": 1796734282.601378,
+      "status": "PENDING"
+    }
+  },
+  "last_sent": {
+    "SKHYNIXSTOCKUSDT": 1796734282.601378,
+    "KORUUSDT": 1796734282.601378,
+    "BLESSUSDT": 1796734282.601378,
+    "XLMUSDT": 1796734282.601378
+  }
 }
