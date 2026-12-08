@@ -6,7 +6,7 @@ from typing import Any, Callable
 
 import config
 from analysis_engine import LONG, NEUTRAL, SHORT, atr, make_risk_levels
-from vote_engine import build_equal_votes, summarize_votes
+from vote_engine import build_equal_votes, summarize_votes, explain_votes
 from entry_planner import make_pullback_limit_entry, trade_cost_ratio
 from trend_filters import aligned_trend
 
@@ -223,13 +223,9 @@ def evaluate_symbol(
     if not options:
         return None, "risk_or_room_rejected", "no valid entry with room for TP3"
 
+    # Bitcoin / broad-market direction is deliberately not consulted:
+    # each symbol is evaluated only from its own market data and ballots.
     btc_penalty = 0.0
-    if symbol not in NON_CRYPTO_NO_BTC_FILTER and btc_c1h:
-        btc_trend = aligned_trend(btc_c1h)
-        if btc_trend.get("direction") in (LONG, SHORT) and btc_trend["direction"] != direction:
-            btc_penalty += config.BTC_FILTER_SOFT_PENALTY
-    if (direction == LONG and block_long) or (direction == SHORT and block_short):
-        btc_penalty += config.BTC_FILTER_SOFT_PENALTY * 0.5
 
     base_risk = market_risk or options[0]["risk"]
     quality_score = _quality_score(
@@ -274,7 +270,7 @@ def evaluate_symbol(
     }
     return {
         "symbol": symbol, "direction": direction, "ticker": ticker,
-        "consensus": consensus, "votes": votes, "metrics": metrics,
+        "consensus": consensus, "votes": votes, "vote_reasons": explain_votes(votes), "metrics": metrics,
         "risk": default_option["risk"], "entry_type": default_option["entry_type"],
         "entry_options": options,
         "oi_change": None, "priority": "روند هم‌جهت ۴H/۱H · تأیید حجم ۱۵m",

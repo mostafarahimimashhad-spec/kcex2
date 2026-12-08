@@ -129,18 +129,46 @@ def build_equal_votes(c5: list[dict[str, Any]], c15: list[dict[str, Any]],
     return votes
 
 
-def summarize_votes(votes: dict[str, str | None], threshold: float = 70.0) -> dict[str, Any]:
-    valid = [v for v in votes.values() if v in (LONG, SHORT, NEUTRAL)]
-    total = len(valid)
+def summarize_votes(votes: dict[str, str | None], threshold: float = 60.0) -> dict[str, Any]:
+    # Only directional votes participate in the consensus denominator.
+    # Neutral and unavailable tools are reported separately, never counted.
+    directional = [v for v in votes.values() if v in (LONG, SHORT)]
+    total = len(directional)
+    neutral = sum(1 for v in votes.values() if v == NEUTRAL)
+    unavailable = sum(1 for v in votes.values() if v is None)
     if total == 0:
         return {"direction": NEUTRAL, "long_pct": 0.0, "short_pct": 0.0,
                 "neutral_pct": 0.0, "coverage_pct": 0.0, "valid_votes": 0,
-                "passed": False, "threshold_pct": threshold}
-    counts = {LONG: valid.count(LONG), SHORT: valid.count(SHORT), NEUTRAL: valid.count(NEUTRAL)}
-    pct = {k: counts[k] / total * 100.0 for k in counts}
-    direction = LONG if pct[LONG] >= threshold else SHORT if pct[SHORT] >= threshold else NEUTRAL
-    return {"direction": direction, "long_pct": pct[LONG], "short_pct": pct[SHORT],
-            "neutral_pct": pct[NEUTRAL], "coverage_pct": total / len(VOTE_NAMES) * 100.0,
-            "valid_votes": total, "passed": direction in (LONG, SHORT),
-            "threshold_pct": threshold, "long_votes": counts[LONG],
-            "short_votes": counts[SHORT], "neutral_votes": counts[NEUTRAL]}
+                "directional_votes": 0, "unavailable_votes": unavailable,
+                "passed": False, "threshold_pct": threshold,
+                "long_votes": 0, "short_votes": 0, "neutral_votes": neutral}
+    long_count, short_count = directional.count(LONG), directional.count(SHORT)
+    long_pct, short_pct = long_count / total * 100.0, short_count / total * 100.0
+    direction = LONG if long_pct >= threshold else SHORT if short_pct >= threshold else NEUTRAL
+    return {"direction": direction, "long_pct": long_pct, "short_pct": short_pct,
+            "neutral_pct": 0.0, "coverage_pct": total / len(VOTE_NAMES) * 100.0,
+            "valid_votes": total, "directional_votes": total,
+            "unavailable_votes": unavailable, "passed": direction in (LONG, SHORT),
+            "threshold_pct": threshold, "long_votes": long_count,
+            "short_votes": short_count, "neutral_votes": neutral}
+
+
+def explain_votes(votes: dict[str, str | None]) -> list[str]:
+    """Human-readable audit line for every configured voter."""
+    lines = []
+    for index, name in enumerate(VOTE_NAMES, 1):
+        value = votes.get(name)
+        if value == LONG:
+            status = "مثبت LONG"
+            reason = "داده موجود و خروجی شاخص/منبع به نفع صعود"
+        elif value == SHORT:
+            status = "منفی SHORT"
+            reason = "داده موجود و خروجی شاخص/منبع به نفع نزول"
+        elif value == NEUTRAL:
+            status = "خنثی"
+            reason = "داده موجود است اما جهت معتبر ندارد؛ در درصد اجماع حساب نشده"
+        else:
+            status = "بدون داده"
+            reason = "منبع این ابزار در این اسکن موجود یا قابل محاسبه نبود؛ در درصد اجماع حساب نشده"
+        lines.append(f"{index:02d}. {name}: {status} — {reason}")
+    return lines

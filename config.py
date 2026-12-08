@@ -69,7 +69,7 @@ TRACK_CHECK_INTERVAL_SECONDS = max(300, env_int("TRACK_CHECK_INTERVAL_SECONDS", 
 
 # Legacy analysis thresholds remain for backward compatibility. The active
 # trend-first signal pipeline does not use indicator ballots as entry gates.
-MIN_CONSENSUS_PCT = max(70.0, env_float("MIN_CONSENSUS_PCT", 70.0))
+MIN_CONSENSUS_PCT = min(100.0, max(0.0, env_float("MIN_CONSENSUS_PCT", 60.0)))
 MIN_VOTE_COVERAGE_PCT = env_float("MIN_VOTE_COVERAGE_PCT", 55.0)
 MIN_BASE_COVERAGE_FOR_SIGNAL = env_float("MIN_BASE_COVERAGE_FOR_SIGNAL", 55.0)
 MIN_COMPOSITE_COVERAGE_PCT = env_float("MIN_COMPOSITE_COVERAGE_PCT", 62.0)

@@ -588,6 +588,7 @@ def run_scan(client: KcexClient) -> tuple[int, int, int]:
     }
 
     candidates: list[tuple[int, float, float, str, dict[str, Any], dict[str, Any]]] = []
+    no_signal_diagnostics: list[tuple[str, str, str]] = []
     for symbol, contract in contracts.items():
         if config.BTC_ONLY_MODE and symbol != config.BTC_SYMBOL:
             continue
@@ -616,10 +617,11 @@ def run_scan(client: KcexClient) -> tuple[int, int, int]:
     native_flow_symbols = {x[3] for x in candidates[:max(0, config.NATIVE_FLOW_MAX_SYMBOLS_PER_SCAN)]}
     external_flow_symbols = {x[3] for x in candidates[:max(0, config.EXTERNAL_FLOW_MAX_SYMBOLS_PER_SCAN)]} if config.EXTERNAL_FLOW_ENABLED else set()
     external_client = BinanceFuturesMarketData() if external_flow_symbols else None
-    block_long, block_short, btc_change = btc_trend_filter(client, contracts)
-    btc_hourly = fetch_btc_hourly(client, contracts)
-    eth_hourly = fetch_hourly_symbol(client, contracts, "ETHUSDT")
-    market_context = build_market_context(btc_hourly, eth_hourly, tickers_by_symbol, config.MIN_24H_TURNOVER_USDT)
+    # No Bitcoin/global-market filter or BTC-derived ranking context.
+    block_long = block_short = False
+    btc_change = None
+    btc_hourly = None
+    market_context = {}
     if config.NEWS_INTELLIGENCE_ENABLED:
         intelligence = get_market_intelligence(state)
     else:
@@ -685,14 +687,15 @@ def run_scan(client: KcexClient) -> tuple[int, int, int]:
             symbol_intel = score_symbol_intelligence(symbol, intelligence)
             candidate, reject, detail = evaluate_symbol(
                 symbol, ticker, candles_5m, candles_15m, candles_1h, flow_data, oi_change,
-                block_long=block_long, block_short=block_short, precheck=precheck,
-                btc_c1h=btc_hourly, market_context=market_context,
+                block_long=False, block_short=False, precheck=precheck,
+                btc_c1h=None, market_context={},
                 symbol_intel=symbol_intel,
             )
             if candidate is None:
                 stats[reject] = stats.get(reject, 0) + 1
-                if reject in ("risk_or_room_rejected", "quality_score_rejected", "volatility_rejected") and detail:
-                    print(f"{reject.upper()} | {symbol} {detail}")
+                no_signal_diagnostics.append((symbol, str(reject or "unknown"), str(detail or "")))
+                if detail:
+                    print(f"{str(reject).upper()} | {symbol} {detail}")
                 continue
             candidate["api_symbol"] = api_symbol
             signal_candidates.append(candidate)
@@ -750,6 +753,22 @@ def run_scan(client: KcexClient) -> tuple[int, int, int]:
             if getattr(client, "using_fallback", False):
                 message += f"\n\nℹ️ منبع داده: {config.FALLBACK_NAME} (دسترسی به KCEX ممکن نبود؛ قیمت‌ها نزدیک ولی نه دقیقاً KCEX است)"
             send_with_retry(message)
+            # Full audit trail: every one of the 100 configured voters gets a
+            # Telegram line, including neutral and unavailable-data reasons.
+            from vote_engine import explain_votes
+            audit_lines = explain_votes(item.get("votes", {}))
+            summary = item.get("consensus", {})
+            audit_header = (
+                f"🧾 گزارش ممیزی رأی‌دهندگان {symbol} {direction}\\n"
+                f"اجماع: مثبت {summary.get('long_pct', 0):.1f}% | منفی {summary.get('short_pct', 0):.1f}% "
+                f"| آرای جهت‌دار: {summary.get('directional_votes', summary.get('valid_votes', 0))} "
+                f"| خنثی: {summary.get('neutral_votes', 0)} | بدون داده: {summary.get('unavailable_votes', 0)}\\n"
+                "خنثی و بدون داده در مخرج ۶۰٪ نیستند."
+            )
+            send_with_retry(audit_header)
+            for offset in range(0, len(audit_lines), 22):
+                send_with_retry("\\n".join(audit_lines[offset:offset + 22]))
+                time.sleep(config.TELEGRAM_SEND_DELAY_SECONDS)
             mark_signal_sent(state, symbol, direction)
             if config.TRACKING_ENABLED:
                 track_id = add_tracked(
@@ -786,6 +805,20 @@ def run_scan(client: KcexClient) -> tuple[int, int, int]:
         except Exception as exc:
             stats["errors"] += 1
             print(f"TELEGRAM ERROR | {symbol}: {type(exc).__name__}: {exc}")
+
+    # If a symbol did not produce a signal, tell Telegram the concrete gate
+    # that stopped it rather than leaving the user with a silent scan.
+    if no_signal_diagnostics:
+        report = ["📋 گزارش نبود سیگنال در این اسکن"]
+        for sym, reason, detail in no_signal_diagnostics[:80]:
+            report.append(f"• {sym}: {reason}" + (f" — {detail[:180]}" if detail else ""))
+        for offset in range(0, len(report), 25):
+            try:
+                send_with_retry("\\n".join(report[offset:offset + 25]))
+                time.sleep(config.TELEGRAM_SEND_DELAY_SECONDS)
+            except Exception as report_exc:
+                print(f"NO-SIGNAL REPORT ERROR | {type(report_exc).__name__}: {report_exc}")
+                break
 
     save_state(state)
     maybe_send_heartbeat(state, stats, sent)
