@@ -1,8 +1,13 @@
 import os
 
 # Candles, prices and turnover come directly from KCEX public futures API.
-API_BASES = [x.strip().rstrip("/") for x in os.getenv(
-    "KCEX_API_BASES", "https://www.kcex.com/fapi/v1,https://api.kcex.com/api/v1").split(",") if x.strip()]
+# The workflow pins these hosts so obsolete repository variables cannot override them.
+_DEFAULT_API_BASES = "https://www.kcex.com/fapi/v1,https://api.kcex.com/api/v1"
+API_BASES = list(dict.fromkeys(
+    x.strip().rstrip("/")
+    for x in os.getenv("KCEX_API_BASES", _DEFAULT_API_BASES).split(",")
+    if x.strip()
+))
 HTTP_RETRIES = int(os.getenv("HTTP_RETRIES", "3"))
 MAX_REQUESTS_PER_SECOND = float(os.getenv("MAX_REQUESTS_PER_SECOND", "6"))
 TELEGRAM_TOKEN = os.getenv("TELEGRAM_TOKEN", "")

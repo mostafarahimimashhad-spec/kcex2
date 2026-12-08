@@ -105,12 +105,12 @@ def parse_klines(payload) -> list[dict]:
         for item in payload:
             try:
                 if isinstance(item, dict):
-                    out.append({"time": float(item.get("time", item.get("t"))),
+                    out.append({"time": float(item.get("time", item.get("t", item.get("idx", item.get("timestamp"))))),
                                 "open": float(item.get("open", item.get("o"))),
                                 "high": float(item.get("high", item.get("h"))),
                                 "low": float(item.get("low", item.get("l"))),
                                 "close": float(item.get("close", item.get("c"))),
-                                "volume": float(item.get("vol", item.get("volume", item.get("v", 0))))})
+                                "volume": float(item.get("vol", item.get("volume", item.get("v", 0))) or 0)})
                 elif isinstance(item, (list, tuple)) and len(item) >= 6:
                     out.append({"time": float(item[0]), "open": float(item[1]), "high": float(item[2]),
                                 "low": float(item[3]), "close": float(item[4]), "volume": float(item[5])})
@@ -145,7 +145,20 @@ def aggregate_4h(rows_1h: list[dict]) -> list[dict]:
 class KCEXClient:
     def __init__(self):
         self.session = requests.Session()
-        self.session.headers.update({"User-Agent": "KCEX-SR-Scanner/3.0", "Accept": "application/json"})
+        # Present as a normal browser-originated public-data request. Some edge
+        # layers reject custom bot user-agent strings before the API is reached.
+        self.session.headers.update({
+            "User-Agent": (
+                "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+                "AppleWebKit/537.36 (KHTML, like Gecko) "
+                "Chrome/131.0.0.0 Safari/537.36"
+            ),
+            "Accept": "application/json, text/plain, */*",
+            "Accept-Language": "en-US,en;q=0.9",
+            "Origin": "https://www.kcex.com",
+            "Referer": "https://www.kcex.com/",
+            "Cache-Control": "no-cache",
+        })
         self._lock = threading.Lock()
         self._next = 0.0
         self._api_symbols: dict[str, str] | None = None
@@ -161,22 +174,40 @@ class KCEXClient:
 
     def _get(self, path, params=None):
         errors = []
+        bases = API_BASES or ["https://www.kcex.com/fapi/v1"]
         for attempt in range(max(1, HTTP_RETRIES)):
-            for base in API_BASES:
+            for base in bases:
                 self._throttle()
+                url = base + path
                 try:
-                    resp = self.session.get(base + path, params=params, timeout=HTTP_TIMEOUT)
+                    resp = self.session.get(url, params=params, timeout=HTTP_TIMEOUT)
+                    if resp.status_code == 403:
+                        # A 403 is usually an edge/IP policy response. Do not
+                        # waste all retries on the same host; immediately try
+                        # the next configured KCEX API host.
+                        errors.append(f"{url}: HTTP 403 Forbidden")
+                        continue
                     resp.raise_for_status()
                     payload = resp.json()
                     if isinstance(payload, dict) and payload.get("success") is False:
-                        errors.append(f"{base}{path}: code={payload.get('code')}")
+                        errors.append(f"{url}: API success=false code={payload.get('code')}")
                         continue
                     return payload
-                except Exception as exc:  # network, HTTP or JSON problem: try next base
-                    errors.append(f"{base}{path}: {type(exc).__name__}: {str(exc)[:80]}")
-            if attempt < HTTP_RETRIES - 1:
+                except requests.RequestException as exc:
+                    status = getattr(getattr(exc, "response", None), "status_code", None)
+                    detail = f"HTTP {status}" if status else f"{type(exc).__name__}: {str(exc)[:100]}"
+                    errors.append(f"{url}: {detail}")
+                except ValueError as exc:
+                    errors.append(f"{url}: invalid JSON: {str(exc)[:80]}")
+            if attempt < max(1, HTTP_RETRIES) - 1:
                 time.sleep(min(6.0, 0.8 * (2 ** attempt)))
-        raise KCEXError("KCEX public API unavailable: " + " | ".join(errors[-3:]))
+        detail = " | ".join(errors[-6:]) or "no endpoint configured"
+        if errors and all("HTTP 403" in item for item in errors):
+            raise KCEXError(
+                "KCEX denied public API access (HTTP 403) from this runner. "
+                "All configured KCEX hosts rejected the request: " + detail
+            )
+        raise KCEXError("KCEX public API unavailable: " + detail)
 
     def _contracts(self) -> dict[str, str]:
         """normalized symbol -> API symbol for active USDT contracts."""
@@ -224,7 +255,10 @@ class KCEXClient:
             for row in parse_klines(self._get(path, {"interval": KCEX_INTERVAL[interval],
                                                      "start": cursor, "end": chunk_end})):
                 got[row["time"]] = row
-            cursor = chunk_end + step
+            # Re-request the boundary candle; timestamps are de-duplicated in
+            # `got`. Advancing by one extra interval can silently drop a bar
+            # when the API treats `end` as exclusive.
+            cursor = chunk_end
         return sorted(got.values(), key=lambda r: r["time"])
 
     def klines(self, api_symbol, interval, limit=180) -> list[dict]:

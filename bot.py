@@ -1,4 +1,5 @@
 import json, time
+from html import escape
 from concurrent.futures import ThreadPoolExecutor, as_completed, TimeoutError as FutTimeout
 from collections import Counter
 
@@ -125,9 +126,17 @@ def main():
     try:
         tickers = client.tickers()
     except Exception as exc:
-        print("TICKER ERROR:", exc)
+        detail = str(exc)
+        print("TICKER ERROR:", detail)
+        # Do not let a failed data connection look like a healthy scan. Send a
+        # concise Telegram diagnostic when credentials are available.
+        send_message(
+            "⚠️ <b>ربات KCEX به دادهٔ بازار دسترسی ندارد</b>\n"
+            f"<code>{escape(detail[:900])}</code>\n"
+            "این اجرا سیگنال تولید نکرد؛ دسترسی API باید برقرار شود."
+        )
         save_state(state)
-        raise SystemExit(1)  # fail loudly: a green run must mean market data was received
+        raise SystemExit(1)  # a green run must mean market data was received
     markets = [x for x in tickers if x["turnover"] >= MIN_TURNOVER_USDT]
     markets.sort(key=lambda x: x["turnover"], reverse=True)
     markets = markets[:MAX_SYMBOLS]
