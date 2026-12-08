@@ -365,3 +365,11 @@ def _futures_allowlist() -> set[str]:
             return {ln.strip().upper() for ln in fh if ln.strip() and not ln.startswith("#")}
     except OSError:
         return set()
+
+# Compatibility API used by bot.py and backtest.py in this repository revision.
+# Keep the newer KCEXClient API above for the dedicated client test suite.
+from kcex_compat_client import (  # noqa: E402
+    KcexAPIError,
+    KcexClient,
+    normalize_ticker,
+)
