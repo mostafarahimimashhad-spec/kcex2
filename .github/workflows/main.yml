@@ -1,54 +1,65 @@
-name: KCEX SR Signal Bot
+name: KCEX Market Intelligence
 
 on:
-  push:
-    branches: [main]
   schedule:
-    - cron: '*/5 * * * *'
+    - cron: "*/5 * * * *"
   workflow_dispatch:
+  push:
+    branches:
+      - main
 
 permissions:
   contents: write
 
 concurrency:
-  group: kcex-sr-signal-bot
+  group: kcex-market-intelligence
   cancel-in-progress: false
 
 jobs:
-  scan:
-    if: github.actor != 'github-actions[bot]'
+  scanner:
+    if: github.event_name != 'push' || github.actor != 'github-actions[bot]'
     runs-on: ubuntu-latest
-    timeout-minutes: 12
+    timeout-minutes: 15
+    env:
+      BTC_ONLY_MODE: "false"
+      MIN_CONSENSUS_PCT: "60"
+      MIN_QUALITY_SCORE: "66"
+      SCAN_INTERVAL_SECONDS: "240"
+      FETCH_WORKERS: "3"
+      TREND_GATE_SET: "4h,donchian"
+      MIN_24H_TURNOVER_USDT: "20000000"
+      EARLY_MIN_TRIGGERS: "2"
+      EARLY_MIN_VOLUME_RATIO: "1.3"
+      MIN_STOP_ATR_MULT: "1.5"
+
     steps:
-      - uses: actions/checkout@v5
+      - name: Get latest repository
+        uses: actions/checkout@v5
         with:
           fetch-depth: 0
-      - uses: actions/setup-python@v6
+
+      - name: Install Python
+        uses: actions/setup-python@v6
         with:
-          python-version: '3.11'
-          cache: pip
-      - run: |
+          python-version: "3.12"
+
+      - name: Install requirements
+        run: |
           python -m pip install --upgrade pip
           pip install -r requirements.txt
-      - name: Unit tests (do not block the scan)
+
+      - name: Run tests
         continue-on-error: true
-        run: python -m unittest discover -s tests -p "test_*.py"
-      - name: Run signal bot
+        run: python -m unittest discover -s tests
+
+      - name: Run KCEX scanner
         env:
           TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
-          PYTHONUNBUFFERED: '1'
-        run: python bot.py
-      - name: Save state.json
-        if: success()
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add state.json
-          if git diff --cached --quiet; then
-            echo "No state changes."
-          else
-            git commit -m "Update bot state [skip ci]"
-            git pull --rebase origin main || true
-            git push origin HEAD:main
-          fi
+        run: python -u bot.py
+
+      - name: Save bot state
+        if: ${{ !cancelled() }}
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python scripts/persist_github_state.py
