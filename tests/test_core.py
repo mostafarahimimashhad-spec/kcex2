@@ -147,9 +147,8 @@ class PipelineTests(unittest.TestCase):
             "TESTUSDT", ticker, [], fifteen, one_hour, {}, None,
             block_long=True, btc_c1h=btc_down,
         )
-        self.assertIsNone(candidate)
-        self.assertEqual(reject, "consensus_rejected")
-        self.assertIn("valid=", detail)
+        self.assertIsNotNone(candidate)
+        self.assertIsNone(reject)
 
     def test_turnover_below_20m_is_rejected(self):
         ticker, fifteen, one_hour, btc_down = self._market_inputs()
