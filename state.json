@@ -33,7 +33,7 @@
       "sl": 0.015107871428571428,
       "tp": 0.017341457142857144,
       "created": 1796734282.601378,
-      "checked": 1796747400.0,
+      "checked": 1796751300.0,
       "status": "PENDING"
     },
     "XLMUSDT_1796734282": {
@@ -94,7 +94,7 @@
       "sl": 0.5140357142857143,
       "tp": 0.4340785714285715,
       "created": 1796738518.2012508,
-      "checked": 1796747400.0,
+      "checked": 1796751300.0,
       "status": "PENDING"
     },
     "SPCXSTOCKUSDT_1796742791": {
@@ -130,7 +130,7 @@
       "sl": 93.52807142857142,
       "tp": 88.21235714285716,
       "created": 1796742791.505724,
-      "checked": 1796747400.0,
+      "checked": 1796751300.0,
       "status": "PENDING"
     },
     "HYPEUSDT_1796742791": {
@@ -154,8 +154,8 @@
       "sl": 0.12117557142857142,
       "tp": 0.12403185714285712,
       "created": 1796747417.337849,
-      "checked": 1796747417.337849,
-      "status": "ACTIVE"
+      "checked": 1796751300.0,
+      "status": "STOP LOSS"
     },
     "PEPEUSDT_1796747417": {
       "symbol": "PEPEUSDT",
@@ -166,7 +166,43 @@
       "sl": 3.6466683333333333e-06,
       "tp": 3.739445e-06,
       "created": 1796747417.337849,
-      "checked": 1796747417.337849,
+      "checked": 1796751300.0,
+      "status": "CANCELLED"
+    },
+    "ZECUSDT_1796751328": {
+      "symbol": "ZECUSDT",
+      "api_symbol": "ZECUSDT",
+      "direction": "SHORT",
+      "kind": "EARLY",
+      "entry": 736.45,
+      "sl": 745.2437142857142,
+      "tp": 723.2317142857142,
+      "created": 1796751328.4604437,
+      "checked": 1796751328.4604437,
+      "status": "ACTIVE"
+    },
+    "SAMSUNGSTOCKUSDT_1796751328": {
+      "symbol": "SAMSUNGSTOCKUSDT",
+      "api_symbol": "SAMSUNGSTOCKUSDT",
+      "direction": "SHORT",
+      "kind": "LIMIT",
+      "entry": 140.91732142857143,
+      "sl": 141.4525,
+      "tp": 137.63892857142858,
+      "created": 1796751328.4604437,
+      "checked": 1796751328.4604437,
+      "status": "PENDING"
+    },
+    "TESLAUSDT_1796751328": {
+      "symbol": "TESLAUSDT",
+      "api_symbol": "TESLAUSDT",
+      "direction": "SHORT",
+      "kind": "LIMIT",
+      "entry": 357.9005357142857,
+      "sl": 359.17692857142856,
+      "tp": 355.85364285714286,
+      "created": 1796751328.4604437,
+      "checked": 1796751328.4604437,
       "status": "PENDING"
     }
   },
@@ -177,12 +213,14 @@
     "XLMUSDT": 1796747417.337849,
     "EWYUSDT": 1796738518.2012508,
     "SOXLUSDT": 1796738518.2012508,
-    "SAMSUNGSTOCKUSDT": 1796738518.2012508,
+    "SAMSUNGSTOCKUSDT": 1796751328.4604437,
     "EVAAUSDT": 1796738518.2012508,
     "SPCXSTOCKUSDT": 1796742791.505724,
     "INTCSTOCKUSDT": 1796742791.505724,
     "NBISSTOCKUSDT": 1796742791.505724,
     "HYPEUSDT": 1796742791.505724,
-    "PEPEUSDT": 1796747417.337849
+    "PEPEUSDT": 1796747417.337849,
+    "ZECUSDT": 1796751328.4604437,
+    "TESLAUSDT": 1796751328.4604437
   }
 }
