@@ -1,261 +1,5 @@
 {
-  "signals": {
-    "SKHYNIXSTOCKUSDT_1796734282": {
-      "symbol": "SKHYNIXSTOCKUSDT",
-      "api_symbol": "SKHYNIXSTOCKUSDT",
-      "direction": "LONG",
-      "kind": "EARLY",
-      "entry": 957.31,
-      "sl": 950.0304285714285,
-      "tp": 973.2501428571428,
-      "created": 1796734282.601378,
-      "checked": 1796738400.0,
-      "status": "STOP LOSS"
-    },
-    "KORUUSDT_1796734282": {
-      "symbol": "KORUUSDT",
-      "api_symbol": "KORUUSDT",
-      "direction": "LONG",
-      "kind": "EARLY",
-      "entry": 7.521,
-      "sl": 7.392287815126052,
-      "tp": 7.8033214285714285,
-      "created": 1796734282.601378,
-      "checked": 1796738400.0,
-      "status": "STOP LOSS"
-    },
-    "BLESSUSDT_1796734282": {
-      "symbol": "BLESSUSDT",
-      "api_symbol": "BLESSUSDT",
-      "direction": "LONG",
-      "kind": "LIMIT",
-      "entry": 0.015735814285714286,
-      "sl": 0.015107871428571428,
-      "tp": 0.017341457142857144,
-      "created": 1796734282.601378,
-      "checked": 1796754600.0,
-      "status": "CANCELLED"
-    },
-    "XLMUSDT_1796734282": {
-      "symbol": "XLMUSDT",
-      "api_symbol": "XLMUSDT",
-      "direction": "LONG",
-      "kind": "LIMIT",
-      "entry": 0.12104445238095239,
-      "sl": 0.12029680952380954,
-      "tp": 0.12402385714285713,
-      "created": 1796734282.601378,
-      "checked": 1796738400.0,
-      "status": "CANCELLED"
-    },
-    "EWYUSDT_1796738518": {
-      "symbol": "EWYUSDT",
-      "api_symbol": "EWYUSDT",
-      "direction": "LONG",
-      "kind": "LIMIT",
-      "entry": 145.86121825396827,
-      "sl": 145.32089682539686,
-      "tp": 147.0281103896104,
-      "created": 1796738518.2012508,
-      "checked": 1796747400.0,
-      "status": "STOP LOSS",
-      "fill_bar": 1796741700.0
-    },
-    "SOXLUSDT_1796738518": {
-      "symbol": "SOXLUSDT",
-      "api_symbol": "SOXLUSDT",
-      "direction": "SHORT",
-      "kind": "LIMIT",
-      "entry": 35.51378571428572,
-      "sl": 35.86671428571429,
-      "tp": 34.285095238095245,
-      "created": 1796738518.2012508,
-      "checked": 1796742600.0,
-      "status": "CANCELLED"
-    },
-    "SAMSUNGSTOCKUSDT_1796738518": {
-      "symbol": "SAMSUNGSTOCKUSDT",
-      "api_symbol": "SAMSUNGSTOCKUSDT",
-      "direction": "SHORT",
-      "kind": "LIMIT",
-      "entry": 140.887,
-      "sl": 141.51314285714284,
-      "tp": 139.60914285714284,
-      "created": 1796738518.2012508,
-      "checked": 1796742600.0,
-      "status": "CANCELLED"
-    },
-    "EVAAUSDT_1796738518": {
-      "symbol": "EVAAUSDT",
-      "api_symbol": "EVAAUSDT",
-      "direction": "SHORT",
-      "kind": "LIMIT",
-      "entry": 0.5032196428571428,
-      "sl": 0.5140357142857143,
-      "tp": 0.4340785714285715,
-      "created": 1796738518.2012508,
-      "checked": 1796754600.0,
-      "status": "PENDING"
-    },
-    "SPCXSTOCKUSDT_1796742791": {
-      "symbol": "SPCXSTOCKUSDT",
-      "api_symbol": "SPCXSTOCKUSDT",
-      "direction": "SHORT",
-      "kind": "LIMIT",
-      "entry": 131.34904945054944,
-      "sl": 131.764978021978,
-      "tp": 130.20242857142856,
-      "created": 1796742791.505724,
-      "checked": 1796747400.0,
-      "status": "CANCELLED"
-    },
-    "INTCSTOCKUSDT_1796742791": {
-      "symbol": "INTCSTOCKUSDT",
-      "api_symbol": "INTCSTOCKUSDT",
-      "direction": "SHORT",
-      "kind": "LIMIT",
-      "entry": 55.53135714285714,
-      "sl": 55.78528571428571,
-      "tp": 54.73642857142857,
-      "created": 1796742791.505724,
-      "checked": 1796747400.0,
-      "status": "CANCELLED"
-    },
-    "NBISSTOCKUSDT_1796742791": {
-      "symbol": "NBISSTOCKUSDT",
-      "api_symbol": "NBISSTOCKUSDT",
-      "direction": "SHORT",
-      "kind": "LIMIT",
-      "entry": 92.87846428571429,
-      "sl": 93.52807142857142,
-      "tp": 88.21235714285716,
-      "created": 1796742791.505724,
-      "checked": 1796754600.0,
-      "status": "ACTIVE",
-      "fill_bar": 1796753400.0
-    },
-    "HYPEUSDT_1796742791": {
-      "symbol": "HYPEUSDT",
-      "api_symbol": "HYPEUSDT",
-      "direction": "SHORT",
-      "kind": "LIMIT",
-      "entry": 59.31659285714286,
-      "sl": 59.668814285714284,
-      "tp": 58.46027142857143,
-      "created": 1796742791.505724,
-      "checked": 1796747400.0,
-      "status": "CANCELLED"
-    },
-    "XLMUSDT_1796747417": {
-      "symbol": "XLMUSDT",
-      "api_symbol": "XLMUSDT",
-      "direction": "LONG",
-      "kind": "EARLY",
-      "entry": 0.12199,
-      "sl": 0.12117557142857142,
-      "tp": 0.12403185714285712,
-      "created": 1796747417.337849,
-      "checked": 1796751300.0,
-      "status": "STOP LOSS"
-    },
-    "PEPEUSDT_1796747417": {
-      "symbol": "PEPEUSDT",
-      "api_symbol": "PEPEUSDT",
-      "direction": "LONG",
-      "kind": "LIMIT",
-      "entry": 3.668515833333333e-06,
-      "sl": 3.6466683333333333e-06,
-      "tp": 3.739445e-06,
-      "created": 1796747417.337849,
-      "checked": 1796751300.0,
-      "status": "CANCELLED"
-    },
-    "ZECUSDT_1796751328": {
-      "symbol": "ZECUSDT",
-      "api_symbol": "ZECUSDT",
-      "direction": "SHORT",
-      "kind": "EARLY",
-      "entry": 736.45,
-      "sl": 745.2437142857142,
-      "tp": 723.2317142857142,
-      "created": 1796751328.4604437,
-      "checked": 1796754600.0,
-      "status": "STOP LOSS"
-    },
-    "SAMSUNGSTOCKUSDT_1796751328": {
-      "symbol": "SAMSUNGSTOCKUSDT",
-      "api_symbol": "SAMSUNGSTOCKUSDT",
-      "direction": "SHORT",
-      "kind": "LIMIT",
-      "entry": 140.91732142857143,
-      "sl": 141.4525,
-      "tp": 137.63892857142858,
-      "created": 1796751328.4604437,
-      "checked": 1796754600.0,
-      "status": "PENDING"
-    },
-    "TESLAUSDT_1796751328": {
-      "symbol": "TESLAUSDT",
-      "api_symbol": "TESLAUSDT",
-      "direction": "SHORT",
-      "kind": "LIMIT",
-      "entry": 357.9005357142857,
-      "sl": 359.17692857142856,
-      "tp": 355.85364285714286,
-      "created": 1796751328.4604437,
-      "checked": 1796754600.0,
-      "status": "STOP LOSS",
-      "fill_bar": 1796751600.0
-    },
-    "BLESSUSDT_1796754640": {
-      "symbol": "BLESSUSDT",
-      "api_symbol": "BLESSUSDT",
-      "direction": "LONG",
-      "kind": "LIMIT",
-      "entry": 0.01571935568783069,
-      "sl": 0.015179066402116404,
-      "tp": 0.017360935714285715,
-      "created": 1796754640.1479836,
-      "checked": 1796754640.1479836,
-      "status": "PENDING"
-    },
-    "AVGOSTOCKUSDT_1796754640": {
-      "symbol": "AVGOSTOCKUSDT",
-      "api_symbol": "AVGOSTOCKUSDT",
-      "direction": "SHORT",
-      "kind": "LIMIT",
-      "entry": 310.78620238095243,
-      "sl": 311.7475952380953,
-      "tp": 306.0736428571429,
-      "created": 1796754640.1479836,
-      "checked": 1796754640.1479836,
-      "status": "PENDING"
-    },
-    "SUIUSDT_1796754640": {
-      "symbol": "SUIUSDT",
-      "api_symbol": "SUIUSDT",
-      "direction": "SHORT",
-      "kind": "LIMIT",
-      "entry": 0.602752142857143,
-      "sl": 0.6056385714285716,
-      "tp": 0.5958414285714285,
-      "created": 1796754640.1479836,
-      "checked": 1796754640.1479836,
-      "status": "PENDING"
-    },
-    "SPCXSTOCKUSDT_1796754640": {
-      "symbol": "SPCXSTOCKUSDT",
-      "api_symbol": "SPCXSTOCKUSDT",
-      "direction": "SHORT",
-      "kind": "LIMIT",
-      "entry": 134.31710714285714,
-      "sl": 134.87864285714286,
-      "tp": 133.0172857142857,
-      "created": 1796754640.1479836,
-      "checked": 1796754640.1479836,
-      "status": "PENDING"
-    }
-  },
+  "signals": {},
   "last_sent": {
     "SKHYNIXSTOCKUSDT": 1796734282.601378,
     "KORUUSDT": 1796734282.601378,
@@ -274,5 +18,820 @@
     "TESLAUSDT": 1796751328.4604437,
     "AVGOSTOCKUSDT": 1796754640.1479836,
     "SUIUSDT": 1796754640.1479836
-  }
+  },
+  "open_interest": {
+    "BTCUSDT": 846779248.0,
+    "ETHUSDT": 50259181.0,
+    "ZECUSDT": 12137279.0,
+    "SOXLUSDT": 47783911.0,
+    "SOLUSDT": 23907128.0,
+    "SKHYNIXSTOCKUSDT": 45937563.0,
+    "XAUUSDT": 110518681.0,
+    "SILVERUSDT": 182236859.0,
+    "MUSTOCKUSDT": 13824769.0,
+    "NVIDIAUSDT": 24787329.0,
+    "XRPUSDT": 83642405.0,
+    "SNDKSTOCKUSDT": 63732648.0,
+    "XAUTUSDT": 64694938.0,
+    "ZETAUSDT": 2934764.0,
+    "SOXSUSDT": 158746.0,
+    "USOILUSDT": 35994301.0,
+    "ANTHROPICUSDT": 496288058.0,
+    "UKOILUSDT": 47997705.0,
+    "SKHYSTOCKUSDT": 6814178.0,
+    "TESLAUSDT": 1565886.0,
+    "SPCXSTOCKUSDT": 7817509.0,
+    "NEARUSDT": 7323813.0,
+    "SNXXUSDT": 1465226.0,
+    "INTCSTOCKUSDT": 19106346.0,
+    "STRKUSDT": 142685935.0,
+    "CRCLSTOCKUSDT": 22013439.0,
+    "WLDUSDT": 47930827.0,
+    "SAMSUNGSTOCKUSDT": 1793211.0,
+    "SPYUSDT": 19237715.0,
+    "KORUUSDT": 240364215.0,
+    "HYPEUSDT": 7019908.0,
+    "PEPEUSDT": 1021482.0,
+    "DOGEUSDT": 3615003.0,
+    "LINKUSDT": 21923293.0,
+    "BLESSUSDT": 88388972.0,
+    "EWYUSDT": 1570464.0,
+    "GOOGLSTOCKUSDT": 2316650.0,
+    "AVGOSTOCKUSDT": 1085301.0
+  },
+  "tracked_signals": {},
+  "stats": {},
+  "active_batch_id": null,
+  "schema_version": 4,
+  "last_scan_at": 1796755991.343933,
+  "updated_at": 1796756038,
+  "sl_lock": {},
+  "pause_until": 0.0,
+  "news_intelligence": {
+    "fetched_at": 1796756006.8619444,
+    "items": [
+      {
+        "source": "Decrypt",
+        "category": "news",
+        "trust": 0.7,
+        "title": "Microsoft Wants Governments to Put Legal Limits on AI Development",
+        "summary": "Microsoft wants mandatory government testing of the most powerful AI models, restrictions on dangerous capabilities, and banking-style identity checks for cloud customers as concerns over AI and encryption continue mounting.",
+        "url": "https://decrypt.co/384839/microsoft-wants-governments-legal-limits-ai-development",
+        "published_at": 1796754963.0
+      },
+      {
+        "source": "CoinDesk",
+        "category": "news",
+        "trust": 0.78,
+        "title": "Crypto’s Wild West lending era is ending as Wall Street-style risk managers take over in 2027",
+        "summary": "",
+        "url": "https://www.coindesk.com/business/2026/12/08/crypto-s-wild-west-lending-era-is-ending-as-wall-street-style-risk-managers-take-over-in-2027",
+        "published_at": 1796754540.0
+      },
+      {
+        "source": "Cointelegraph",
+        "category": "news",
+        "trust": 0.72,
+        "title": "Crypto in 401(k)s gets new ground rules from US Labor Department",
+        "summary": "The rule outlines how retirement plan fiduciaries should evaluate alternative investments, including digital assets, without requiring employers to offer them.",
+        "url": "https://cointelegraph.com/news/us-labor-department-finalizes-rule-crypto-401ks?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
+        "published_at": 1796753665.0
+      },
+      {
+        "source": "Decrypt",
+        "category": "news",
+        "trust": 0.7,
+        "title": "ETH, HYPE, BTC, SILVER, NVDA: Most Traded Perps On Decrypt",
+        "summary": "Cryptography fears sent Bitcoin to its lowest level since January 2024, while traders cashed swings in silver and scandal-hit Nvidia",
+        "url": "https://decrypt.co/384815/eth-hype-btc-silver-nvda-most-traded-perps-on-decrypt",
+        "published_at": 1796752483.0
+      },
+      {
+        "source": "CoinDesk",
+        "category": "news",
+        "trust": 0.78,
+        "title": "U.S. finalizes 401(k) rule allowing crypto in retirement plans, even as market slides",
+        "summary": "",
+        "url": "https://www.coindesk.com/policy/2026/12/08/u-s-finalizes-401-k-rule-allowing-crypto-in-retirement-plans-even-as-market-slides",
+        "published_at": 1796749633.0
+      },
+      {
+        "source": "Cointelegraph",
+        "category": "news",
+        "trust": 0.72,
+        "title": "Bitcoin consolidates near $47K as traders await Fed’s tone on rates",
+        "summary": "Thin crypto liquidity could amplify volatility as traders await the Fed’s rate decision and guidance, Talos warned.",
+        "url": "https://cointelegraph.com/markets/bitcoin-consolidates-47k-traders-feds-tone-rates?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
+        "published_at": 1796749319.0
+      },
+      {
+        "source": "CoinDesk",
+        "category": "news",
+        "trust": 0.78,
+        "title": "Microsoft warns AI could crack encryption ahead of quantum computers, seeks new laws",
+        "summary": "",
+        "url": "https://www.coindesk.com/markets/2026/12/08/microsoft-warns-ai-could-crack-encryption-ahead-of-quantum-computers-seeks-new-laws",
+        "published_at": 1796747422.0
+      },
+      {
+        "source": "Cointelegraph",
+        "category": "news",
+        "trust": 0.72,
+        "title": "SEC proposes broker-dealer overhaul to bring crypto, securities under one roof",
+        "summary": "The US SEC’s proposed rules could make it easier for traditional financial firms to offer crypto services.",
+        "url": "https://cointelegraph.com/news/sec-proposes-new-rules-broker-dealers-crypto-tokenized-securities?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
+        "published_at": 1796746739.0
+      },
+      {
+        "source": "Decrypt",
+        "category": "news",
+        "trust": 0.7,
+        "title": "Bitcoin Holders Are $177 Billion Underwater, the Largest Paper Loss in History",
+        "summary": "Bitcoin holders are sitting on record paper losses as the cryptocurrency trades below its 200-week exponential moving average for the second time this year, following a failed summer recovery attempt.",
+        "url": "https://decrypt.co/384824/bitcoin-holders-underwater-btc-below-long-term-price-trend",
+        "published_at": 1796746639.0
+      },
+      {
+        "source": "CoinDesk",
+        "category": "news",
+        "trust": 0.78,
+        "title": "U.S. SEC pushes framework for broker-dealers handling tokenized assets, non-security crypto",
+        "summary": "",
+        "url": "https://www.coindesk.com/policy/2026/12/08/u-s-sec-proposes-framework-for-broker-dealers-handling-non-security-tokenized-assets",
+        "published_at": 1796745176.0
+      },
+      {
+        "source": "Cointelegraph",
+        "category": "news",
+        "trust": 0.72,
+        "title": "Should Bitcoin honor old keys if quantum computers can forge signatures?",
+        "summary": "BlackRock, Fidelity Digital Assets and Coinbase are backing a quantum-resistant way to spend Bitcoin. Who gets to spend the coins that never move to it?",
+        "url": "https://cointelegraph.com/news/should-bitcoin-honor-old-keys-if-quantum-computers-can-forge-signatures?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
+        "published_at": 1796744608.0
+      },
+      {
+        "source": "CoinDesk",
+        "category": "news",
+        "trust": 0.78,
+        "title": "Beyond bitcoin: How Wall Street’s biggest firms are shaping their crypto plans for 2027",
+        "summary": "",
+        "url": "https://www.coindesk.com/business/2026/12/08/beyond-bitcoin-how-wall-street-s-biggest-firms-are-shaping-their-crypto-plans-for-2027",
+        "published_at": 1796743825.0
+      },
+      {
+        "source": "Cointelegraph",
+        "category": "news",
+        "trust": 0.72,
+        "title": "Crypto hacks nearly triple as AI reshapes the hunt for security flaws: Immunefi",
+        "summary": "Blockchain security firm Immunefi confirmed 37 critical security flaws in November, up from six a year earlier, with 19 putting user funds directly at risk.",
+        "url": "https://cointelegraph.com/news/crypto-hacks-nearly-triple-ai-hunt-security-flaws-immunefi?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
+        "published_at": 1796743767.0
+      },
+      {
+        "source": "CoinDesk",
+        "category": "news",
+        "trust": 0.78,
+        "title": "The crypto-Congress honeymoon is over. Next up in 2027: scrutiny",
+        "summary": "",
+        "url": "https://www.coindesk.com/policy/2026/12/08/the-crypto-congress-honeymoon-is-over-next-up-in-2027-scrutiny",
+        "published_at": 1796739693.0
+      },
+      {
+        "source": "Cointelegraph",
+        "category": "news",
+        "trust": 0.72,
+        "title": "ECB sets May 2027 test for Pontes DLT platform as adoption reaches 34 firms",
+        "summary": "A mid-2027 upgrade will add settlement finality in the Eurosystem DLT and extend settlement hours. The Appia blueprint is targeted for later in 2028.",
+        "url": "https://cointelegraph.com/news/ecb-sets-may-2027-testing-campaign-pontes?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
+        "published_at": 1796739601.0
+      },
+      {
+        "source": "Cointelegraph",
+        "category": "news",
+        "trust": 0.72,
+        "title": "Here’s what happened in crypto today",
+        "summary": "Need to know what happened in crypto today? Here is the latest news on daily trends and events impacting Bitcoin price, blockchain, DeFi, Web3 and crypto regulation.",
+        "url": "https://cointelegraph.com/news/what-happened-in-crypto-today?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
+        "published_at": 1796739487.0
+      },
+      {
+        "source": "Decrypt",
+        "category": "news",
+        "trust": 0.7,
+        "title": "MetaMask Wants to Be Where Your Paycheck Lands—Starting in Brazil and the US",
+        "summary": "The self-custodial wallet is tapping MoonPay's rails to let people in Brazil and the U.S. receive salaries and client payments straight into a yield-bearing stablecoin balance.",
+        "url": "https://decrypt.co/384792/metamask-paycheck-stablecoins-brazil-us",
+        "published_at": 1796738462.0
+      },
+      {
+        "source": "CoinDesk",
+        "category": "news",
+        "trust": 0.78,
+        "title": "Tether plans to bring stablecoins and tokenized gold deeper into DeFi with Ethena investment",
+        "summary": "",
+        "url": "https://www.coindesk.com/business/2026/12/08/tether-plans-to-bring-stablecoins-and-tokenized-gold-deeper-into-defi-with-ethena-investment",
+        "published_at": 1796738213.0
+      },
+      {
+        "source": "Cointelegraph",
+        "category": "news",
+        "trust": 0.72,
+        "title": "Zcash poll sees near-unanimous support for quantum security measures",
+        "summary": "Zcash developers are accelerating efforts to protect the network against cryptographic threats, but disagree over ZEC holders’ role in determining security response.",
+        "url": "https://cointelegraph.com/news/zcash-poll-near-unanimous-support-quantum-security-measures?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
+        "published_at": 1796737420.0
+      },
+      {
+        "source": "Cointelegraph",
+        "category": "news",
+        "trust": 0.72,
+        "title": "Higher interest rates will hurt AI, gold and Bitcoin: Alice Liu",
+        "summary": "CoinMarketCap’s Alice Liu says higher rates could squeeze AI companies and weigh on gold as she watches for buyers to return to Bitcoin ETFs.",
+        "url": "https://cointelegraph.com/magazine/higher-interest-rates-will-hurt-ai-gold-and-bitcoin-alice-liu?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
+        "published_at": 1796736600.0
+      },
+      {
+        "source": "Decrypt",
+        "category": "news",
+        "trust": 0.7,
+        "title": "Morning Minute: The Institutions Back Bitcoin’s Quantum Defense Plan",
+        "summary": "The institutions are showing up for Bitcoin and so are ETF buyers, with the BTC ETFs seeing their biggest inflows since Oct 21.",
+        "url": "https://decrypt.co/384812/morning-minute-the-institutions-back-bitcoins-quantum-defense-plan",
+        "published_at": 1796735880.0
+      },
+      {
+        "source": "CoinDesk",
+        "category": "news",
+        "trust": 0.78,
+        "title": "EU policy makers propose ban on crypto exchange KuCoin in latest Russia sanctions",
+        "summary": "",
+        "url": "https://www.coindesk.com/policy/2026/12/08/eu-policy-makers-propose-ban-on-crypto-exchange-kucoin-in-latest-russia-sanctions",
+        "published_at": 1796735742.0
+      },
+      {
+        "source": "CoinDesk",
+        "category": "news",
+        "trust": 0.78,
+        "title": "Inside Bitcoin developers' new plan to protect BTC if its signatures are broken",
+        "summary": "",
+        "url": "https://www.coindesk.com/tech/2026/12/08/inside-bitcoin-developers-new-plan-to-protect-btc-if-its-signatures-are-broken",
+        "published_at": 1796734156.0
+      },
+      {
+        "source": "CoinDesk",
+        "category": "news",
+        "trust": 0.78,
+        "title": "Live updates: Bitcoin rises from lows as Anthropic bans Claude from working on cryptography break",
+        "summary": "",
+        "url": "https://www.coindesk.com/tech/2026/12/08/live-updates-bitcoin-holding-near-usd47-000-as-quantum-upgrade-proposal-gets-debated",
+        "published_at": 1796733847.0
+      },
+      {
+        "source": "Cointelegraph",
+        "category": "news",
+        "trust": 0.72,
+        "title": "Qivalis begins euro stablecoin rollout on Ethereum with select partners",
+        "summary": "Partners can now integrate EURqi into their systems as Qivalis tests issuance and redemption ahead of public listings planned for early 2027.",
+        "url": "https://cointelegraph.com/news/qivalis-euro-stablecoin-rollout-ethereum-partners?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
+        "published_at": 1796733191.0
+      },
+      {
+        "source": "CoinDesk",
+        "category": "news",
+        "trust": 0.78,
+        "title": "UBS taps Galaxy to help wealth clients shift crypto holdings into ETPs",
+        "summary": "",
+        "url": "https://www.coindesk.com/business/2026/12/08/ubs-taps-galaxy-to-help-wealth-clients-shift-crypto-holdings-into-etps",
+        "published_at": 1796733000.0
+      },
+      {
+        "source": "CoinDesk",
+        "category": "news",
+        "trust": 0.78,
+        "title": "Bitcoin and the dollar are scrapping their usual fourth-quarter playbooks",
+        "summary": "",
+        "url": "https://www.coindesk.com/daybook-us/2026/12/08/bitcoin-and-the-dollar-are-scrapping-their-usual-fourth-quarter-playbooks",
+        "published_at": 1796732100.0
+      },
+      {
+        "source": "Cointelegraph",
+        "category": "news",
+        "trust": 0.72,
+        "title": "EU weighs KuCoin transaction ban in new Russia sanctions package",
+        "summary": "Austria’s financial regulator said Monday it had ordered KuCoin’s Austrian entity to halt operations to ensure compliance with EU sanctions.",
+        "url": "https://cointelegraph.com/news/eu-proposes-kucoin-transaction-ban-russia-sanctions-package?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
+        "published_at": 1796731866.0
+      },
+      {
+        "source": "Decrypt",
+        "category": "news",
+        "trust": 0.7,
+        "title": "EU Proposes Ban on KuCoin in New Russia Sanctions Package: Report",
+        "summary": "The European Commission says KuCoin has been \"significantly frustrating\" sanctions, a day after Austria's regulator halted its EU operations.",
+        "url": "https://decrypt.co/384809/eu-proposes-ban-on-kucoin-in-new-russia-sanctions-package-report",
+        "published_at": 1796731169.0
+      },
+      {
+        "source": "CoinDesk",
+        "category": "news",
+        "trust": 0.78,
+        "title": "XRP Ledger's quantum-security push reaches third signature system in five days",
+        "summary": "",
+        "url": "https://www.coindesk.com/tech/2026/12/08/xrp-ledger-s-quantum-security-push-reaches-third-signature-system-in-five-days",
+        "published_at": 1796729983.0
+      },
+      {
+        "source": "CoinDesk",
+        "category": "news",
+        "trust": 0.78,
+        "title": "Bitcoin little changed as ETF inflows return and fear lingers in options before Fed decision",
+        "summary": "",
+        "url": "https://www.coindesk.com/markets/2026/12/08/bitcoin-little-changed-as-etf-inflows-return-and-fear-lingers-in-options-before-fed-decision",
+        "published_at": 1796729820.0
+      },
+      {
+        "source": "CoinDesk",
+        "category": "news",
+        "trust": 0.78,
+        "title": "While bitcoin races to address quantum risk , only 8% of European banks have a plan in motion",
+        "summary": "",
+        "url": "https://www.coindesk.com/markets/2026/12/08/while-bitcoin-races-to-address-quantum-risk-only-8-of-european-banks-have-a-plan-in-motion",
+        "published_at": 1796728507.0
+      },
+      {
+        "source": "Cointelegraph",
+        "category": "news",
+        "trust": 0.72,
+        "title": "ApeChain plans restart after $9.9M exploit and OpenAI security checks",
+        "summary": "Yuga Labs said a patch passed initial tests and was under external review ahead of ApeChain’s planned restart, a week after the $9.9 million exploit.",
+        "url": "https://cointelegraph.com/news/apechain-restart-following-ai-cybersecurity-checks?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
+        "published_at": 1796727647.0
+      },
+      {
+        "source": "Decrypt",
+        "category": "news",
+        "trust": 0.7,
+        "title": "Jack Dorsey-Backed Bitcoin Wallet Bitkey Hit by Shipping Partner Data Breach",
+        "summary": "The Bitcoin wallet manufacturer said nearly 8,700 email addresses were exposed, but its app, hardware and users' keys were not affected.",
+        "url": "https://decrypt.co/384801/jack-dorsey-backed-bitcoin-wallet-bitkey-hit-by-shipping-partner-data-breach",
+        "published_at": 1796727136.0
+      },
+      {
+        "source": "Cointelegraph",
+        "category": "news",
+        "trust": 0.72,
+        "title": "Singapore’s largest bank opens its gold vault to retail with 1-gram tokens",
+        "summary": "DBS and POSB customers can trade gold tokens through the digibank app, with each token backed by one gram of bullion in a DBS vault in Singapore.",
+        "url": "https://cointelegraph.com/news/dbs-launches-tokenized-physical-gold-singaporean-retail-investors?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
+        "published_at": 1796725917.0
+      },
+      {
+        "source": "Decrypt",
+        "category": "news",
+        "trust": 0.7,
+        "title": "Anthropic, OpenAI Found Flaw in Weaker Version of Elliptic Curve Cryptography: Report",
+        "summary": "The AI-discovered flaw does not require a quantum computer to exploit, though its severity and which curves it affects remain unclear.",
+        "url": "https://decrypt.co/384794/anthropic-openai-found-flaw-in-weaker-version-of-elliptic-curve-cryptography-report",
+        "published_at": 1796724777.0
+      },
+      {
+        "source": "CoinDesk",
+        "category": "news",
+        "trust": 0.78,
+        "title": "Bond pros prefer buying Treasury notes with the 10-year yield above 5%",
+        "summary": "",
+        "url": "https://www.coindesk.com/markets/2026/12/08/bond-pros-prefer-buying-treasury-notes-with-the-10-year-yield-above-5",
+        "published_at": 1796724411.0
+      },
+      {
+        "source": "Cointelegraph",
+        "category": "news",
+        "trust": 0.72,
+        "title": "BitTorrent creator proposes 41% smaller post-quantum Bitcoin signatures",
+        "summary": "Bram Cohen estimates his design could cut signature size from 5,777 to 3,429 bytes without increasing the cost of signing or verification.",
+        "url": "https://cointelegraph.com/news/bittorrent-creator-proposes-smaller-quantum-resistant-signatures-bitcoin?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
+        "published_at": 1796724186.0
+      },
+      {
+        "source": "CoinDesk",
+        "category": "news",
+        "trust": 0.78,
+        "title": "Aptos targets quantum-resistant wallets by year-end as crypto grapples with encryption fears",
+        "summary": "",
+        "url": "https://www.coindesk.com/tech/2026/12/04/aptos-targets-quantum-resistant-wallets-by-year-end-as-crypto-grapples-with-encryption-fears",
+        "published_at": 1796723643.0
+      },
+      {
+        "source": "Cointelegraph",
+        "category": "news",
+        "trust": 0.72,
+        "title": "Fidelity’s $340M haul drags Bitcoin ETFs out of slump",
+        "summary": "US Bitcoin ETFs took in a net $214 million on Monday as inflows to Fidelity’s fund outweighed $120 million in withdrawals from BlackRock’s IBIT.",
+        "url": "https://cointelegraph.com/markets/fidelitys-340m-haul-bitcoin-etfs-out-slump?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
+        "published_at": 1796718717.0
+      },
+      {
+        "source": "Cointelegraph",
+        "category": "news",
+        "trust": 0.72,
+        "title": "Ionic Digital sells remaining Bitcoin for $175M to fund data center push",
+        "summary": "Ionic Digital sold its Bitcoin at an average price of $58,446 per BTC and plans to use the net proceeds to ramp up data center development throughout 2027.",
+        "url": "https://cointelegraph.com/news/ionic-digital-sells-bitcoin-data-center-push?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
+        "published_at": 1796715829.0
+      },
+      {
+        "source": "Cointelegraph",
+        "category": "news",
+        "trust": 0.72,
+        "title": "Can Bitcoin ETFs meet redemptions during a quantum upgrade?",
+        "summary": "BlackRock’s Bitcoin ETF delivered $2.04 billion in BTC through in-kind redemptions. A future redemption could come due halfway through a move to quantum-resistant addresses.",
+        "url": "https://cointelegraph.com/news/can-bitcoin-etfs-meet-redemptions-during-a-quantum-upgrade?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
+        "published_at": 1796709430.0
+      },
+      {
+        "source": "CoinDesk",
+        "category": "news",
+        "trust": 0.78,
+        "title": "Fed's December rate hike is priced in. Projections for 2027 are the real test",
+        "summary": "",
+        "url": "https://www.coindesk.com/markets/2026/12/08/fed-s-december-rate-hike-is-priced-in-projections-for-2027-are-the-real-test",
+        "published_at": 1796707783.0
+      },
+      {
+        "source": "CoinDesk",
+        "category": "news",
+        "trust": 0.78,
+        "title": "Bitcoin crash prompted four firms to sell or hand over 1,100 BTC to repay loans",
+        "summary": "",
+        "url": "https://www.coindesk.com/markets/2026/12/08/bitcoin-crash-prompted-four-firms-to-sell-or-hand-over-1-100-btc-to-repay-loans",
+        "published_at": 1796707271.0
+      },
+      {
+        "source": "Cointelegraph",
+        "category": "news",
+        "trust": 0.72,
+        "title": "Bitcoin devs pitch high-level design for upgrading Bitcoin’s cryptography",
+        "summary": "The proposal would introduce two new signature schemes and introduce a “tripwire” that disables one of them should its related elliptic curve also be broken.",
+        "url": "https://cointelegraph.com/news/bitcoin-devs-pitch-high-level-design-for-upgrading-bitcoins-cryptography?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
+        "published_at": 1796705855.0
+      },
+      {
+        "source": "CoinDesk",
+        "category": "news",
+        "trust": 0.78,
+        "title": "Ethereum Foundation warns Tornado Cash users to withdraw funds, but $400 million remains",
+        "summary": "",
+        "url": "https://www.coindesk.com/tech/2026/12/08/ethereum-foundation-warns-tornado-cash-users-to-withdraw-funds-but-usd400-million-remains",
+        "published_at": 1796702572.0
+      },
+      {
+        "source": "Cointelegraph",
+        "category": "news",
+        "trust": 0.72,
+        "title": "Tempo forms post-quantum alliance with Stripe, Coinbase, Uniswap",
+        "summary": "Founding members of the “Post-Quantum Readiness Group” will work toward common post-quantum security standards and aim to upgrade the infrastructure supporting Tempo by Q1 2027.",
+        "url": "https://cointelegraph.com/news/tempo-forms-post-quantum-alliance-with-stripe-coinbase-uniswap?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
+        "published_at": 1796700163.0
+      },
+      {
+        "source": "CoinDesk",
+        "category": "news",
+        "trust": 0.78,
+        "title": "Bitcoin developers propose new security upgrade as cryptography fears rock markets",
+        "summary": "",
+        "url": "https://www.coindesk.com/business/2026/12/07/bitcoin-developers-propose-new-security-upgrade-as-cryptography-fears-rock-markets",
+        "published_at": 1796693228.0
+      },
+      {
+        "source": "Cointelegraph",
+        "category": "news",
+        "trust": 0.72,
+        "title": "Tornado Cash bleeds $44M after Ethereum’s cryptography warning",
+        "summary": "Chainalysis said the crypto mixer is experiencing its largest and most sustained outflows since it was sanctioned by the US Treasury in 2022.",
+        "url": "https://cointelegraph.com/news/tornado-cash-bleeds-44m-after-ethereums-cryptography-warning?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
+        "published_at": 1796691461.0
+      },
+      {
+        "source": "Ethereum Blog",
+        "category": "official",
+        "trust": 0.95,
+        "title": "PQAI #2: Cryptographic War Mode",
+        "summary": "Recent cryptanalysis and frontier AI capability developments have substantially increased the urgency of Ethereum reaching post-quantum and post-AI security (PQAI). New information is emerging daily, and EF priorities have shifted accordingly. The direction of travel is clear even if the precise forms of the threats have not emerged. The actions...",
+        "url": "https://blog.ethereum.org/en/2026/12/08/pqai-2",
+        "published_at": 1796688000.0
+      },
+      {
+        "source": "CoinDesk",
+        "category": "news",
+        "trust": 0.78,
+        "title": "U.S. Senate advances new SEC, CFTC commissioners to final confirmation vote",
+        "summary": "",
+        "url": "https://www.coindesk.com/policy/2026/12/07/u-s-senate-confirms-new-sec-cftc-commissioners-including-one-democrat-each",
+        "published_at": 1796685700.0
+      },
+      {
+        "source": "Decrypt",
+        "category": "news",
+        "trust": 0.7,
+        "title": "Bitcoin OG Who Called Craig Wright a Fraud Moves $714 Million as Dormant BTC Awakens",
+        "summary": "An early miner could move more than $1 billion in Bitcoin, according to Galaxy, as separate research shows only 9.7% of recently reactivated dormant coins reached identified cryptocurrency exchange wallets.",
+        "url": "https://decrypt.co/384774/bitcoin-og-craig-wright-fraud-moves-714-million-dormant-btc",
+        "published_at": 1796682663.0
+      },
+      {
+        "source": "Cointelegraph",
+        "category": "news",
+        "trust": 0.72,
+        "title": "Bitcoin treasury firms split on strategy amid market downturn",
+        "summary": "Strive and Strategy bought more Bitcoin, while Smarter Web sold BTC to repay debt and Metaplanet scrapped its year-end accumulation target.",
+        "url": "https://cointelegraph.com/news/bitcoin-treasury-firms-split-strategy-market-downturn?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
+        "published_at": 1796681901.0
+      },
+      {
+        "source": "Cointelegraph",
+        "category": "news",
+        "trust": 0.72,
+        "title": "Bank lobby backs Maxine Waters’ bid to reclaim House committee chair: Bloomberg",
+        "summary": "The endorsement follows months of bank lobbying in Washington to restrict stablecoin rewards that could compete with traditional deposits.",
+        "url": "https://cointelegraph.com/news/bank-backs-maxine-waters-house-committee-chair?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
+        "published_at": 1796681131.0
+      },
+      {
+        "source": "Decrypt",
+        "category": "news",
+        "trust": 0.7,
+        "title": "Your Hisense TV Is Spying on What You Watch—And the Privacy Setting Is a Decoy",
+        "summary": "A researcher found Hisense's smart TVs quietly send a \"fingerprint\" of whatever's on screen—including your PS5 games and streaming—to an ad firm, and the usual privacy toggle doesn't turn it off.",
+        "url": "https://decrypt.co/384772/your-hisense-tv-spying-privacy-setting",
+        "published_at": 1796679364.0
+      },
+      {
+        "source": "Cointelegraph",
+        "category": "news",
+        "trust": 0.72,
+        "title": "Bitcoin regains ground as investors weigh quantum risks, Fed decision",
+        "summary": "Heavy ETF outflows and weak demand cloud Bitcoin’s recovery as investors await the Fed’s final interest rate decision of the year.",
+        "url": "https://cointelegraph.com/news/bitcoin-regains-ground-investors-weigh-quantum-risks-fed-decision?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
+        "published_at": 1796678508.0
+      },
+      {
+        "source": "Decrypt",
+        "category": "news",
+        "trust": 0.7,
+        "title": "Binance Moves $15 Billion in Bitcoin to New Wallets Amid AI, Quantum Security Fears",
+        "summary": "Binance has moved more than 340,000 BTC into fresh addresses and pledged at least $10 million to help the crypto industry prepare for future threats from AI and quantum computing.",
+        "url": "https://decrypt.co/384764/binance-moves-15-billion-bitcoin-wallets-ai-quantum-security-fears",
+        "published_at": 1796675621.0
+      },
+      {
+        "source": "Cointelegraph",
+        "category": "news",
+        "trust": 0.72,
+        "title": "Kalshi asks Supreme Court to hold off on sports betting case",
+        "summary": "The prediction market operator argues that new CFTC rules could resolve a split among US courts over whether states can regulate sports event contracts.",
+        "url": "https://cointelegraph.com/news/kalshi-supreme-court-new-jersey-sports-betting-case?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
+        "published_at": 1796674885.0
+      },
+      {
+        "source": "Cointelegraph",
+        "category": "news",
+        "trust": 0.72,
+        "title": "BlackRock, Fidelity back plan to shield Bitcoin from quantum attacks",
+        "summary": "Nine Bitcoin Security Consortium members have pledged resources to help implement post-quantum signatures on the Bitcoin network.",
+        "url": "https://cointelegraph.com/news/blackrock-fidelity-back-plan-bitcoin-quantum-attack?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
+        "published_at": 1796673378.0
+      },
+      {
+        "source": "Decrypt",
+        "category": "news",
+        "trust": 0.7,
+        "title": "Nestlé Probes Breach as Hackers Demand $80 Million in Bitcoin or Monero",
+        "summary": "Hackers threatened to leak the food giant's internal data unless it pays $80 million in Bitcoin or Monero, in an attack attributed to the same group blamed for last month's Holcim hack.",
+        "url": "https://decrypt.co/384761/nestle-probes-breach-hackers-demand-80-million-bitcoin-monero",
+        "published_at": 1796672023.0
+      },
+      {
+        "source": "CoinDesk",
+        "category": "news",
+        "trust": 0.78,
+        "title": "Too early for Supreme Court intervention, Kalshi says, citing CFTC rulemakings",
+        "summary": "",
+        "url": "https://www.coindesk.com/policy/2026/12/07/too-early-for-supreme-court-intervention-kalshi-says-citing-cftc-rulemakings",
+        "published_at": 1796670550.0
+      },
+      {
+        "source": "Decrypt",
+        "category": "news",
+        "trust": 0.7,
+        "title": "Nvidia Shares Plunge as Secret China Deal Surfaces, Board Sued Over Jensen Huang’s Return",
+        "summary": "The chipmaker has lost nearly half its value since October, with a shareholder challenging Huang’s reinstatement as CEO and newly disclosed accounting weaknesses adding to the company’s mounting legal troubles.",
+        "url": "https://decrypt.co/384753/nvidia-shares-plunge-secret-china-deal-board-sued-jensen-huang",
+        "published_at": 1796670129.0
+      },
+      {
+        "source": "CoinDesk",
+        "category": "news",
+        "trust": 0.78,
+        "title": "Crypto M&A in 2027 will be a race for scale as Wall Street joins the hunt",
+        "summary": "",
+        "url": "https://www.coindesk.com/business/2026/11/24/crypto-m-and-a-in-2027-will-be-a-race-for-scale-as-wall-street-joins-the-hunt",
+        "published_at": 1796669696.0
+      },
+      {
+        "source": "Cointelegraph",
+        "category": "news",
+        "trust": 0.72,
+        "title": "CZ urges clear quantum security deadlines, warns of short-term disruption",
+        "summary": "Binance co-founder CZ urged clear quantum security deadlines, saying AI research curbs would only buy companies limited time to prepare.",
+        "url": "https://cointelegraph.com/news/cz-quantum-security-deadlines-warns-short-term-disruption?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
+        "published_at": 1796668177.0
+      },
+      {
+        "source": "CoinDesk",
+        "category": "news",
+        "trust": 0.78,
+        "title": "Quantum-safe bitcoin payments now cost about $1, down from as much as $200",
+        "summary": "",
+        "url": "https://www.coindesk.com/tech/2026/12/07/quantum-safe-bitcoin-payments-now-cost-about-usd1-down-from-as-much-as-usd200",
+        "published_at": 1796667791.0
+      },
+      {
+        "source": "Decrypt",
+        "category": "news",
+        "trust": 0.7,
+        "title": "Tesla Stock Crashes as SpaceX Merger Talks End—What Happens to Their $1.4 Billion in Bitcoin?",
+        "summary": "Elon Musk's dream of combining Tesla and SpaceX has fallen apart, leaving more than 30,000 Bitcoin split between two companies as the crypto market struggles to recover from its crash.",
+        "url": "https://decrypt.co/384723/tesla-stock-crashes-spacex-merger-talks-end-what-happens-bitcoin",
+        "published_at": 1796667363.0
+      },
+      {
+        "source": "Decrypt",
+        "category": "news",
+        "trust": 0.7,
+        "title": "BlackRock, Coinbase and Galaxy Throw Weight Behind Bitcoin Quantum Defense Plan",
+        "summary": "The Bitcoin Security Consortium pledged to fund, review and test developers' plan to add post-quantum signatures, while respecting Bitcoin's open development process.",
+        "url": "https://decrypt.co/384739/blackrock-coinbase-galaxy-bitcoin-quantum-defense-plan",
+        "published_at": 1796665564.0
+      },
+      {
+        "source": "Cointelegraph",
+        "category": "news",
+        "trust": 0.72,
+        "title": "Bitcoin hovers below $50K as Tesla stock slides after SpaceX merger talks collapse",
+        "summary": "Bitcoin sought to consolidate a relief bounce of up to 19.4% as US stocks fell after SpaceX and Tesla ended merger talks.",
+        "url": "https://cointelegraph.com/markets/bitcoin-hovers-below-50k-tesla-stock-drops-spacex-merger-breakdown?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
+        "published_at": 1796663855.0
+      },
+      {
+        "source": "Cointelegraph",
+        "category": "news",
+        "trust": 0.72,
+        "title": "NYSE parent ICE to allow USDC as collateral for crypto futures",
+        "summary": "The rule change takes effect Dec. 21 and could enable near-real-time margin calls outside traditional banking hours, including overnight and eventually on weekends.",
+        "url": "https://cointelegraph.com/news/nyse-parent-ice-usdc-as-collateral-crypto-futures?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
+        "published_at": 1796662349.0
+      },
+      {
+        "source": "Decrypt",
+        "category": "news",
+        "trust": 0.7,
+        "title": "Bitcoin Bounces as Crypto Market Fear Hits All-Time High: Is the Worst Over?",
+        "summary": "Bitcoin recovered from a near-three-year low as AI developers downplayed cryptographic risks, but record market fear and a looming Federal Reserve rate hike threaten to derail the cryptocurrency's tentative rebound.",
+        "url": "https://decrypt.co/384686/bitcoin-price-bounces-crypto-market-fear-all-time-high",
+        "published_at": 1796661962.0
+      },
+      {
+        "source": "Decrypt",
+        "category": "news",
+        "trust": 0.7,
+        "title": "'Fire, Ready, Aim': Tom Lee Buys the Ethereum Dip Through the Quantum Crash",
+        "summary": "Bitmine Chairman Tom Lee dismissed the quantum- and AI-driven crash as a \"fire, ready, aim\" reaction, citing Anthropic and OpenAI's assurance that their findings don't affect post-quantum standards.",
+        "url": "https://decrypt.co/384712/fire-ready-aim-tom-lee-buys-ethereum-dip-quantum-crash",
+        "published_at": 1796660706.0
+      },
+      {
+        "source": "Decrypt",
+        "category": "news",
+        "trust": 0.7,
+        "title": "Morning Minute: The NSA Wants Clearances for AI Cryptography Research",
+        "summary": "Crypto prices fell off a cliff on Friday, largely due to the “cryptography is cracked” rumor mill. Now the NSA is stepping in...",
+        "url": "https://decrypt.co/384674/morning-minute-the-nsa-wants-clearances-for-ai-cryptography-research",
+        "published_at": 1796654222.0
+      },
+      {
+        "source": "Decrypt",
+        "category": "news",
+        "trust": 0.7,
+        "title": "Strategy Buys $24M in Bitcoin, Says the 'Fear Is Louder Than the Threat'",
+        "summary": "Michael Saylor's firm also repurchased $293 million of its STRC preferred stock, as rival Bitcoin treasury firms take a more defensive stance.",
+        "url": "https://decrypt.co/384675/strategy-buys-24m-in-bitcoin-says-the-fear-is-louder-than-the-threat",
+        "published_at": 1796651501.0
+      },
+      {
+        "source": "Cointelegraph",
+        "category": "news",
+        "trust": 0.72,
+        "title": "UK to extend digital securities sandbox to 2032 under Project Athena",
+        "summary": "The UK Treasury expects tax guidance on tokenized funds by year-end and plans to replace paper share certificates with digital records from December 2027.",
+        "url": "https://cointelegraph.com/news/uk-project-athena-accelerate-financial-markets-tokenization?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
+        "published_at": 1796651467.0
+      },
+      {
+        "source": "Cointelegraph",
+        "category": "news",
+        "trust": 0.72,
+        "title": "Strategy buys 500 Bitcoin despite $24B in unrealized losses",
+        "summary": "Strategy’s Bitcoin holdings rose to 853,000 BTC, while most of the $319.7 million it raised from common stock sales went toward preferred share buybacks.",
+        "url": "https://cointelegraph.com/news/strategy-buy-500-bitcoin-unrealized-losses?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
+        "published_at": 1796650185.0
+      },
+      {
+        "source": "Decrypt",
+        "category": "news",
+        "trust": 0.7,
+        "title": "UK Regulators Target 2028 for Permanent Tokenized Securities Regime",
+        "summary": "The FCA and the Bank of England have published 18 commitments to help firms issue, trade and settle tokenized assets in UK wholesale markets.",
+        "url": "https://decrypt.co/384672/uk-regulators-target-2028-for-permanent-tokenized-securities-regime",
+        "published_at": 1796643649.0
+      },
+      {
+        "source": "Decrypt",
+        "category": "news",
+        "trust": 0.7,
+        "title": "UK's Smarter Web Company Sells Over a Quarter of Its Bitcoin to Repay Coinbase Loan",
+        "summary": "The London-listed firm sold 805 BTC at about a third of its average purchase price, as it seeks to remove liquidation risk.",
+        "url": "https://decrypt.co/384669/uks-smarter-web-company-sells-over-a-quarter-of-its-bitcoin-to-repay-coinbase-loan",
+        "published_at": 1796642915.0
+      },
+      {
+        "source": "Decrypt",
+        "category": "news",
+        "trust": 0.7,
+        "title": "NSA Weighs Security Clearances for AI Cryptography Research: Report",
+        "summary": "The proposals would be the toughest U.S. curbs on cryptography since the 1990s, with Google, OpenAI and Anthropic already pausing work.",
+        "url": "https://decrypt.co/384661/nsa-weighs-security-clearances-for-ai-cryptography-research-report",
+        "published_at": 1796640003.0
+      },
+      {
+        "source": "Decrypt",
+        "category": "news",
+        "trust": 0.7,
+        "title": "This a16z-Backed Project Says It Can Shield Bitcoin From Quantum Attacks Today—With a Laptop",
+        "summary": "Espresso Systems unveiled an experimental method that it says lets Bitcoin holders lock coins against future quantum attacks without a network upgrade.",
+        "url": "https://decrypt.co/384650/a16z-espresso-shield-bitcoin-quantum-attacks",
+        "published_at": 1796572863.0
+      },
+      {
+        "source": "Decrypt",
+        "category": "news",
+        "trust": 0.7,
+        "title": "Tornado Cash Users Told to 'Calmly' Withdraw Funds as Ethereum Foundation Flags BN254 Flaw",
+        "summary": "The Ethereum Foundation says a curve used by Tornado Cash and other privacy tools is insecure, even against non-quantum attackers.",
+        "url": "https://decrypt.co/384656/tornado-cash-users-told-to-calmly-withdraw-as-ethereum-foundation-flags-bn254-flaw",
+        "published_at": 1796570300.0
+      },
+      {
+        "source": "Decrypt",
+        "category": "news",
+        "trust": 0.7,
+        "title": "What Is Amazon Ergo? The Open-Weights AI Model Built for Coding",
+        "summary": "Amazon Ergo is a 1.1-trillion-parameter open-weights AI model for software engineering and AI agents. Here's how it works and what it can do.",
+        "url": "https://decrypt.co/resources/what-is-amazon-ergo-the-open-weights-ai-model-built-for-coding",
+        "published_at": 1796565662.0
+      },
+      {
+        "source": "Decrypt",
+        "category": "news",
+        "trust": 0.7,
+        "title": "AI-Found Cryptography Weaknesses Not an 'Immediate Threat,' Say Anthropic and OpenAI",
+        "summary": "The AI firms say their discoveries don't affect post-quantum standards, as Bitcoin holders lock in a record $9 billion in losses in two days.",
+        "url": "https://decrypt.co/384652/ai-found-cryptography-weaknesses-not-an-immediate-threat-say-anthropic-and-openai",
+        "published_at": 1796557078.0
+      },
+      {
+        "source": "Ethereum Blog",
+        "category": "official",
+        "trust": 0.95,
+        "title": "A security warning about the BN254 curve",
+        "summary": "This is a security warning about BN254, a curve relied upon by Tornado Cash and other SNARK-based systems across Ethereum and other networks. BN254 should now be treated as insecure, including against classical, non-quantum attackers. Ethereum L1 is not at risk. ETH and tokens held in ordinary wallets are...",
+        "url": "https://blog.ethereum.org/en/2026/12/06/bn254-security-warning",
+        "published_at": 1796515200.0
+      }
+    ],
+    "fear_greed": {
+      "value": 7,
+      "classification": "Extreme Fear",
+      "timestamp": 1796688000
+    },
+    "source_errors": [
+      "Reddit CryptoCurrency:HTTPError",
+      "Reddit Bitcoin:HTTPError",
+      "Solana News:HTTPError",
+      "Coinbase Blog:HTTPError",
+      "Reddit Ethereum:HTTPError"
+    ],
+    "feed_count": 9,
+    "headline_count": 83
+  },
+  "last_signal_or_heartbeat_at": 1796756038.9425557
 }
