@@ -145,6 +145,12 @@ def aggregate_4h(rows_1h: list[dict]) -> list[dict]:
 class KCEXClient:
     def __init__(self):
         self.session = requests.Session()
+        # Optional trusted egress proxy. This is the only code-level way to
+        # change the public source IP used by GitHub-hosted runners; set the
+        # KCEX_HTTP_PROXY Actions secret to a proxy URL you control.
+        proxy = __import__("os").getenv("KCEX_HTTP_PROXY", "").strip()
+        if proxy:
+            self.session.proxies.update({"http": proxy, "https": proxy})
         # Present as a normal browser-originated public-data request. Some edge
         # layers reject custom bot user-agent strings before the API is reached.
         self.session.headers.update({
@@ -182,10 +188,25 @@ class KCEXClient:
                 try:
                     resp = self.session.get(url, params=params, timeout=HTTP_TIMEOUT)
                     if resp.status_code == 403:
-                        # A 403 is usually an edge/IP policy response. Do not
-                        # waste all retries on the same host; immediately try
-                        # the next configured KCEX API host.
-                        errors.append(f"{url}: HTTP 403 Forbidden")
+                        # Usually an edge/IP/WAF policy response. Capture a
+                        # small, useful diagnostic without dumping full pages.
+                        headers = getattr(resp, "headers", {})
+                        if not hasattr(headers, "get"):
+                            headers = {}
+                        edge = ", ".join(
+                            f"{name}={headers.get(name)}"
+                            for name in ("server", "cf-ray", "x-cache", "x-request-id")
+                            if headers.get(name)
+                        )
+                        body = " ".join(str(getattr(resp, "text", "") or "").split())[:220]
+                        detail = "HTTP 403 Forbidden"
+                        if edge:
+                            detail += f" [{edge}]"
+                        if body:
+                            detail += f" body={body}"
+                        errors.append(f"{url}: {detail}")
+                        # A 403 is not transient for this host; try the next
+                        # configured host, then fail with the edge diagnostics.
                         continue
                     resp.raise_for_status()
                     payload = resp.json()
