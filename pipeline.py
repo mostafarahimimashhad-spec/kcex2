@@ -159,7 +159,7 @@ def evaluate_symbol(
     # Equal-weight consensus: every available one of the 100 slots gets one
     # vote; unavailable feeds are excluded, computable neutral signals count.
     votes = build_equal_votes(candles_5m, candles_15m, candles_1h, ticker, flow_data, oi_change)
-    consensus = summarize_votes(votes, threshold=float(getattr(config, "MIN_CONSENSUS_PCT", 70.0)))
+    consensus = summarize_votes(votes, threshold=float(getattr(config, "MIN_CONSENSUS_PCT", 60.0)))
     if not consensus["passed"] or consensus["direction"] != direction:
         return None, "consensus_rejected", (
             f"long={consensus['long_pct']:.1f}% short={consensus['short_pct']:.1f}% "

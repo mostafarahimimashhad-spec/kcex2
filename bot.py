@@ -20,6 +20,7 @@ from state_manager import (
 )
 from external_flow import BinanceFuturesMarketData, build_kcex_flow_snapshot
 from pipeline import evaluate_symbol
+from vote_engine import build_equal_votes, summarize_votes, explain_votes
 from signal_selection import rank_entry_options, select_ranked_options
 from telegram_sender import TelegramRateLimitError, send_message
 from tracker import add_tracked, check_tracked, live_signals
@@ -481,6 +482,7 @@ REJECT_LABELS_FA = {
     "volatility_rejected": "نوسان نامناسب",
     "btc_rejected": "فیلتر بیت‌کوین",
     "cooldown": "کول‌داون",
+    "cooldown_suppressed": "سیگنال تکراری/کول‌داون فعال است",
     "sl_locked": "قفل بعد از SL",
     "corr_capped": "سقف هم‌جهت",
     "below_turnover": "حجم معاملات کم",
@@ -588,7 +590,7 @@ def run_scan(client: KcexClient) -> tuple[int, int, int]:
     }
 
     candidates: list[tuple[int, float, float, str, dict[str, Any], dict[str, Any]]] = []
-    no_signal_diagnostics: list[tuple[str, str, str]] = []
+    vote_audits: list[dict[str, Any]] = []
     for symbol, contract in contracts.items():
         if config.BTC_ONLY_MODE and symbol != config.BTC_SYMBOL:
             continue
@@ -693,11 +695,22 @@ def run_scan(client: KcexClient) -> tuple[int, int, int]:
             )
             if candidate is None:
                 stats[reject] = stats.get(reject, 0) + 1
-                no_signal_diagnostics.append((symbol, str(reject or "unknown"), str(detail or "")))
+                audit_votes = build_equal_votes(candles_5m, candles_15m, candles_1h, ticker, flow_data, oi_change)
+                audit_summary = summarize_votes(audit_votes, threshold=float(config.MIN_CONSENSUS_PCT))
+                vote_audits.append({
+                    "symbol": symbol, "votes": audit_votes, "summary": audit_summary,
+                    "reject": str(reject or "unknown"), "detail": str(detail or ""),
+                    "candidate": False,
+                })
                 if detail:
                     print(f"{str(reject).upper()} | {symbol} {detail}")
                 continue
             candidate["api_symbol"] = api_symbol
+            vote_audits.append({
+                "symbol": symbol, "votes": candidate.get("votes", {}),
+                "summary": candidate.get("consensus", {}), "reject": None,
+                "detail": "", "candidate": True,
+            })
             signal_candidates.append(candidate)
             stats["signals_found"] += 1
             print(
@@ -753,22 +766,6 @@ def run_scan(client: KcexClient) -> tuple[int, int, int]:
             if getattr(client, "using_fallback", False):
                 message += f"\n\nℹ️ منبع داده: {config.FALLBACK_NAME} (دسترسی به KCEX ممکن نبود؛ قیمت‌ها نزدیک ولی نه دقیقاً KCEX است)"
             send_with_retry(message)
-            # Full audit trail: every one of the 100 configured voters gets a
-            # Telegram line, including neutral and unavailable-data reasons.
-            from vote_engine import explain_votes
-            audit_lines = explain_votes(item.get("votes", {}))
-            summary = item.get("consensus", {})
-            audit_header = (
-                f"🧾 گزارش ممیزی رأی‌دهندگان {symbol} {direction}\\n"
-                f"اجماع: مثبت {summary.get('long_pct', 0):.1f}% | منفی {summary.get('short_pct', 0):.1f}% "
-                f"| آرای جهت‌دار: {summary.get('directional_votes', summary.get('valid_votes', 0))} "
-                f"| خنثی: {summary.get('neutral_votes', 0)} | بدون داده: {summary.get('unavailable_votes', 0)}\\n"
-                "خنثی و بدون داده در مخرج ۶۰٪ نیستند."
-            )
-            send_with_retry(audit_header)
-            for offset in range(0, len(audit_lines), 22):
-                send_with_retry("\\n".join(audit_lines[offset:offset + 22]))
-                time.sleep(config.TELEGRAM_SEND_DELAY_SECONDS)
             mark_signal_sent(state, symbol, direction)
             if config.TRACKING_ENABLED:
                 track_id = add_tracked(
@@ -806,19 +803,49 @@ def run_scan(client: KcexClient) -> tuple[int, int, int]:
             stats["errors"] += 1
             print(f"TELEGRAM ERROR | {symbol}: {type(exc).__name__}: {exc}")
 
-    # If a symbol did not produce a signal, tell Telegram the concrete gate
-    # that stopped it rather than leaving the user with a silent scan.
-    if no_signal_diagnostics:
-        report = ["📋 گزارش نبود سیگنال در این اسکن"]
-        for sym, reason, detail in no_signal_diagnostics[:80]:
-            report.append(f"• {sym}: {reason}" + (f" — {detail[:180]}" if detail else ""))
-        for offset in range(0, len(report), 25):
-            try:
-                send_with_retry("\\n".join(report[offset:offset + 25]))
+    # Send the same complete audit layout for every analyzed symbol, including
+    # symbols rejected before entry and symbols with no directional consensus.
+    for audit in vote_audits[:80]:
+        symbol = audit["symbol"]
+        summary = audit["summary"] or {}
+        votes = audit["votes"] or {}
+        long_pct = float(summary.get("long_pct", 0.0) or 0.0)
+        short_pct = float(summary.get("short_pct", 0.0) or 0.0)
+        long_count = int(summary.get("long_votes", 0) or 0)
+        short_count = int(summary.get("short_votes", 0) or 0)
+        neutral_count = int(summary.get("neutral_votes", 0) or 0)
+        missing_count = int(summary.get("unavailable_votes", 0) or 0)
+        directional_count = int(summary.get("directional_votes", summary.get("valid_votes", 0)) or 0)
+        if audit["reject"]:
+            reject_key = audit["reject"]
+            reject_label = REJECT_LABELS_FA.get(reject_key, reject_key)
+            detail = f" — {audit['detail']}" if audit["detail"] else ""
+            outcome = f"❌ سیگنالی موجود نیست؛ دلیل: {reject_label}{detail}"
+        elif summary.get("passed"):
+            outcome = f"✅ اجماع {summary.get('direction')} تأیید شد؛ سایر فیلترهای ورود نیز عبور کردند"
+        else:
+            outcome = "❌ سیگنالی موجود نیست؛ اجماع جهت‌دار به حداقل ۶۰٪ نرسید"
+        header = (
+            f"🔍 {symbol}\n"
+            f"🟢 رأی مثبت: {long_count}\n"
+            f"🔴 رأی منفی: {short_count}\n"
+            f"⚪ رأی خنثی: {neutral_count}\n"
+            f"⚫ بدون داده: {missing_count}\n\n"
+            f"📊 اجماع مثبت: {long_pct:.1f}% | اجماع منفی: {short_pct:.1f}%\n"
+            f"مخرج اجماع: {directional_count} رأی معتبر از ۱۰۰ ابزار\n"
+            f"حدنصاب: {config.MIN_CONSENSUS_PCT:.0f}%؛ خنثی و بدون داده در مخرج نیستند\n\n"
+            f"نتیجه: {outcome}\n\n"
+            "🧾 دلیل رأی تک‌تک ابزارها:"
+        )
+        try:
+            send_with_retry(header)
+            audit_lines = explain_votes(votes)
+            for offset in range(0, len(audit_lines), 18):
+                send_with_retry("\n".join(audit_lines[offset:offset + 18]))
                 time.sleep(config.TELEGRAM_SEND_DELAY_SECONDS)
-            except Exception as report_exc:
-                print(f"NO-SIGNAL REPORT ERROR | {type(report_exc).__name__}: {report_exc}")
-                break
+        except Exception as report_exc:
+            print(f"VOTE AUDIT ERROR | {symbol}: {type(report_exc).__name__}: {report_exc}")
+            continue
 
     save_state(state)
     maybe_send_heartbeat(state, stats, sent)

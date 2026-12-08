@@ -153,22 +153,68 @@ def summarize_votes(votes: dict[str, str | None], threshold: float = 60.0) -> di
             "short_votes": short_count, "neutral_votes": neutral}
 
 
+# Only these voter slots are currently calculated from real inputs in this
+# project. Other named slots remain visible in the audit, but are explicitly
+# reported as not connected rather than being presented as real votes.
+ACTIVE_VOTERS = {
+    "market_structure", "multi_timeframe", "support_resistance", "swing_high_low",
+    "higher_high_lower_low", "lower_high_higher_low", "breakout_retest", "bos",
+    "failed_breakout", "price_rejection", "displacement", "acceptance_rejection",
+    "cvd", "bid_ask_imbalance", "taker_buy_sell", "funding_rate", "oi_change",
+    "volume", "relative_volume", "volume_spike", "rsi", "ema", "macd",
+    "bollinger", "squeeze_momentum", "atr_volatility",
+}
+
+VOTER_REASON = {
+    "market_structure": "جهت از ساختار قیمت محاسبه شده است",
+    "multi_timeframe": "جهت از ترکیب داده‌های چند تایم‌فریم محاسبه شده است",
+    "support_resistance": "نزدیکی قیمت به حمایت/مقاومت بررسی شده است",
+    "swing_high_low": "موقعیت قیمت نسبت به سقف و کف نوسانی بررسی شده است",
+    "higher_high_lower_low": "ترتیب قیمت و EMAهای ۹ و ۲۱ بررسی شده است",
+    "lower_high_higher_low": "روند EMAهای ۲۰ و ۵۰ بررسی شده است",
+    "breakout_retest": "روند EMAهای ۲۰ و ۵۵ بررسی شده است",
+    "bos": "شکست سقف/کف ۲۰ کندل قبلی بررسی شده است",
+    "failed_breakout": "شکست ناموفق سقف/کف اخیر بررسی شده است",
+    "price_rejection": "سایه کندل و رد قیمت بررسی شده است",
+    "displacement": "قدرت بدنه کندل نسبت به دامنه آن بررسی شده است",
+    "acceptance_rejection": "محل بسته‌شدن کندل در دامنه آن بررسی شده است",
+    "cvd": "نسبت دلتا/حجم تجمعی خرید و فروش بررسی شده است",
+    "bid_ask_imbalance": "عدم‌تعادل دفتر سفارش خرید و فروش بررسی شده است",
+    "taker_buy_sell": "نسبت معاملات تهاجمی خرید به فروش بررسی شده است",
+    "funding_rate": "نرخ فاندینگ قرارداد بررسی شده است",
+    "oi_change": "تغییر Open Interest همراه با جهت قیمت بررسی شده است",
+    "volume": "حجم آخرین کندل با میانگین ۲۰ کندل مقایسه شده است",
+    "relative_volume": "حجم نسبی با میانگین ۲۰ کندل مقایسه شده است",
+    "volume_spike": "جهش حجم نسبت به میانگین ۲۰ کندل بررسی شده است",
+    "rsi": "مقدار RSI در محدوده‌های جهت‌دار بررسی شده است",
+    "ema": "موقعیت قیمت نسبت به EMAهای ۲۰ و ۵۰ بررسی شده است",
+    "macd": "جهت MACD نسبت به خط سیگنال و صفر بررسی شده است",
+    "bollinger": "موقعیت قیمت نسبت به باندهای بولینگر بررسی شده است",
+    "squeeze_momentum": "موقعیت قیمت نسبت به خط میانی بولینگر بررسی شده است",
+    "atr_volatility": "جهت تغییر قیمت نسبت به کندل قبل بررسی شده است",
+}
+
+
 def explain_votes(votes: dict[str, str | None]) -> list[str]:
-    """Human-readable audit line for every configured voter."""
-    lines = []
+    """Return one honest, human-readable audit line for every voter slot."""
+    lines: list[str] = []
     for index, name in enumerate(VOTE_NAMES, 1):
         value = votes.get(name)
+        basis = VOTER_REASON.get(name, "")
         if value == LONG:
             status = "مثبت LONG"
-            reason = "داده موجود و خروجی شاخص/منبع به نفع صعود"
+            reason = basis + "؛ خروجی محاسبه به نفع صعود است" if basis else "خروجی ابزار به نفع صعود است"
         elif value == SHORT:
             status = "منفی SHORT"
-            reason = "داده موجود و خروجی شاخص/منبع به نفع نزول"
+            reason = basis + "؛ خروجی محاسبه به نفع نزول است" if basis else "خروجی ابزار به نفع نزول است"
         elif value == NEUTRAL:
             status = "خنثی"
-            reason = "داده موجود است اما جهت معتبر ندارد؛ در درصد اجماع حساب نشده"
+            reason = basis + "؛ شرط رأی جهت‌دار برقرار نشد" if basis else "ابزار فعال نیست یا خروجی جهت‌دار ندارد"
+        elif name in ACTIVE_VOTERS:
+            status = "بدون داده"
+            reason = "ابزار محاسبه‌پذیر است، اما داده کافی/منبع لازم در این اسکن دریافت نشد"
         else:
             status = "بدون داده"
-            reason = "منبع این ابزار در این اسکن موجود یا قابل محاسبه نبود؛ در درصد اجماع حساب نشده"
+            reason = "این ابزار در نسخه فعلی به منبع مستقل داده متصل نیست؛ رأی ساختگی تولید نشده"
         lines.append(f"{index:02d}. {name}: {status} — {reason}")
     return lines
