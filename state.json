@@ -33,8 +33,8 @@
       "sl": 0.015107871428571428,
       "tp": 0.017341457142857144,
       "created": 1796734282.601378,
-      "checked": 1796751300.0,
-      "status": "PENDING"
+      "checked": 1796754600.0,
+      "status": "CANCELLED"
     },
     "XLMUSDT_1796734282": {
       "symbol": "XLMUSDT",
@@ -94,7 +94,7 @@
       "sl": 0.5140357142857143,
       "tp": 0.4340785714285715,
       "created": 1796738518.2012508,
-      "checked": 1796751300.0,
+      "checked": 1796754600.0,
       "status": "PENDING"
     },
     "SPCXSTOCKUSDT_1796742791": {
@@ -130,8 +130,9 @@
       "sl": 93.52807142857142,
       "tp": 88.21235714285716,
       "created": 1796742791.505724,
-      "checked": 1796751300.0,
-      "status": "PENDING"
+      "checked": 1796754600.0,
+      "status": "ACTIVE",
+      "fill_bar": 1796753400.0
     },
     "HYPEUSDT_1796742791": {
       "symbol": "HYPEUSDT",
@@ -178,8 +179,8 @@
       "sl": 745.2437142857142,
       "tp": 723.2317142857142,
       "created": 1796751328.4604437,
-      "checked": 1796751328.4604437,
-      "status": "ACTIVE"
+      "checked": 1796754600.0,
+      "status": "STOP LOSS"
     },
     "SAMSUNGSTOCKUSDT_1796751328": {
       "symbol": "SAMSUNGSTOCKUSDT",
@@ -190,7 +191,7 @@
       "sl": 141.4525,
       "tp": 137.63892857142858,
       "created": 1796751328.4604437,
-      "checked": 1796751328.4604437,
+      "checked": 1796754600.0,
       "status": "PENDING"
     },
     "TESLAUSDT_1796751328": {
@@ -202,25 +203,76 @@
       "sl": 359.17692857142856,
       "tp": 355.85364285714286,
       "created": 1796751328.4604437,
-      "checked": 1796751328.4604437,
+      "checked": 1796754600.0,
+      "status": "STOP LOSS",
+      "fill_bar": 1796751600.0
+    },
+    "BLESSUSDT_1796754640": {
+      "symbol": "BLESSUSDT",
+      "api_symbol": "BLESSUSDT",
+      "direction": "LONG",
+      "kind": "LIMIT",
+      "entry": 0.01571935568783069,
+      "sl": 0.015179066402116404,
+      "tp": 0.017360935714285715,
+      "created": 1796754640.1479836,
+      "checked": 1796754640.1479836,
+      "status": "PENDING"
+    },
+    "AVGOSTOCKUSDT_1796754640": {
+      "symbol": "AVGOSTOCKUSDT",
+      "api_symbol": "AVGOSTOCKUSDT",
+      "direction": "SHORT",
+      "kind": "LIMIT",
+      "entry": 310.78620238095243,
+      "sl": 311.7475952380953,
+      "tp": 306.0736428571429,
+      "created": 1796754640.1479836,
+      "checked": 1796754640.1479836,
+      "status": "PENDING"
+    },
+    "SUIUSDT_1796754640": {
+      "symbol": "SUIUSDT",
+      "api_symbol": "SUIUSDT",
+      "direction": "SHORT",
+      "kind": "LIMIT",
+      "entry": 0.602752142857143,
+      "sl": 0.6056385714285716,
+      "tp": 0.5958414285714285,
+      "created": 1796754640.1479836,
+      "checked": 1796754640.1479836,
+      "status": "PENDING"
+    },
+    "SPCXSTOCKUSDT_1796754640": {
+      "symbol": "SPCXSTOCKUSDT",
+      "api_symbol": "SPCXSTOCKUSDT",
+      "direction": "SHORT",
+      "kind": "LIMIT",
+      "entry": 134.31710714285714,
+      "sl": 134.87864285714286,
+      "tp": 133.0172857142857,
+      "created": 1796754640.1479836,
+      "checked": 1796754640.1479836,
       "status": "PENDING"
     }
   },
   "last_sent": {
     "SKHYNIXSTOCKUSDT": 1796734282.601378,
     "KORUUSDT": 1796734282.601378,
-    "BLESSUSDT": 1796734282.601378,
+    "BLESSUSDT": 1796754640.1479836,
     "XLMUSDT": 1796747417.337849,
     "EWYUSDT": 1796738518.2012508,
     "SOXLUSDT": 1796738518.2012508,
     "SAMSUNGSTOCKUSDT": 1796751328.4604437,
     "EVAAUSDT": 1796738518.2012508,
-    "SPCXSTOCKUSDT": 1796742791.505724,
+    "SPCXSTOCKUSDT": 1796754640.1479836,
     "INTCSTOCKUSDT": 1796742791.505724,
     "NBISSTOCKUSDT": 1796742791.505724,
     "HYPEUSDT": 1796742791.505724,
     "PEPEUSDT": 1796747417.337849,
     "ZECUSDT": 1796751328.4604437,
-    "TESLAUSDT": 1796751328.4604437
+    "TESLAUSDT": 1796751328.4604437,
+    "AVGOSTOCKUSDT": 1796754640.1479836,
+    "SUIUSDT": 1796754640.1479836
   }
 }
