@@ -1,30 +1,46 @@
 
-name: KCEX Futures Signal Bot
+name: KCEX Market Intelligence
 
 on:
+  schedule:
+    - cron: "*/5 * * * *"
+
+  workflow_dispatch:
+
   push:
     branches:
       - main
-    paths-ignore:
-      - state.json
-  schedule:
-    - cron: "*/10 * * * *"
-  workflow_dispatch:
 
 permissions:
   contents: write
 
 concurrency:
-  group: kcex-futures-scanner
+  group: kcex-market-intelligence
   cancel-in-progress: false
 
 jobs:
-  scan:
+  scanner:
+    if: github.event_name != 'push' || github.actor != 'github-actions[bot]'
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
+
+    env:
+      BTC_ONLY_MODE: "false"
+      MIN_QUALITY_SCORE: "66"
+      MIN_CONSENSUS_PCT: "70"
+      SCAN_INTERVAL_SECONDS: "240"
+      TRACK_CHECK_INTERVAL_SECONDS: "300"
+      FETCH_WORKERS: "3"
+      MIN_24H_TURNOVER_USDT: "20000000"
+      MAX_SIGNALS_PER_SCAN: "3"
+      MAX_LIMIT_SIGNALS_PER_SCAN: "1"
+      MIN_15M_VOLUME_RATIO: "1.15"
+      TRACK_MAX_HOURS: "2"
+      PENDING_LIMIT_MAX_HOURS: "2"
+      MIN_STOP_ATR_MULT: "1.5"
 
     steps:
-      - name: Checkout
+      - name: Checkout repository
         uses: actions/checkout@v5
         with:
           fetch-depth: 0
@@ -34,54 +50,30 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Install dependencies
+      - name: Install requirements
         run: |
           python -m pip install --upgrade pip
           pip install -r requirements.txt
 
-      - name: Configure Telegram
-        env:
-          TOKEN_A: ${{ secrets.TELEGRAM_TOKEN }}
-          TOKEN_B: ${{ secrets.TELEGRAM_BOT_TOKEN }}
-          CHAT_A: ${{ secrets.TELEGRAM_CHAT_ID }}
-        run: |
-          if [ -z "$TOKEN_A" ] && [ -z "$TOKEN_B" ]; then
-            echo "::error::Telegram bot token is missing"
-            exit 1
-          fi
-          if [ -z "$CHAT_A" ]; then
-            echo "::error::Telegram chat ID is missing"
-            exit 1
-          fi
-
       - name: Run tests
-        run: |
-          python -m compileall -q .
-          python -m unittest discover -s tests -v
+        run: python -m unittest discover -s tests -v
 
       - name: Test KCEX connection (manual/push runs only)
         if: github.event_name != 'schedule'
         continue-on-error: true
         env:
           KCEX_API_BASES: ${{ vars.KCEX_API_BASES }}
-        run: python -u scripts/test_connection.py
+        run: python -u bot.py --test-api
 
-      - name: Run scanner
+      - name: Run KCEX scanner
         env:
-          KCEX_API_BASES: ${{ vars.KCEX_API_BASES }}
-          TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN || secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
-          PYTHONUNBUFFERED: "1"
-        run: |
-          python -u bot.py
+          KCEX_API_BASES: ${{ vars.KCEX_API_BASES }}
+        run: python -u bot.py
 
-      - name: Save state
-        if: always()
-        run: |
-          if [ -f state.json ]; then
-            git config user.name "github-actions[bot]"
-            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git add state.json
-            git diff --cached --quiet || git commit -m "Update scanner state"
-            git push || echo "::warning::State push failed"
-          fi
+      - name: Save bot state
+        if: ${{ !cancelled() }}
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python scripts/persist_github_state.py
