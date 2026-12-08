@@ -100,3 +100,31 @@ class ClientTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class FallbackTests(unittest.TestCase):
+    def test_switches_to_fallback_when_kcex_blocked(self):
+        import kcex_client
+        from kcex_client import KCEXError
+        c = KCEXClient()
+        fb_rows = {"data": [{"symbol": "BTC_USDT", "lastPrice": 65000, "amount24": 9e7, "riseFallRate": 0.02}]}
+
+        def fake_get(path, params=None, bases=None):
+            if bases:  # fallback host
+                return fb_rows
+            raise KCEXError("HTTP 403")
+        with patch.object(kcex_client, "FALLBACK_API_BASES", ["https://fb.example/api/v1"]), \
+             patch.object(c, "_get", side_effect=fake_get):
+            out = c.tickers()
+        self.assertEqual(out[0]["symbol"], "BTCUSDT")
+        self.assertEqual(out[0]["price_source"], "MEXC")
+        self.assertTrue(c._primary_down)
+
+    def test_no_fallback_raises(self):
+        import kcex_client
+        from kcex_client import KCEXError
+        c = KCEXClient()
+        with patch.object(kcex_client, "FALLBACK_API_BASES", []), \
+             patch.object(c, "_get", side_effect=KCEXError("HTTP 403")):
+            with self.assertRaises(KCEXError):
+                c.tickers()
