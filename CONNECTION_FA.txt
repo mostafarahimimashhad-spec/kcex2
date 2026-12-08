@@ -1,0 +1,22 @@
+اتصال به KCEX (رایگان، بدون API Key)
+======================================
+ربات حالا از API عمومی رسمی KCEX استفاده می‌کند:
+  https://api.kcex.com/api/v1  (ping, exchangeInfo, ticker/24hr, klines)
+فقط GET است؛ هیچ سفارشی ارسال نمی‌شود و کلید لازم نیست.
+
+۱) تست اتصال
+  - GitHub > Actions > KCEX Market Intelligence > Run workflow
+  - در لاگ، مرحله «Test KCEX connection» باید پایان «Connection OK» داشته باشد.
+  - محلی: python scripts/test_connection.py
+
+۲) اگر لاگ HTTP 403 نشان داد (فایروال KCEX جلوی IP گیت‌هاب را گرفته)
+  راه رایگان: Cloudflare Worker
+  - cloudflare.com > Workers & Pages > Create Worker > محتوای cloudflare_worker.js را Paste و Deploy کن.
+  - آدرس Worker مثل https://name.account.workers.dev است.
+  - GitHub > Settings > Secrets and variables > Actions > تب Variables > New repository variable
+      Name : KCEX_API_BASES
+      Value: https://name.account.workers.dev/api/v1
+  - دوباره Run workflow بزن.
+
+نکته: داده‌ها از بازار اسپات KCEX است (قیمت/حجم/کندل). Funding و Open Interest در API عمومی KCEX نیست؛
+این بخش‌ها «ناموجود» حساب می‌شوند و موتور رأی جعلی نمی‌سازد.

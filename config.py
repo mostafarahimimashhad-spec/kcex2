@@ -1,11 +1,11 @@
 import os
 
-# Candles, prices and turnover come directly from KCEX public futures API.
-# The workflow pins these hosts so obsolete repository variables cannot override them.
-_DEFAULT_API_BASES = "https://www.kcex.com/fapi/v1,https://api.kcex.com/api/v1"
+# Candles, prices and turnover come from the official public KCEX REST API (free, no key).
+# Override with KCEX_API_BASES (comma-separated), e.g. a free Cloudflare Worker relay.
+_DEFAULT_API_BASES = "https://api.kcex.com/api/v1,https://api.kcex.com/api/v3"
 API_BASES = list(dict.fromkeys(
     x.strip().rstrip("/")
-    for x in os.getenv("KCEX_API_BASES", _DEFAULT_API_BASES).split(",")
+    for x in (os.getenv("KCEX_API_BASES") or _DEFAULT_API_BASES).split(",")
     if x.strip()
 ))
 HTTP_RETRIES = int(os.getenv("HTTP_RETRIES", "3"))
