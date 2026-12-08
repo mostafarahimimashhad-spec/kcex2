@@ -89,8 +89,7 @@ def scan_symbol(client, t):
     sym = t["symbol"]
     api = t.get("api_symbol", sym)
     c15 = client.klines(api, "Min15", 120)
-    c1h = client.klines(api, "Hour1", 200)
-    c4h = client.klines(api, "Hour4", 120)
+    c1h, c4h = client.klines_1h_4h(api, 200, 120)
     setup, reason = analyze(c15, c1h, c4h)
     return t, setup, reason
 
@@ -128,7 +127,7 @@ def main():
     except Exception as exc:
         print("TICKER ERROR:", exc)
         save_state(state)
-        return
+        raise SystemExit(1)  # fail loudly: a green run must mean market data was received
     markets = [x for x in tickers if x["turnover"] >= MIN_TURNOVER_USDT]
     markets.sort(key=lambda x: x["turnover"], reverse=True)
     markets = markets[:MAX_SYMBOLS]

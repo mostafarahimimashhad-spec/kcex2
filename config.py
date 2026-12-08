@@ -1,7 +1,10 @@
 import os
 
-# Candles/prices come from Binance USD-M Futures; KCEX is used as symbol allowlist only.
-DATA_SOURCE = "BINANCE_USDM"
+# Candles, prices and turnover come directly from KCEX public futures API.
+API_BASES = [x.strip().rstrip("/") for x in os.getenv(
+    "KCEX_API_BASES", "https://www.kcex.com/fapi/v1,https://api.kcex.com/api/v1").split(",") if x.strip()]
+HTTP_RETRIES = int(os.getenv("HTTP_RETRIES", "3"))
+MAX_REQUESTS_PER_SECOND = float(os.getenv("MAX_REQUESTS_PER_SECOND", "6"))
 TELEGRAM_TOKEN = os.getenv("TELEGRAM_TOKEN", "")
 TELEGRAM_CHAT_ID = os.getenv("TELEGRAM_CHAT_ID", "")
 
