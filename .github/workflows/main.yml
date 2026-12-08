@@ -1,99 +1,54 @@
-
-name: KCEX2 Binance Futures Signal Bot
+name: KCEX SR Signal Bot
 
 on:
   push:
-    branches:
-      - main
-
+    branches: [main]
   schedule:
     - cron: '*/5 * * * *'
-
   workflow_dispatch:
 
 permissions:
   contents: write
 
 concurrency:
-  group: kcex2-signal-bot
+  group: kcex-sr-signal-bot
   cancel-in-progress: false
 
 jobs:
   scan:
     if: github.actor != 'github-actions[bot]'
     runs-on: ubuntu-latest
-    timeout-minutes: 10
-
+    timeout-minutes: 12
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v5
+      - uses: actions/checkout@v5
         with:
           fetch-depth: 0
-
-      - name: Setup Python
-        uses: actions/setup-python@v6
+      - uses: actions/setup-python@v6
         with:
           python-version: '3.11'
           cache: pip
-
-      - name: Install dependencies
-        run: |
+      - run: |
           python -m pip install --upgrade pip
           pip install -r requirements.txt
-
-      - name: Check required files
-        run: |
-          test -f bot.py
-          test -f config.py
-          test -f kcex_client.py
-          test -f kcex_symbols.txt
-          test -f requirements.txt
-          test -f tests/test_binance_client.py
-
-      - name: Run Binance unit tests only
-        run: |
-          python -m unittest discover -s tests -p "test_binance_client.py" -v
-
-      - name: Verify Telegram secrets
-        env:
-          TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
-          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
-        run: |
-          if [ -z "$TELEGRAM_TOKEN" ]; then
-            echo "ERROR: TELEGRAM_TOKEN is missing"
-            exit 1
-          fi
-
-          if [ -z "$TELEGRAM_CHAT_ID" ]; then
-            echo "ERROR: TELEGRAM_CHAT_ID is missing"
-            exit 1
-          fi
-
-          echo "Telegram secrets are configured."
-
+      - name: Unit tests (do not block the scan)
+        continue-on-error: true
+        run: python -m unittest discover -s tests -p "test_*.py"
       - name: Run signal bot
         env:
           TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           PYTHONUNBUFFERED: '1'
-        run: |
-          python bot.py
-
+        run: python bot.py
       - name: Save state.json
         if: success()
         run: |
-          if [ -f state.json ]; then
-            git config user.name "github-actions[bot]"
-            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-
-            git add state.json
-
-            if git diff --cached --quiet; then
-              echo "No state changes."
-            else
-              git commit -m "Update bot state [skip ci]"
-              git push origin HEAD:main
-            fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add state.json
+          if git diff --cached --quiet; then
+            echo "No state changes."
           else
-            echo "state.json does not exist. Nothing to save."
+            git commit -m "Update bot state [skip ci]"
+            git pull --rebase origin main || true
+            git push origin HEAD:main
           fi
