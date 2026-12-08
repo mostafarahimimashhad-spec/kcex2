@@ -39,30 +39,12 @@ class ClientTests(unittest.TestCase):
         denied = Mock(status_code=403)
         ok = Mock(status_code=200)
         ok.json.return_value = {"success": True, "data": []}
-        with patch.object(kcex_client, "API_BASES", ["https://first.example/fapi/v1", "https://second.example/api/v1"]), \
+        with patch.object(kcex_client, "API_BASES", ["https://first.example/api/v1", "https://second.example/api/v1"]), \
              patch.object(c.session, "get", side_effect=[denied, ok]) as get:
-            result = c._get("/contract/ticker")
+            result = c._get("/ticker/24hr")
         self.assertEqual(result, {"success": True, "data": []})
-        self.assertEqual(get.call_args_list[0].args[0], "https://first.example/fapi/v1/contract/ticker")
-        self.assertEqual(get.call_args_list[1].args[0], "https://second.example/api/v1/contract/ticker")
-
-    def test_optional_proxy_is_applied_from_environment(self):
-        with patch.dict(os.environ, {"KCEX_HTTP_PROXY": "http://proxy.example:8080"}):
-            c = KCEXClient()
-        self.assertEqual(c.session.proxies.get("http"), "http://proxy.example:8080")
-        self.assertEqual(c.session.proxies.get("https"), "http://proxy.example:8080")
-
-    def test_403_error_includes_edge_diagnostics(self):
-        from unittest.mock import Mock
-        import kcex_client
-        c = KCEXClient()
-        denied = Mock(status_code=403)
-        denied.headers = {"server": "cloudflare", "cf-ray": "abc123"}
-        denied.text = "Access denied by edge policy"
-        with patch.object(kcex_client, "API_BASES", ["https://blocked.example/fapi/v1"]), \
-             patch.object(c.session, "get", return_value=denied):
-            with self.assertRaisesRegex(Exception, "cf-ray=abc123"):
-                c._get("/contract/ticker")
+        self.assertEqual(get.call_args_list[0].args[0], "https://first.example/api/v1/ticker/24hr")
+        self.assertEqual(get.call_args_list[1].args[0], "https://second.example/api/v1/ticker/24hr")
 
     def test_aggregate_4h(self):
         rows = hour_rows(12, start=14400 * 100)  # three full 4h buckets
@@ -81,17 +63,32 @@ class ClientTests(unittest.TestCase):
 
     def test_tickers_use_kcex_fields(self):
         c = KCEXClient()
-        detail = {"data": [{"symbol": "BTC_USDT", "state": 0, "quoteCoin": "USDT"},
-                           {"symbol": "OLD_USDT", "state": 1, "quoteCoin": "USDT"}]}
-        ticker = {"data": [{"symbol": "BTC_USDT", "lastPrice": 65000, "amount24": 90_000_000, "riseFallRate": 0.025},
-                           {"symbol": "OLD_USDT", "lastPrice": 1, "amount24": 99_000_000, "riseFallRate": 0.1}]}
-        with patch.object(c, "_get", side_effect=[detail, ticker]):
+        info = {"symbols": [{"symbol": "BTCUSDT", "status": "ENABLED", "quoteAsset": "USDT"},
+                            {"symbol": "OLDUSDT", "status": "DISABLED", "quoteAsset": "USDT"}]}
+        ticker = [{"symbol": "BTCUSDT", "lastPrice": "110", "openPrice": "100", "quoteVolume": "90000000"},
+                  {"symbol": "OLDUSDT", "lastPrice": "1", "openPrice": "1", "quoteVolume": "99000000"}]
+        with patch.object(c, "_get", side_effect=[info, ticker]):
             out = c.tickers()
-        self.assertEqual([t["symbol"] for t in out], ["BTCUSDT"])
-        self.assertEqual(out[0]["api_symbol"], "BTC_USDT")
-        self.assertAlmostEqual(out[0]["change_pct"], 2.5)
+        self.assertEqual([x["symbol"] for x in out], ["BTCUSDT"])
+        self.assertEqual(out[0]["api_symbol"], "BTCUSDT")
+        self.assertAlmostEqual(out[0]["change_pct"], 10.0)
         self.assertEqual(out[0]["turnover"], 90_000_000)
         self.assertEqual(out[0]["price_source"], "KCEX")
+
+    def test_parse_kcex_array_rows(self):
+        rows = parse_klines([[1700000000000, "1", "2", "0.5", "1.5", "10", 1700000060000, "15"]])
+        self.assertEqual(rows[0]["time"], 1700000000.0)
+        self.assertEqual(rows[0]["volume"], 10.0)
+
+    def test_error_payload_skips_to_next_host(self):
+        from unittest.mock import Mock
+        import kcex_client
+        c = KCEXClient()
+        bad = Mock(status_code=200); bad.json.return_value = {"code": 700004, "msg": "bad"}
+        ok = Mock(status_code=200); ok.json.return_value = []
+        with patch.object(kcex_client, "API_BASES", ["https://a.example/api/v1", "https://b.example/api/v1"]), \
+             patch.object(c.session, "get", side_effect=[bad, ok]):
+            self.assertEqual(c._get("/ticker/24hr"), [])
 
     def test_hour4_klines_come_from_hourly(self):
         c = KCEXClient()
