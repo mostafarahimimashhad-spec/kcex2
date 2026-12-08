@@ -27,7 +27,6 @@ class T(unittest.TestCase):
         self.assertTrue(zones(h, make(120, 14400, 100, 0, 3, 6), 0.5))
 
     def test_analyze_invariants(self):
-        found = 0
         for drift in (0.2, 0.4, -0.2, -0.4):
             for amp in (2, 3, 5):
                 for off in range(0, 40, 3):
@@ -37,12 +36,10 @@ class T(unittest.TestCase):
                     setup, reason = analyze(c15, c1, c4)
                     self.assertTrue(setup is not None or reason)
                     if setup:
-                        found += 1
                         s = 1 if setup["direction"] == LONG else -1
                         self.assertGreater((setup["tp"] - setup["entry"]) * s, 0)
                         self.assertGreater((setup["entry"] - setup["sl"]) * s, 0)
                         self.assertGreaterEqual(setup["rr"], config.MIN_RR)
-        print("signals found in synthetic grid:", found)
 
     def test_short_data(self):
         self.assertEqual(analyze([], [], [])[1], "no_data")

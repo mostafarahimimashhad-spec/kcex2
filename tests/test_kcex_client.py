@@ -26,6 +26,26 @@ class ClientTests(unittest.TestCase):
         self.assertEqual(rows[0]["time"], 1700000000.0)
         self.assertEqual(rows[1]["close"], 2.5)
 
+    def test_parse_idx_timestamp_in_dict_rows(self):
+        rows = parse_klines([{"idx": 1700000000000, "open": "1", "high": "2",
+                              "low": "0.5", "close": "1.5", "vol": "10"}])
+        self.assertEqual(rows[0]["time"], 1700000000.0)
+        self.assertEqual(rows[0]["volume"], 10.0)
+
+    def test_http_403_tries_second_configured_kcex_host(self):
+        from unittest.mock import Mock, call
+        import kcex_client
+        c = KCEXClient()
+        denied = Mock(status_code=403)
+        ok = Mock(status_code=200)
+        ok.json.return_value = {"success": True, "data": []}
+        with patch.object(kcex_client, "API_BASES", ["https://first.example/fapi/v1", "https://second.example/api/v1"]), \
+             patch.object(c.session, "get", side_effect=[denied, ok]) as get:
+            result = c._get("/contract/ticker")
+        self.assertEqual(result, {"success": True, "data": []})
+        self.assertEqual(get.call_args_list[0].args[0], "https://first.example/fapi/v1/contract/ticker")
+        self.assertEqual(get.call_args_list[1].args[0], "https://second.example/api/v1/contract/ticker")
+
     def test_aggregate_4h(self):
         rows = hour_rows(12, start=14400 * 100)  # three full 4h buckets
         out = aggregate_4h(rows)
