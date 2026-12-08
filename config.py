@@ -52,8 +52,6 @@ LONG_EXTREME_CHANGE_PCT = env_float("LONG_EXTREME_CHANGE_PCT", 100.0)
 SHORT_EXTREME_CHANGE_PCT = env_float("SHORT_EXTREME_CHANGE_PCT", -50.0)
 KLINE_LIMIT = env_int("KLINE_LIMIT", 220)
 HTTP_TIMEOUT_SECONDS = env_int("HTTP_TIMEOUT_SECONDS", 18)
-# Backward-compatible names used by the public client and Telegram sender.
-HTTP_TIMEOUT = HTTP_TIMEOUT_SECONDS
 REQUEST_DELAY_SECONDS = env_float("REQUEST_DELAY_SECONDS", 0.15)
 TELEGRAM_SEND_DELAY_SECONDS = env_float("TELEGRAM_SEND_DELAY_SECONDS", 0.35)
 # Status report to Telegram when no signal was sent for this many hours (0 = off).
@@ -125,18 +123,6 @@ MIN_15M_VOLUME_RATIO = env_float("MIN_15M_VOLUME_RATIO", 1.15)
 LIMIT_MIN_DISTANCE_ATR = env_float("LIMIT_MIN_DISTANCE_ATR", 0.15)
 LIMIT_MAX_DISTANCE_ATR = env_float("LIMIT_MAX_DISTANCE_ATR", 1.20)
 LIMIT_ENTRY_BUFFER_ATR = env_float("LIMIT_ENTRY_BUFFER_ATR", 0.10)
-
-# Compatibility settings for strategy.py and scripts retained in this checkout.
-# Keep these aliases in one place so older modules use the current thresholds.
-MIN_LEVEL_SCORE = env_float("MIN_LEVEL_SCORE", 2.0)
-NEAR_ATR = env_float("NEAR_ATR", 0.35)
-LIMIT_MAX_ATR = env_float("LIMIT_MAX_ATR", LIMIT_MAX_DISTANCE_ATR)
-LIMIT_OFFSET_ATR = env_float("LIMIT_OFFSET_ATR", LIMIT_ENTRY_BUFFER_ATR)
-SL_BUFFER_ATR = env_float("SL_BUFFER_ATR", STOP_STRUCTURE_BUFFER_ATR)
-MIN_RISK_PCT = env_float("MIN_RISK_PCT", 0.5)
-MAX_RISK_PCT = env_float("MAX_RISK_PCT", MAX_STOP_RISK_PCT)
-MIN_RR = env_float("MIN_RR", MIN_TP1_ROOM_R)
-MIN_TURNOVER_USDT = env_float("MIN_TURNOVER_USDT", MIN_24H_TURNOVER_USDT)
 MAX_EMA20_EXTENSION_ATR = env_float("MAX_EMA20_EXTENSION_ATR", 3.80)
 REQUIRE_1H_TREND = env_bool("REQUIRE_1H_TREND", False)
 REQUIRE_5M_CONFIRMATION = env_bool("REQUIRE_5M_CONFIRMATION", False)
