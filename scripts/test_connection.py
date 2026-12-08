@@ -11,6 +11,7 @@ c = KCEXClient()
 print("API bases:", config.API_BASES)
 tickers = c.tickers()
 big = [t for t in tickers if t["turnover"] >= config.MIN_TURNOVER_USDT]
+print("data source:", tickers[0]["price_source"])
 print(f"tickers={len(tickers)} with 24h turnover >= {config.MIN_TURNOVER_USDT:,.0f}: {len(big)}")
 h1, h4 = c.klines_1h_4h("BTCUSDT", 200, 120)
 c15 = c.klines("BTCUSDT", "Min15", 120)
