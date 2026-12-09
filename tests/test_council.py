@@ -108,15 +108,22 @@ class PipelineTests(unittest.TestCase):
         self.assertIsNone(cand)
         self.assertEqual(reason, "excluded_symbol")
 
-    def test_turnover_below_10m_is_rejected(self):
+    def test_turnover_below_configured_minimum_is_rejected(self):
         c5, c15, c1h = market(0.0025)
-        cand, reason, _ = evaluate_symbol("TESTUSDT", self._ticker(c15, 9_999_999.0), c5, c15, c1h, {}, None)
+        minimum = float(config.MIN_24H_TURNOVER_USDT)
+        cand, reason, _ = evaluate_symbol(
+            "TESTUSDT", self._ticker(c15, max(0.0, minimum - 1.0)),
+            c5, c15, c1h, {}, None,
+        )
         self.assertIsNone(cand)
         self.assertEqual(reason, "below_turnover")
 
-    def test_turnover_at_10m_passes_the_turnover_gate(self):
+    def test_turnover_at_configured_minimum_passes_the_turnover_gate(self):
         c5, c15, c1h = market(0.0005, seed=1)
-        cand, reason, detail = evaluate_symbol("TESTUSDT", self._ticker(c15, 10_000_000.0), c5, c15, c1h, {}, None)
+        minimum = float(config.MIN_24H_TURNOVER_USDT)
+        cand, reason, detail = evaluate_symbol(
+            "TESTUSDT", self._ticker(c15, minimum), c5, c15, c1h, {}, None,
+        )
         self.assertNotEqual(reason, "below_turnover", detail)
 
     def test_candidate_carries_both_council_parts(self):
