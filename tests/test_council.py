@@ -170,3 +170,29 @@ class PipelineTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ConfiguredQualityGateTests(unittest.TestCase):
+    def test_early_gate_uses_configured_fast_and_htf_thresholds(self):
+        from pipeline import _early_gate_reason
+        old_fast = config.EARLY_FAST_MIN_PCT
+        old_htf = config.EARLY_HTF_MAX_OPPOSE_PCT
+        try:
+            config.EARLY_FAST_MIN_PCT = 55.0
+            config.EARLY_HTF_MAX_OPPOSE_PCT = 50.0
+            self.assertEqual(_early_gate_reason(54.9, 20.0), "early_rejected")
+            self.assertEqual(_early_gate_reason(70.0, 50.1), "htf_opposed_rejected")
+            self.assertIsNone(_early_gate_reason(55.0, 50.0))
+        finally:
+            config.EARLY_FAST_MIN_PCT = old_fast
+            config.EARLY_HTF_MAX_OPPOSE_PCT = old_htf
+
+    def test_minimum_quality_score_is_enforced(self):
+        from pipeline import _quality_gate_reason
+        old_min = config.MIN_QUALITY_SCORE
+        try:
+            config.MIN_QUALITY_SCORE = 66.0
+            self.assertEqual(_quality_gate_reason(65.99), "quality_score_rejected")
+            self.assertIsNone(_quality_gate_reason(66.0))
+        finally:
+            config.MIN_QUALITY_SCORE = old_min
