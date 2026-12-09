@@ -645,7 +645,7 @@ def main() -> int:
     parser.add_argument("--refresh", action="store_true", help="redownload historical OHLCV even when cached")
     parser.add_argument("--request-delay", type=float, default=0.11)
     parser.add_argument("--min-coverage", type=float, default=98.0,
-                        help="minimum fraction of expected 5m bars required to include a symbol")
+                        help="minimum fraction of expected 5m bars inside the requested test window (default: 98)")
     args = parser.parse_args()
 
     if args.days < 30:
@@ -675,14 +675,26 @@ def main() -> int:
                                          session, refresh=args.refresh, request_delay=args.request_delay)
             datasets[symbol] = series
             quote_volume_estimated = quote_volume_estimated or bool(info.get("quote_volume_estimated"))
-            expected = max(1, (end_ts - data_start) // BAR_SECONDS)
+            # Measure the advertised backtest window separately from the
+            # indicator pre-roll. Missing pre-roll candles must not dilute the
+            # 365-day test-window coverage percentage.
+            expected = max(1, (end_ts - start_ts) // BAR_SECONDS)
+            core_bars = sum(1 for t in series.times if start_ts <= int(t) < end_ts)
+            core_coverage = core_bars / expected * 100.0
+            warmup_bars = sum(1 for t in series.times if int(t) < start_ts)
             coverage[symbol] = {
                 **info, "bars": len(series), "expected_bars": expected,
-                "coverage_pct": round(len(series) / expected * 100.0, 2),
+                "test_window_bars": core_bars,
+                "warmup_bars": warmup_bars,
+                "coverage_pct": round(core_coverage, 2),
+                "download_coverage_pct_including_warmup": round(
+                    len(series) / max(1, (end_ts - data_start) // BAR_SECONDS) * 100.0, 2),
                 "first_utc": _fmt_ts(series.times[0]), "last_utc": _fmt_ts(series.times[-1]),
                 "gaps": series.gap_count(),
             }
-            print(f"[{number}/{len(symbols)}] {symbol}: {len(series):,} bars | {coverage[symbol]['coverage_pct']:.1f}% | requests={info['requests']}")
+            print(f"[{number}/{len(symbols)}] {symbol}: {core_bars:,}/{expected:,} test bars | "
+                  f"{coverage[symbol]['coverage_pct']:.1f}% core coverage | "
+                  f"warmup={warmup_bars:,} bars | requests={info['requests']}")
         except Exception as exc:
             coverage[symbol] = {"error": f"{type(exc).__name__}: {exc}"}
             print(f"[{number}/{len(symbols)}] SKIP {symbol}: {exc}")
@@ -694,23 +706,27 @@ def main() -> int:
     # to contribute only a few weeks to a purported one-year result.
     eligible: dict[str, CandleSeries] = {}
     for symbol, series in datasets.items():
-        expected = max(1, (end_ts - data_start) // BAR_SECONDS)
-        coverage_pct = len(series) / expected * 100.0
-        full_start = int(series.times[0]) <= data_start + 24 * 3600
-        full_end = int(series.times[-1]) + BAR_SECONDS >= end_ts - 24 * 3600
-        enough_warmup = len(series) >= 220 * 12 + 288
-        if coverage_pct >= args.min_coverage and full_start and full_end and enough_warmup:
+        expected = max(1, (end_ts - start_ts) // BAR_SECONDS)
+        core_bars = sum(1 for t in series.times if start_ts <= int(t) < end_ts)
+        coverage_pct = core_bars / expected * 100.0
+        # Do not impose a separate 24h first/last-candle gate: it conflicts
+        # with the explicit coverage threshold and was excluding every symbol
+        # even when the requested 365-day window had >=98% real candles.
+        # Missing bars remain missing; Replay joins on timestamps and never
+        # synthesizes OHLCV. The report exposes the exact core-window count.
+        enough_history = len(series) >= 220 * 12 + 288
+        if coverage_pct >= args.min_coverage and enough_history:
             eligible[symbol] = series
         else:
             coverage[symbol]["excluded_from_replay"] = True
             coverage[symbol]["exclusion_reason"] = (
-                f"coverage={coverage_pct:.2f}% (required {args.min_coverage:.2f}%), "
-                f"full_start={full_start}, full_end={full_end}, warmup={enough_warmup}"
+                f"test_window_coverage={coverage_pct:.2f}% (required {args.min_coverage:.2f}%), "
+                f"minimum_history={enough_history}"
             )
             print(f"EXCLUDE {symbol}: {coverage[symbol]['exclusion_reason']}")
     datasets = eligible
     if not datasets:
-        print("No symbols meet the near-full-history requirement. Lower --min-coverage or select older contracts.", file=sys.stderr)
+        print("No symbols meet the test-window history requirement. Check core-window coverage and available contracts.", file=sys.stderr)
         return 2
     replay = Replay(datasets, start_ts, end_ts, scan_bars=args.scan_bars,
                     quote_volume_estimated=quote_volume_estimated)
