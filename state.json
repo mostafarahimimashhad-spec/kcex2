@@ -109,12 +109,12 @@
       "entry": 54.138,
       "sl": 54.467999999999996,
       "sl_initial": 54.467999999999996,
-      "status": "pending",
+      "status": "open",
       "tp_hit": 0,
       "created_at": 1796812694.9243512,
-      "activated_at": null,
-      "checked_until": 1796813130.362463,
-      "rev": 1796813130.362463,
+      "activated_at": 1796816381.1843536,
+      "checked_until": 1796816381.1843536,
+      "rev": 1796816381.1843536,
       "closed_at": null,
       "result": null,
       "exit_price": null,
@@ -131,30 +131,32 @@
       "entry": 306.02,
       "sl": 307.5501,
       "sl_initial": 307.5501,
-      "status": "open",
+      "status": "closed",
       "tp_hit": 0,
       "created_at": 1796812695.7239473,
       "activated_at": 1796812695.7239473,
-      "checked_until": 1796813130.362463,
-      "rev": 1796813130.362463,
-      "closed_at": null,
-      "result": null,
-      "exit_price": null,
+      "checked_until": 1796812695.7239473,
+      "rev": 1796816381.1843536,
+      "closed_at": 1796816381.1843536,
+      "result": "SL",
+      "exit_price": 307.5501,
       "batch_id": "B1796812642037",
       "tp1": 304.4899,
       "tp2": 303.26581999999996,
-      "tp3": 302.04173999999995
+      "tp3": 302.04173999999995,
+      "logged": true
     }
   },
   "stats": {
-    "sl": 1
+    "sl": 2
   },
   "active_batch_id": "B1796812642037",
   "schema_version": 4,
-  "last_scan_at": 1796813116.1559148,
-  "updated_at": 1796813130,
+  "last_scan_at": 1796816366.33205,
+  "updated_at": 1796816383,
   "sl_lock": {
-    "CRCLSTOCKUSDT": 1796771348.6921434
+    "CRCLSTOCKUSDT": 1796771348.6921434,
+    "AVGOSTOCKUSDT": 1796821782.5725527
   },
   "pause_until": 0.0,
   "news_intelligence": {
@@ -960,6 +962,6 @@
     "headline_count": 87
   },
   "last_signal_or_heartbeat_at": 1796798966.397811,
-  "loss_streak": 1,
+  "loss_streak": 2,
   "last_completed_batch_id": "B1796759417261"
 }
