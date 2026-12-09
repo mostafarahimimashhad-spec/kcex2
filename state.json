@@ -25,57 +25,59 @@
   },
   "open_interest": {
     "BTCUSDT": 855500723.0,
-    "ETHUSDT": 49512421.0,
-    "ZECUSDT": 11915449.0,
-    "SOXLUSDT": 48495398.0,
-    "SOLUSDT": 24181220.0,
-    "SKHYNIXSTOCKUSDT": 8129044.0,
-    "XAUUSDT": 102641259.0,
-    "SILVERUSDT": 175072009.0,
-    "MUSTOCKUSDT": 13390146.0,
-    "NVIDIAUSDT": 24416301.0,
-    "XRPUSDT": 81118107.0,
-    "SNDKSTOCKUSDT": 76763155.0,
-    "XAUTUSDT": 69760971.0,
-    "ZETAUSDT": 11149453.0,
-    "SOXSUSDT": 241234.0,
-    "USOILUSDT": 35364105.0,
-    "ANTHROPICUSDT": 521484824.0,
-    "UKOILUSDT": 49073521.0,
-    "SKHYSTOCKUSDT": 6876471.0,
-    "TESLAUSDT": 2225797.0,
-    "SPCXSTOCKUSDT": 8440971.0,
-    "NEARUSDT": 6641992.0,
-    "SNXXUSDT": 2181900.0,
-    "INTCSTOCKUSDT": 16539236.0,
-    "STRKUSDT": 121686663.0,
-    "CRCLSTOCKUSDT": 20723024.0,
-    "WLDUSDT": 34738767.0,
-    "SAMSUNGSTOCKUSDT": 2221730.0,
-    "SPYUSDT": 17324139.0,
-    "KORUUSDT": 235699905.0,
-    "HYPEUSDT": 6795691.0,
-    "PEPEUSDT": 887243.0,
-    "DOGEUSDT": 4011133.0,
-    "LINKUSDT": 19127325.0,
+    "ETHUSDT": 51063817.0,
+    "ZECUSDT": 14222173.0,
+    "SOXLUSDT": 54287709.0,
+    "SOLUSDT": 23322537.0,
+    "SKHYNIXSTOCKUSDT": 14758114.0,
+    "XAUUSDT": 105081641.0,
+    "SILVERUSDT": 178339623.0,
+    "MUSTOCKUSDT": 14854651.0,
+    "NVIDIAUSDT": 25113018.0,
+    "XRPUSDT": 84707210.0,
+    "SNDKSTOCKUSDT": 98986510.0,
+    "XAUTUSDT": 64135372.0,
+    "ZETAUSDT": 9537416.0,
+    "SOXSUSDT": 225582.0,
+    "USOILUSDT": 36687826.0,
+    "ANTHROPICUSDT": 525190386.0,
+    "UKOILUSDT": 49044702.0,
+    "SKHYSTOCKUSDT": 6262165.0,
+    "TESLAUSDT": 1980062.0,
+    "SPCXSTOCKUSDT": 8457323.0,
+    "NEARUSDT": 7015827.0,
+    "SNXXUSDT": 1668142.0,
+    "INTCSTOCKUSDT": 14804797.0,
+    "STRKUSDT": 125999174.0,
+    "CRCLSTOCKUSDT": 18510345.0,
+    "WLDUSDT": 39567584.0,
+    "SAMSUNGSTOCKUSDT": 2011821.0,
+    "SPYUSDT": 17820964.0,
+    "KORUUSDT": 202959239.0,
+    "HYPEUSDT": 6895651.0,
+    "PEPEUSDT": 883561.0,
+    "DOGEUSDT": 4077325.0,
+    "LINKUSDT": 22504867.0,
     "BLESSUSDT": 88388972.0,
-    "EWYUSDT": 1206100.0,
-    "GOOGLSTOCKUSDT": 2658992.0,
-    "AVGOSTOCKUSDT": 1123829.0,
-    "ENAUSDT": 12156095.0,
-    "RIVERUSDT": 45400565.0,
-    "ARBUSDT": 75692064.0,
-    "MSTRSTOCKUSDT": 11402867.0,
-    "SUIUSDT": 76487012.0,
-    "MUUUSDT": 930298684.0,
-    "QQQSTOCKUSDT": 1642368.0,
-    "NBISSTOCKUSDT": 6657651.0,
-    "TAOUSDT": 26294793.0,
-    "EDENUSDT": 23312688.0,
-    "XLMUSDT": 6969284.0,
-    "NAS100USDT": 72086707.0,
-    "ADAUSDT": 171943975.0,
-    "AAVEUSDT": 7713433.0
+    "EWYUSDT": 1040508.0,
+    "GOOGLSTOCKUSDT": 3032470.0,
+    "AVGOSTOCKUSDT": 1565039.0,
+    "ENAUSDT": 12675096.0,
+    "RIVERUSDT": 45598084.0,
+    "ARBUSDT": 84989149.0,
+    "MSTRSTOCKUSDT": 11904179.0,
+    "SUIUSDT": 76636098.0,
+    "MUUUSDT": 526951306.0,
+    "QQQSTOCKUSDT": 2188522.0,
+    "NBISSTOCKUSDT": 6676537.0,
+    "TAOUSDT": 25677988.0,
+    "EDENUSDT": 25000360.0,
+    "XLMUSDT": 6783980.0,
+    "NAS100USDT": 67064242.0,
+    "ADAUSDT": 167897779.0,
+    "AAVEUSDT": 7713433.0,
+    "ALUMINUMUSDT": 5639396.0,
+    "TSMSTOCKUSDT": 462238.0
   },
   "tracked_signals": {
     "CRCLSTOCKUSDT:LONG:1796759469709": {
@@ -109,19 +111,20 @@
       "entry": 54.138,
       "sl": 54.467999999999996,
       "sl_initial": 54.467999999999996,
-      "status": "open",
+      "status": "closed",
       "tp_hit": 0,
       "created_at": 1796812694.9243512,
       "activated_at": 1796816381.1843536,
-      "checked_until": 1796818792.4686391,
-      "rev": 1796818792.4686391,
-      "closed_at": null,
-      "result": null,
-      "exit_price": null,
+      "checked_until": 1796817614.2610226,
+      "rev": 1796820415.7269514,
+      "closed_at": 1796820415.7269514,
+      "result": "SL",
+      "exit_price": 54.467999999999996,
       "batch_id": "B1796812642037",
       "tp1": 53.808,
       "tp2": 53.544000000000004,
-      "tp3": 53.28
+      "tp3": 53.28,
+      "logged": true
     },
     "AVGOSTOCKUSDT:SHORT:1796812695723": {
       "symbol": "AVGOSTOCKUSDT",
@@ -148,25 +151,89 @@
     }
   },
   "stats": {
-    "sl": 2
+    "sl": 3
   },
-  "active_batch_id": "B1796812642037",
+  "active_batch_id": null,
   "schema_version": 4,
-  "last_scan_at": 1796818777.917299,
-  "updated_at": 1796818792,
+  "last_scan_at": 1796820401.5466917,
+  "updated_at": 1796820470,
   "sl_lock": {
     "CRCLSTOCKUSDT": 1796771348.6921434,
-    "AVGOSTOCKUSDT": 1796821782.5725527
+    "AVGOSTOCKUSDT": 1796821782.5725527,
+    "INTCSTOCKUSDT": 1796825815.8895812
   },
   "pause_until": 0.0,
   "news_intelligence": {
-    "fetched_at": 1796812656.0326605,
+    "fetched_at": 1796820417.5740001,
     "items": [
       {
         "source": "CoinDesk",
         "category": "news",
         "trust": 0.78,
-        "title": "Bitcoin 'implied volatility' retreats from a panic spike to 170%",
+        "title": "The Economist asks if bitcoin is dead. Its record says otherwise",
+        "summary": "",
+        "url": "https://www.coindesk.com/daybook-us/2026/12/09/the-economist-asks-if-bitcoin-is-dead-its-record-says-otherwise",
+        "published_at": 1796819159.0
+      },
+      {
+        "source": "CoinDesk",
+        "category": "news",
+        "trust": 0.78,
+        "title": "Polymarket's $1 billion raise stalls as Kalshi widens lead and regulatory risks mount",
+        "summary": "",
+        "url": "https://www.coindesk.com/business/2026/12/09/polymarket-s-usd1-billion-raise-stalls-as-kalshi-widens-lead-and-regulatory-risks-mount",
+        "published_at": 1796819069.0
+      },
+      {
+        "source": "Decrypt",
+        "category": "news",
+        "trust": 0.7,
+        "title": "Binance Hack Pushed Crypto 'Up the Agenda,' Says Global Watchdog FATF",
+        "summary": "FATF President Giles Thomson said the watchdog has launched a \"short, sharp review\" of countries yet to implement its crypto standard.",
+        "url": "https://decrypt.co/384859/binance-hack-pushed-crypto-up-the-agenda-says-global-watchdog-fatf",
+        "published_at": 1796817960.0
+      },
+      {
+        "source": "CoinDesk",
+        "category": "news",
+        "trust": 0.78,
+        "title": "With U.S. rate increase priced in, crypto markets brace for Fed’s 2027 outlook",
+        "summary": "",
+        "url": "https://www.coindesk.com/markets/2026/12/09/with-u-s-rate-increase-priced-in-crypto-markets-brace-for-fed-s-2027-outlook",
+        "published_at": 1796817249.0
+      },
+      {
+        "source": "CoinDesk",
+        "category": "news",
+        "trust": 0.78,
+        "title": "Bitcoin institutions unlikely to lead quantum-related coin freeze, says privacy expert",
+        "summary": "",
+        "url": "https://www.coindesk.com/markets/2026/12/09/bitcoin-institutions-unlikely-to-lead-quantum-related-coin-freeze-says-privacy-expert",
+        "published_at": 1796814562.0
+      },
+      {
+        "source": "Cointelegraph",
+        "category": "news",
+        "trust": 0.72,
+        "title": "Bitcoin’s realized price fell for a month before crash to $40.8K",
+        "summary": "Bitcoin’s realized price began falling in early November, a month before BTC plunged to its lowest level in nearly three years.",
+        "url": "https://cointelegraph.com/markets/bitcoins-realized-price-fell-month-before-crash?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
+        "published_at": 1796814316.0
+      },
+      {
+        "source": "Cointelegraph",
+        "category": "news",
+        "trust": 0.72,
+        "title": "Hyperliquid weekly fees hit record $39M as HYPE price falls",
+        "summary": "Hyperliquid generated a record $39 million in weekly fees despite a broader crypto market sell-off that dragged its native HYPE token down nearly 10% over seven days.",
+        "url": "https://cointelegraph.com/news/hyperliquid-fees-record-hype-price-decline?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
+        "published_at": 1796813463.0
+      },
+      {
+        "source": "CoinDesk",
+        "category": "news",
+        "trust": 0.78,
+        "title": "Bitcoin 'implied volatility' cools after a panic spike to 170%",
         "summary": "",
         "url": "https://www.coindesk.com/markets/2026/12/09/bitcoin-implied-volatility-retreats-from-a-panic-spike-to-170",
         "published_at": 1796811675.0
@@ -604,24 +671,6 @@
         "published_at": 1796735742.0
       },
       {
-        "source": "CoinDesk",
-        "category": "news",
-        "trust": 0.78,
-        "title": "Inside Bitcoin developers' new plan to protect BTC if its signatures are broken",
-        "summary": "",
-        "url": "https://www.coindesk.com/tech/2026/12/08/inside-bitcoin-developers-new-plan-to-protect-btc-if-its-signatures-are-broken",
-        "published_at": 1796734156.0
-      },
-      {
-        "source": "CoinDesk",
-        "category": "news",
-        "trust": 0.78,
-        "title": "Live updates: Bitcoin rises from lows as Anthropic bans Claude from working on cryptography break",
-        "summary": "",
-        "url": "https://www.coindesk.com/tech/2026/12/08/live-updates-bitcoin-holding-near-usd47-000-as-quantum-upgrade-proposal-gets-debated",
-        "published_at": 1796733847.0
-      },
-      {
         "source": "Cointelegraph",
         "category": "news",
         "trust": 0.72,
@@ -629,24 +678,6 @@
         "summary": "Partners can now integrate EURqi into their systems as Qivalis tests issuance and redemption ahead of public listings planned for early 2027.",
         "url": "https://cointelegraph.com/news/qivalis-euro-stablecoin-rollout-ethereum-partners?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
         "published_at": 1796733191.0
-      },
-      {
-        "source": "CoinDesk",
-        "category": "news",
-        "trust": 0.78,
-        "title": "UBS taps Galaxy to help wealth clients shift crypto holdings into ETPs",
-        "summary": "",
-        "url": "https://www.coindesk.com/business/2026/12/08/ubs-taps-galaxy-to-help-wealth-clients-shift-crypto-holdings-into-etps",
-        "published_at": 1796733000.0
-      },
-      {
-        "source": "CoinDesk",
-        "category": "news",
-        "trust": 0.78,
-        "title": "Bitcoin and the dollar are scrapping their usual fourth-quarter playbooks",
-        "summary": "",
-        "url": "https://www.coindesk.com/daybook-us/2026/12/08/bitcoin-and-the-dollar-are-scrapping-their-usual-fourth-quarter-playbooks",
-        "published_at": 1796732100.0
       },
       {
         "source": "Cointelegraph",
@@ -757,15 +788,6 @@
         "published_at": 1796700163.0
       },
       {
-        "source": "Cointelegraph",
-        "category": "news",
-        "trust": 0.72,
-        "title": "Tornado Cash bleeds $44M after Ethereum’s cryptography warning",
-        "summary": "Chainalysis said the crypto mixer is experiencing its largest and most sustained outflows since it was sanctioned by the US Treasury in 2022.",
-        "url": "https://cointelegraph.com/news/tornado-cash-bleeds-44m-after-ethereums-cryptography-warning?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
-        "published_at": 1796691461.0
-      },
-      {
         "source": "Ethereum Blog",
         "category": "official",
         "trust": 0.95,
@@ -782,15 +804,6 @@
         "summary": "An early miner could move more than $1 billion in Bitcoin, according to Galaxy, as separate research shows only 9.7% of recently reactivated dormant coins reached identified cryptocurrency exchange wallets.",
         "url": "https://decrypt.co/384774/bitcoin-og-craig-wright-fraud-moves-714-million-dormant-btc",
         "published_at": 1796682663.0
-      },
-      {
-        "source": "Cointelegraph",
-        "category": "news",
-        "trust": 0.72,
-        "title": "Bitcoin treasury firms split on strategy amid market downturn",
-        "summary": "Strive and Strategy bought more Bitcoin, while Smarter Web sold BTC to repay debt and Metaplanet scrapped its year-end accumulation target.",
-        "url": "https://cointelegraph.com/news/bitcoin-treasury-firms-split-strategy-market-downturn?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
-        "published_at": 1796681901.0
       },
       {
         "source": "Decrypt",
@@ -935,15 +948,6 @@
         "summary": "Amazon Ergo is a 1.1-trillion-parameter open-weights AI model for software engineering and AI agents. Here's how it works and what it can do.",
         "url": "https://decrypt.co/resources/what-is-amazon-ergo-the-open-weights-ai-model-built-for-coding",
         "published_at": 1796565662.0
-      },
-      {
-        "source": "Decrypt",
-        "category": "news",
-        "trust": 0.7,
-        "title": "AI-Found Cryptography Weaknesses Not an 'Immediate Threat,' Say Anthropic and OpenAI",
-        "summary": "The AI firms say their discoveries don't affect post-quantum standards, as Bitcoin holders lock in a record $9 billion in losses in two days.",
-        "url": "https://decrypt.co/384652/ai-found-cryptography-weaknesses-not-an-immediate-threat-say-anthropic-and-openai",
-        "published_at": 1796557078.0
       }
     ],
     "fear_greed": {
@@ -952,8 +956,8 @@
       "timestamp": 1796774400
     },
     "source_errors": [
-      "Coinbase Blog:HTTPError",
       "Solana News:HTTPError",
+      "Coinbase Blog:HTTPError",
       "Reddit CryptoCurrency:HTTPError",
       "Reddit Bitcoin:HTTPError",
       "Reddit Ethereum:HTTPError"
@@ -961,7 +965,7 @@
     "feed_count": 9,
     "headline_count": 87
   },
-  "last_signal_or_heartbeat_at": 1796798966.397811,
-  "loss_streak": 2,
-  "last_completed_batch_id": "B1796759417261"
+  "last_signal_or_heartbeat_at": 1796820470.017489,
+  "loss_streak": 3,
+  "last_completed_batch_id": "B1796812642037"
 }
