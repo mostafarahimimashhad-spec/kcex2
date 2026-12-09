@@ -1,0 +1,81 @@
+name: KCEX Quality 365-Day Backtest
+
+on:
+  workflow_dispatch:
+    inputs:
+      days:
+        description: "Historical test window in days"
+        required: true
+        default: "365"
+        type: choice
+        options:
+          - "365"
+          - "180"
+          - "90"
+      max_symbols:
+        description: "Maximum symbols from backtest_symbols.txt (0 = all)"
+        required: true
+        default: "15"
+        type: string
+      scan_bars:
+        description: "Scan every N completed 5m candles (3 = 15m, 1 = 5m)"
+        required: true
+        default: "3"
+        type: choice
+        options:
+          - "3"
+          - "1"
+
+permissions:
+  contents: read
+
+env:
+  MIN_24H_TURNOVER_USDT: "10000000"
+  MIN_WEIGHTED_DIRECTION_PCT: "55"
+  EARLY_FAST_MIN_PCT: "55"
+  EARLY_HTF_MAX_OPPOSE_PCT: "50"
+  MIN_QUALITY_SCORE: "66"
+  MAX_CANDIDATES_PER_SCAN: "180"
+  ALWAYS_SCAN_TOP_N: "80"
+  MAX_SIGNALS_PER_SCAN: "2"
+  MAX_LIMIT_SIGNALS_PER_SCAN: "1"
+  TRACK_MAX_HOURS: "2"
+  PENDING_LIMIT_MAX_HOURS: "2"
+
+jobs:
+  backtest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Setup Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Run unit tests
+        run: python -m unittest discover -s tests -v
+
+      - name: Download candles and replay 365-day strategy
+        run: >-
+          python backtest_365d.py
+          --days "${{ inputs.days }}"
+          --max-symbols "${{ inputs.max_symbols }}"
+          --scan-bars "${{ inputs.scan_bars }}"
+
+      - name: Upload backtest report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: kcex-quality-365d-backtest
+          path: backtest_365d_results/
+          if-no-files-found: warn
+          retention-days: 30
