@@ -31,7 +31,8 @@ jobs:
       TRACK_CHECK_INTERVAL_SECONDS: "300"
       FETCH_WORKERS: "3"
       MIN_24H_TURNOVER_USDT: "50000000"
-      MAX_SIGNALS_PER_SCAN: "3"
+      MAX_SIGNALS_PER_SCAN: "2"
+      TRACKING_ENABLED: "true"
       MAX_LIMIT_SIGNALS_PER_SCAN: "1"
       MIN_15M_VOLUME_RATIO: "1.15"
       TRACK_MAX_HOURS: "2"
@@ -72,7 +73,7 @@ jobs:
         run: python -u bot.py
 
       - name: Save bot state
-        if: ${{ !cancelled() }}
+        if: always()
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: python scripts/persist_github_state.py
