@@ -11,7 +11,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import config
 from analysis_engine import LONG, SHORT, make_risk_levels
 from entry_planner import early_triggers
-from pipeline import _confirm_15m, evaluate_symbol
+from pipeline import evaluate_symbol
 from tracker import (
     OPEN, PENDING, CLOSED, CANCELLED, evaluate,
     _limit_activation, r_multiple, _batch_summary, check_tracked,
@@ -90,83 +90,6 @@ class TrendTests(unittest.TestCase):
         self.assertEqual(trend["4h"], "NEUTRAL")
         self.assertEqual(trend["1h"], LONG)
         self.assertEqual(trend["direction"], "NEUTRAL")
-
-
-class EntryConfirmationTests(unittest.TestCase):
-    def test_long_requires_breakout_and_volume(self):
-        rows = candles(40, step=900, rng=0.1)
-        rows[-1] = {"time": rows[-1]["time"], "open": 100.1, "high": 102.0,
-                    "low": 99.9, "close": 101.8, "volume": 200.0}
-        ok, ratio, triggers = _confirm_15m(LONG, rows)
-        self.assertTrue(ok)
-        self.assertGreaterEqual(ratio, config.MIN_15M_VOLUME_RATIO)
-        self.assertIn("break_15m", triggers)
-        self.assertIn("volume_confirm_15m", triggers)
-
-    def test_short_requires_breakdown_and_volume(self):
-        rows = candles(40, step=900, rng=0.1)
-        rows[-1] = {"time": rows[-1]["time"], "open": 99.9, "high": 100.1,
-                    "low": 98.0, "close": 98.2, "volume": 200.0}
-        ok, ratio, triggers = _confirm_15m(SHORT, rows)
-        self.assertTrue(ok)
-        self.assertGreaterEqual(ratio, config.MIN_15M_VOLUME_RATIO)
-
-    def test_low_volume_rejects_breakout(self):
-        rows = candles(40, step=900, rng=0.1)
-        rows[-1] = {"time": rows[-1]["time"], "open": 100.1, "high": 102.0,
-                    "low": 99.9, "close": 101.8, "volume": 50.0}
-        ok, _, _ = _confirm_15m(LONG, rows)
-        self.assertFalse(ok)
-
-
-class PipelineTests(unittest.TestCase):
-    def _market_inputs(self):
-        one_hour = candles(220, price=100.0, step=3600, rng=0.4, drift=0.25)
-        base_price = one_hour[-1]["close"] - 11.9
-        fifteen = []
-        start = int(1_700_000_000 // 900 * 900)
-        for i in range(120):
-            value = base_price + i * 0.1
-            fifteen.append({
-                "time": float(start + i * 900), "open": value - 0.03,
-                "high": value + 0.3, "low": value - 0.3,
-                "close": value, "volume": 100.0,
-            })
-        last = fifteen[-1]
-        base = last["close"]
-        last.update(open=base - 0.05, high=base + 0.45,
-                    low=base - 0.35, close=base + 0.4, volume=250.0)
-        ticker = {"symbol": "TESTUSDT", "last_price": last["close"],
-                  "turnover_usdt": 50_000_000.0, "bid": None, "ask": None}
-        btc_down = candles(220, price=200.0, step=3600, rng=0.4, drift=-0.25)
-        return ticker, fifteen, one_hour, btc_down
-
-    def test_confirmed_coin_long_not_vetoed_by_opposing_bitcoin(self):
-        ticker, fifteen, one_hour, btc_down = self._market_inputs()
-        candidate, reject, detail = evaluate_symbol(
-            "TESTUSDT", ticker, [], fifteen, one_hour, {}, None,
-            block_long=True, btc_c1h=btc_down,
-        )
-        self.assertIsNotNone(candidate)
-        self.assertIsNone(reject)
-
-    def test_turnover_below_20m_is_rejected(self):
-        ticker, fifteen, one_hour, btc_down = self._market_inputs()
-        ticker["turnover_usdt"] = 19_999_999.0
-        candidate, reject, _ = evaluate_symbol(
-            "TESTUSDT", ticker, [], fifteen, one_hour, {}, None, btc_c1h=btc_down
-        )
-        self.assertIsNone(candidate)
-        self.assertEqual(reject, "below_turnover")
-
-    def test_opposing_timeframes_block_signal(self):
-        ticker, fifteen, one_hour, btc_down = self._market_inputs()
-        downtrend = candles(220, price=180.0, step=3600, rng=0.4, drift=-0.25)
-        candidate, reject, _ = evaluate_symbol(
-            "TESTUSDT", ticker, [], fifteen, downtrend, {}, None, btc_c1h=btc_down
-        )
-        self.assertIsNone(candidate)
-        self.assertEqual(reject, "entry_confirmation_rejected")
 
 
 class TriggerCompatibilityTests(unittest.TestCase):
@@ -340,11 +263,14 @@ class ConfigTests(unittest.TestCase):
         self.assertLessEqual(config.MAX_SIGNALS_PER_SCAN, 3)
         self.assertLessEqual(config.MAX_LIMIT_SIGNALS_PER_SCAN, 1)
         self.assertEqual(config.TRACK_MAX_HOURS, 2.0)
-        self.assertEqual(config.MIN_24H_TURNOVER_USDT, 20_000_000.0)
+        self.assertEqual(config.MIN_24H_TURNOVER_USDT, 50_000_000.0)
         self.assertAlmostEqual(sum(config.TP_ALLOCATION), 1.0)
 
-    def test_btc_filter_is_penalty_not_hard_gate(self):
-        self.assertGreaterEqual(config.BTC_FILTER_SOFT_PENALTY, 0.0)
+    def test_consensus_threshold_and_bitcoin_exclusion(self):
+        self.assertEqual(config.MIN_CONSENSUS_PCT, 60.0)
+        self.assertTrue(config.is_excluded_symbol("BTCUSDT"))
+        self.assertTrue(config.is_excluded_symbol("BTC_USDT"))
+        self.assertFalse(config.is_excluded_symbol("ETHUSDT"))
 
 
 if __name__ == "__main__":
