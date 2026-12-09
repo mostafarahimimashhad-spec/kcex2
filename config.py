@@ -68,9 +68,10 @@ REQUEST_DELAY_SECONDS = env_float("REQUEST_DELAY_SECONDS", 0.15)
 TELEGRAM_SEND_DELAY_SECONDS = env_float("TELEGRAM_SEND_DELAY_SECONDS", 0.35)
 # Status report to Telegram when no signal was sent for this many hours (0 = off).
 HEARTBEAT_HOURS = env_float("HEARTBEAT_HOURS", 3.0)
-# Quality-first batch limit: at most three signals are sent in one cycle.
-_raw_max_signals = env_int("MAX_SIGNALS_PER_SCAN", 3)
-MAX_SIGNALS_PER_SCAN = min(3, max(1, _raw_max_signals if _raw_max_signals > 0 else 3))
+# A signal period is limited to two choices. Discovery remains paused until
+# every signal in the current period has reached a terminal state.
+_raw_max_signals = env_int("MAX_SIGNALS_PER_SCAN", 2)
+MAX_SIGNALS_PER_SCAN = min(2, max(1, _raw_max_signals if _raw_max_signals > 0 else 2))
 MAX_LIMIT_SIGNALS_PER_SCAN = min(1, max(0, env_int("MAX_LIMIT_SIGNALS_PER_SCAN", 1)))
 SIGNAL_COOLDOWN_MINUTES = env_int("SIGNAL_COOLDOWN_MINUTES", 90)
 # The workflow wakes every 5m; new market discovery runs at most every 4 minutes.

@@ -1,6 +1,7 @@
 """Deterministic quality ranking and per-batch signal caps."""
 from __future__ import annotations
 
+import math
 from typing import Any
 
 
@@ -15,6 +16,12 @@ def rank_entry_options(signal_candidates: list[dict[str, Any]]) -> list[dict[str
         }]
         for option in options:
             if not isinstance(option, dict) or not isinstance(option.get("risk"), dict):
+                continue
+            try:
+                tp1 = float(option["risk"].get("tp1"))
+            except (TypeError, ValueError):
+                continue
+            if not math.isfinite(tp1) or tp1 <= 0:
                 continue
             item = dict(candidate)
             item["entry_type"] = str(option.get("entry_type", "MARKET")).upper()
@@ -36,13 +43,13 @@ def rank_entry_options(signal_candidates: list[dict[str, Any]]) -> list[dict[str
 
 def select_ranked_options(
     ranked_options: list[dict[str, Any]],
-    max_signals: int = 3,
+    max_signals: int = 2,
     max_limits: int = 1,
     max_same_direction: int = 3,
     open_by_direction: dict[str, int] | None = None,
 ) -> tuple[list[dict[str, Any]], int]:
-    """Select unique symbols, capped at 3 total and 1 pending limit per batch."""
-    total_cap = min(3, max(0, int(max_signals)))
+    """Select unique symbols, capped at 2 total and 1 pending limit per period."""
+    total_cap = min(2, max(0, int(max_signals)))
     limit_cap = min(1, max(0, int(max_limits)))
     direction_counts = dict(open_by_direction or {})
     selected: list[dict[str, Any]] = []

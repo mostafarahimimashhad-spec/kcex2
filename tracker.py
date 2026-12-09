@@ -7,6 +7,7 @@ not called by this module.
 """
 from __future__ import annotations
 
+import math
 import time
 from typing import Any
 
@@ -20,6 +21,52 @@ PENDING = "pending"
 CLOSED = "closed"
 CANCELLED = "cancelled"
 TERMINAL = {CLOSED, CANCELLED}
+
+
+def target_prices(record: dict[str, Any], direction: str | None = None) -> list[float]:
+    """Return the contiguous, valid target ladder; TP1 is mandatory."""
+    direction = str(direction or record.get("direction") or "").upper()
+    try:
+        entry = float(record.get("entry"))
+    except (TypeError, ValueError):
+        entry = 0.0
+
+    targets: list[float] = []
+    for index in (1, 2, 3):
+        raw = record.get(f"tp{index}")
+        if raw in (None, ""):
+            break
+        try:
+            value = float(raw)
+        except (TypeError, ValueError):
+            break
+        if not math.isfinite(value) or value <= 0:
+            break
+        previous = targets[-1] if targets else entry
+        if direction == LONG and value <= previous:
+            break
+        if direction == SHORT and value >= previous:
+            break
+        if direction not in (LONG, SHORT) and targets and abs(value - previous) <= 1e-12:
+            break
+        targets.append(value)
+    return targets
+
+
+def target_allocations(count: int) -> tuple[float, ...]:
+    """Allocate all size across the available targets, keeping TP1 at 40% when possible."""
+    count = max(0, min(3, int(count)))
+    if count == 0:
+        return ()
+    if count == 1:
+        return (1.0,)
+    if count == 2:
+        return (0.40, 0.60)
+    allocations = tuple(float(value) for value in config.TP_ALLOCATION)
+    if len(allocations) != 3 or any(value < 0 for value in allocations) or sum(allocations) <= 0:
+        return (0.40, 0.30, 0.30)
+    total = sum(allocations)
+    return tuple(value / total for value in allocations)
 
 
 def _fmt(value: float) -> str:
@@ -48,18 +95,36 @@ def add_tracked(state: dict[str, Any], symbol: str, api_symbol: str, direction: 
     tracked = state.setdefault("tracked_signals", {})
     now = time.time()
     entry_type = str(entry_type or "MARKET").upper()
+    direction = str(direction).upper()
     status = PENDING if entry_type == "LIMIT" else OPEN
+
+    try:
+        entry = float(risk["entry"])
+        stop = float(risk["sl"])
+    except (KeyError, TypeError, ValueError) as exc:
+        raise ValueError("signal requires valid entry and stop levels") from exc
+    targets = target_prices({**risk, "entry": entry}, direction)
+    if not targets:
+        raise ValueError("TP1 is mandatory and must be a valid directional target")
+    if not math.isfinite(entry) or entry <= 0 or not math.isfinite(stop) or stop <= 0:
+        raise ValueError("signal entry/stop must be finite positive prices")
+    if (direction == LONG and stop >= entry) or (direction == SHORT and stop <= entry):
+        raise ValueError("stop must be on the loss side of entry")
+
     key = track_key(symbol, direction, now)
-    tracked[key] = {
+    record = {
         "symbol": symbol, "api_symbol": api_symbol, "direction": direction,
-        "entry_type": entry_type, "entry": float(risk["entry"]),
-        "sl": float(risk["sl"]), "sl_initial": float(risk["sl"]),
-        "tp1": float(risk["tp1"]), "tp2": float(risk["tp2"]), "tp3": float(risk["tp3"]),
+        "entry_type": entry_type, "entry": entry,
+        "sl": stop, "sl_initial": stop,
         "status": status, "tp_hit": 0, "created_at": now,
         "activated_at": now if status == OPEN else None,
         "checked_until": now, "rev": now, "closed_at": None,
         "result": None, "exit_price": None, "batch_id": batch_id,
     }
+    for index, target in enumerate(targets, start=1):
+        record[f"tp{index}"] = target
+    tracked[key] = record
+
     # Never discard a live/pending record to satisfy the history size cap.
     if len(tracked) > config.MAX_TRACKED_SIGNALS:
         closed = sorted(
@@ -94,18 +159,17 @@ def _bump_stat(state: dict[str, Any], name: str) -> None:
 
 def stats_line(state: dict[str, Any]) -> str:
     stats = state.get("stats", {}) or {}
-    wins = int(stats.get("tp3", 0))
+    wins = int(stats.get("tp_win", stats.get("tp3", 0)))
     losses = int(stats.get("sl", 0))
     be = int(stats.get("be", 0))
     total = wins + losses + be
     if total == 0:
         return ""
-    return f"📈 آمار تجمعی: TP3={wins} | SL={losses} | خروج سربه‌سر/پله‌ای={be} | معاملات بسته={total}"
+    return f"📈 آمار تجمعی: تارگت نهایی={wins} | SL={losses} | خروج سربه‌سر/پله‌ای={be} | معاملات بسته={total}"
 
 
 def _is_multi_target(sig: dict[str, Any]) -> bool:
-    vals = [float(sig.get(f"tp{i}", 0.0)) for i in (1, 2, 3)]
-    return not (abs(vals[0] - vals[1]) <= 1e-12 and abs(vals[1] - vals[2]) <= 1e-12)
+    return len(target_prices(sig)) > 1
 
 
 def evaluate(sig: dict[str, Any], candles: list[dict[str, float]], now: float,
@@ -113,44 +177,31 @@ def evaluate(sig: dict[str, Any], candles: list[dict[str, float]], now: float,
     """Replay candles in order. When SL and TP are both touched, SL wins."""
     events: list[tuple[str, float, float]] = []
     direction = sig["direction"]
+    targets = target_prices(sig, direction)
+    if not targets:
+        return events
+
     start = float(sig.get("checked_until", sig.get("activated_at", sig.get("created_at", 0))))
     signal_created_at = float(sig.get("activated_at") or sig.get("created_at", start))
-    multi = _is_multi_target(sig)
 
     for candle in sorted(candles, key=lambda x: float(x["time"])):
         t = float(candle["time"])
         if t < signal_created_at or t + step <= start:
             continue
         high, low = float(candle["high"]), float(candle["low"])
-        if not multi:
-            sl = float(sig.get("sl", sig.get("sl_initial", 0.0)))
-            tp = float(sig["tp1"])
-            stop_hit = low <= sl if direction == LONG else high >= sl
-            tp_hit = high >= tp if direction == LONG else low <= tp
-            if stop_hit:
-                events.append(("SL", sl, t))
-                sig["status"], sig["result"], sig["closed_at"] = CLOSED, "SL", now
-                sig["exit_price"] = sl
-                return events
-            if tp_hit:
-                sig["tp_hit"] = 1
-                events.append(("TP", tp, t))
-                sig["status"], sig["result"], sig["closed_at"] = CLOSED, "TP", now
-                sig["exit_price"] = tp
-                return events
-            continue
 
         while True:
-            sl, hit = float(sig["sl"]), int(sig.get("tp_hit", 0))
+            sl = float(sig.get("sl", sig.get("sl_initial", 0.0)))
+            hit = max(0, int(sig.get("tp_hit", 0)))
             moved_at = sig.get("sl_moved_candle")
             stop_testable = moved_at is None or t > float(moved_at)
             if direction == LONG:
                 stop_hit = stop_testable and low <= sl
-                next_tp = float(sig[f"tp{hit + 1}"]) if hit < 3 else None
+                next_tp = targets[hit] if hit < len(targets) else None
                 tp_hit = next_tp is not None and high >= next_tp
             else:
                 stop_hit = stop_testable and high >= sl
-                next_tp = float(sig[f"tp{hit + 1}"]) if hit < 3 else None
+                next_tp = targets[hit] if hit < len(targets) else None
                 tp_hit = next_tp is not None and low <= next_tp
 
             if stop_hit:
@@ -163,11 +214,11 @@ def evaluate(sig: dict[str, Any], candles: list[dict[str, float]], now: float,
                 hit += 1
                 sig["tp_hit"] = hit
                 events.append((f"TP{hit}", float(next_tp), t))
-                if hit == 1 and config.TRACK_MOVE_SL_TO_BE_AFTER_TP1:
+                if hit == 1 and config.TRACK_MOVE_SL_TO_BE_AFTER_TP1 and hit < len(targets):
                     sig["sl"] = float(sig["entry"])
                     sig["sl_moved_candle"] = t
-                if hit >= 3:
-                    sig["status"], sig["result"], sig["closed_at"] = CLOSED, "TP3", now
+                if hit >= len(targets):
+                    sig["status"], sig["result"], sig["closed_at"] = CLOSED, f"TP{hit}", now
                     sig["exit_price"] = float(next_tp)
                     return events
                 # OHLC candles do not reveal the order of multiple target touches.
@@ -232,18 +283,22 @@ def _limit_activation(sig: dict[str, Any], candles: list[dict[str, float]],
 def limit_activation_message(sig: dict[str, Any]) -> str:
     direction = sig["direction"]
     emoji = "🟢" if direction == LONG else "🔴"
-    return "\n".join([
+    targets = target_prices(sig, direction)
+    allocations = target_allocations(len(targets))
+    lines = [
         "━━━━━━━━━━━━━━━━━━━━━━",
         "✅ <b>سفارش لیمیت فعال شد؛ پیگیری معامله آغاز شد</b>",
         f"{emoji} <b>{sig['symbol']}</b> · {direction}",
         f"ورود │ <code>{_fmt(float(sig['entry']))}</code>",
         f"حد ضرر │ <code>{_fmt(float(sig['sl']))}</code>",
-        f"TP1 │ <code>{_fmt(float(sig['tp1']))}</code>",
-        f"TP2 │ <code>{_fmt(float(sig['tp2']))}</code>",
-        f"TP3 │ <code>{_fmt(float(sig['tp3']))}</code>",
+    ]
+    for index, target in enumerate(targets):
+        lines.append(f"TP{index + 1} │ <code>{_fmt(target)}</code> · {allocations[index] * 100:.0f}%")
+    lines.extend([
         f"⏱ مهلت پیگیری از زمان فعال‌شدن: {config.TRACK_MAX_HOURS:g} ساعت",
         "━━━━━━━━━━━━━━━━━━━━━━",
     ])
+    return "\n".join(lines)
 
 
 def limit_cancel_message(sig: dict[str, Any], reason: str) -> str:
@@ -263,12 +318,13 @@ def limit_cancel_message(sig: dict[str, Any], reason: str) -> str:
 def time_exit_message(sig: dict[str, Any], price: float) -> str:
     r = r_multiple(sig, "TIME_EXIT", price)
     pct = pnl_pct(sig["direction"], float(sig["entry"]), price)
+    target_count = len(target_prices(sig, sig.get("direction")))
     return "\n".join([
         "━━━━━━━━━━━━━━━━━━━━━━",
         "⌛ <b>مهلت دو ساعته تمام شد؛ نتیجه در قیمت بازار ثبت شد</b>",
         f"<b>{sig['symbol']}</b> · {sig['direction']}",
         f"قیمت خروج ثبت‌شده │ <code>{_fmt(price)}</code> ({pct:+.2f}٪)",
-        f"تارگت‌های رسیده │ {int(sig.get('tp_hit', 0))}/3",
+        f"تارگت‌های رسیده │ {int(sig.get('tp_hit', 0))}/{target_count}",
         f"نتیجه بر اساس خروج پله‌ای │ <b>{r:+.2f}R</b>",
         "ℹ️ این فقط خروج ثبت‌شده برای سیگنال است؛ ربات سفارش فروش/بستن پوزیشن واقعی به صرافی ارسال نمی‌کند.",
         "━━━━━━━━━━━━━━━━━━━━━━",
@@ -280,22 +336,31 @@ def build_event_message(sig: dict[str, Any], name: str, price: float,
     direction = sig["direction"]
     emoji = "🟢" if direction == LONG else "🔴"
     pct = pnl_pct(direction, float(sig["entry"]), price)
-    head = {
-        "TP": "✅ <b>هدف سود خورد؛ معامله بسته شد</b>",
-        "TP1": "🎯 <b>هدف اول (TP1) خورد؛ ۴۰٪ خروج</b>",
-        "TP2": "🎯🎯 <b>هدف دوم (TP2) خورد؛ ۳۰٪ دیگر خروج</b>",
-        "TP3": "🏆 <b>هدف سوم (TP3) خورد؛ معامله کامل بسته شد</b>",
-        "SL": "❌ <b>حد ضرر (SL) خورد؛ باقی معامله بسته شد</b>",
-        "BE": "⚖️ <b>حد ضرر باقی‌مانده به نقطه ورود خورد</b>",
-    }.get(name, f"<b>{name}</b>")
+    target_count = len(target_prices(sig, direction))
+    allocations = target_allocations(target_count)
+    if name == "TP1":
+        if target_count == 1:
+            head = "🎯 <b>هدف اول (TP1) خورد؛ معامله کامل بسته شد</b>"
+        else:
+            head = f"🎯 <b>هدف اول (TP1) خورد؛ {allocations[0] * 100:.0f}٪ خروج</b>"
+    elif name == "TP2":
+        head = f"🎯🎯 <b>هدف دوم (TP2) خورد؛ {allocations[1] * 100:.0f}٪ خروج</b>"
+    elif name == "TP3":
+        head = "🏆 <b>هدف سوم (TP3) خورد؛ معامله کامل بسته شد</b>"
+    else:
+        head = {
+            "TP": "✅ <b>هدف سود خورد؛ معامله بسته شد</b>",
+            "SL": "❌ <b>حد ضرر (SL) خورد؛ باقی معامله بسته شد</b>",
+            "BE": "⚖️ <b>حد ضرر باقی‌مانده به نقطه ورود خورد</b>",
+        }.get(name, f"<b>{name}</b>")
     lines = [
         "━━━━━━━━━━━━━━━━━━━━━━", head,
         f"{emoji} <b>{sig['symbol']}</b> · {direction}",
         f"ورود │ <code>{_fmt(float(sig['entry']))}</code>",
         f"قیمت رویداد │ <code>{_fmt(price)}</code> <b>({pct:+.2f}٪)</b>",
-        f"تارگت‌های ثبت‌شده │ {int(sig.get('tp_hit', 0))}/3",
+        f"تارگت‌های ثبت‌شده │ {int(sig.get('tp_hit', 0))}/{target_count}",
     ]
-    if name in ("TP3", "SL", "BE"):
+    if sig.get("status") in TERMINAL:
         lines.append(f"نتیجه تحقق‌یافته │ <b>{r_multiple(sig, str(sig.get('result') or name), price):+.2f}R</b>")
         summary = stats_line(state)
         if summary:
@@ -305,34 +370,29 @@ def build_event_message(sig: dict[str, Any], name: str, price: float,
 
 
 def r_multiple(sig: dict[str, Any], result: str, price: float) -> float:
-    """Realized R for partial exits (40% / 30% / 30%) and the remaining size."""
+    """Realized R across whichever of TP1/TP2/TP3 are actually available."""
     entry = float(sig["entry"])
     initial_sl = float(sig.get("sl_initial", sig.get("sl", entry)))
     risk = abs(entry - initial_sl)
     if risk <= 0:
         return 0.0
     direction_sign = 1.0 if sig["direction"] == LONG else -1.0
-    if not _is_multi_target(sig):
-        if result == "SL":
-            return -1.0
-        exit_price = float(sig.get("tp1", price)) if result == "TP" else price
-        return direction_sign * (exit_price - entry) / risk
+    targets = target_prices(sig, sig.get("direction"))
+    if not targets:
+        return -1.0 if result == "SL" else direction_sign * (price - entry) / risk
 
-    allocations = tuple(float(x) for x in config.TP_ALLOCATION)
-    if len(allocations) != 3:
-        allocations = (0.40, 0.30, 0.30)
+    allocations = target_allocations(len(targets))
+    hit = max(0, min(len(targets), int(sig.get("tp_hit", 0))))
+    if result == "TP" and hit == 0:
+        hit = 1  # compatibility with older single-target state records
+
     realized = 0.0
-    hit = max(0, min(3, int(sig.get("tp_hit", 0))))
     for idx in range(hit):
-        target = float(sig[f"tp{idx + 1}"])
-        target_r = direction_sign * (target - entry) / risk
+        target_r = direction_sign * (targets[idx] - entry) / risk
         realized += allocations[idx] * target_r
     remaining = max(0.0, 1.0 - sum(allocations[:hit]))
     if result == "SL":
         realized -= remaining
-    elif result in ("BE", "TP3"):
-        # After TP1 the remaining stop is at entry; TP3 already realizes all legs.
-        pass
     elif result in ("TIME_EXIT", "EXPIRED"):
         realized += remaining * direction_sign * (price - entry) / risk
     return realized
@@ -386,7 +446,8 @@ def _batch_summary(state: dict[str, Any], batch_id: str) -> str | None:
         else:
             flats += 1
         label_map = {
-            "TP3": "TP3 کامل", "SL": "حد ضرر", "BE": f"پس از TP{int(sig.get('tp_hit', 0))} سربه‌سر",
+            "TP1": "TP1 نهایی", "TP2": "TP2 نهایی", "TP3": "TP3 کامل",
+            "SL": "حد ضرر", "BE": f"پس از TP{int(sig.get('tp_hit', 0))} سربه‌سر",
             "TIME_EXIT": "خروج بازار پس از ۲ ساعت", "TP": "تارگت",
         }
         label = label_map.get(result, result)
@@ -515,6 +576,8 @@ def check_tracked(state: dict[str, Any], client: Any, tickers: dict[str, dict[st
         for name, price, _event_time in events:
             if name in ("TP", "TP1", "TP2", "TP3"):
                 _bump_stat(state, name.lower())
+                if sig.get("status") == CLOSED:
+                    _bump_stat(state, "tp_win")
                 state["loss_streak"] = 0
             elif name == "SL":
                 _bump_stat(state, "sl")

@@ -944,11 +944,10 @@ def structural_direction_gate(
 
 def make_risk_levels(direction: str, entry: float, atr_value: float,
                      support: float, resistance: float) -> dict[str, float] | None:
-    """Place the stop beyond a confirmed swing level with an ATR safety buffer.
+    """Build a mandatory TP1 and add TP2/TP3 only when structure leaves room.
 
-    A structurally distant stop is not squeezed closer: the setup is rejected
-    instead. Likewise, a nearby opposing swing that blocks TP1 makes the setup
-    invalid rather than producing an unrealistic target.
+    The stop remains structure/ATR based. A setup is rejected when there is not
+    enough room for TP1; a missing TP2 or TP3 does not invalidate the setup.
     """
     if entry <= 0 or atr_value <= 0 or not math.isfinite(atr_value):
         return None
@@ -959,80 +958,64 @@ def make_risk_levels(direction: str, entry: float, atr_value: float,
 
     if direction == LONG:
         structural_stop = support - buffer if 0 < support < entry else entry - min_distance
-        # Must sit below both the structural low and a minimum volatility buffer.
         stop = min(structural_stop, entry - min_distance)
         risk = entry - stop
-        if risk > max_distance:
-            # Structure is too far away: use a tight ATR stop instead of rejecting.
-            stop = entry - max(atr_value * config.ATR_STOP_MULT, min_distance)
-            risk = entry - stop
-        if risk <= 0 or risk > max_distance:
-            return None
-        if risk / entry * 100.0 > config.MAX_STOP_RISK_PCT:
-            return None
+        structure_level, opposing_level = support, resistance
         room = resistance - entry if math.isfinite(resistance) and resistance > entry else float("inf")
-        if room < risk * config.MIN_TP1_ROOM_R:
-            return None
-        if config.SINGLE_TARGET_MODE:
-            target_distance = risk * config.TARGET_RR
-            if room < target_distance * config.SINGLE_TARGET_ROOM_FACTOR:
-                return None
-            tps = (entry + target_distance,) * 3
-        else:
-            multiples = tuple(float(x) for x in config.TP_R_MULTIPLIERS)
-            if len(multiples) != 3 or not (0 < multiples[0] < multiples[1] < multiples[2]):
-                return None
-            if room < risk * multiples[2] * config.MULTI_TARGET_ROOM_FACTOR:
-                return None
-            tps = tuple(entry + risk * multiple for multiple in multiples)
-        return {
-            "entry": entry, "sl": stop,
-            "tp1": tps[0], "tp2": tps[1],
-            "tp3": tps[2],
-            "risk_pct": risk / entry * 100.0,
-            "stop_atr": risk / atr_value,
-            "structure_level": support,
-            "opposing_level": resistance,
-            "tp1_room_r": room / risk if math.isfinite(room) else float("inf"),
-            "tp3_room_r": room / risk if math.isfinite(room) else float("inf"),
-        }
-
-    if direction == SHORT:
+        sign = 1.0
+    elif direction == SHORT:
         structural_stop = resistance + buffer if math.isfinite(resistance) and resistance > entry else entry + min_distance
         stop = max(structural_stop, entry + min_distance)
         risk = stop - entry
-        if risk > max_distance:
-            stop = entry + max(atr_value * config.ATR_STOP_MULT, min_distance)
-            risk = stop - entry
-        if risk <= 0 or risk > max_distance:
-            return None
-        if risk / entry * 100.0 > config.MAX_STOP_RISK_PCT:
-            return None
+        structure_level, opposing_level = resistance, support
         room = entry - support if 0 < support < entry else float("inf")
-        if room < risk * config.MIN_TP1_ROOM_R:
-            return None
-        if config.SINGLE_TARGET_MODE:
-            target_distance = risk * config.TARGET_RR
-            if room < target_distance * config.SINGLE_TARGET_ROOM_FACTOR:
-                return None
-            tps = (entry - target_distance,) * 3
-        else:
-            multiples = tuple(float(x) for x in config.TP_R_MULTIPLIERS)
-            if len(multiples) != 3 or not (0 < multiples[0] < multiples[1] < multiples[2]):
-                return None
-            if room < risk * multiples[2] * config.MULTI_TARGET_ROOM_FACTOR:
-                return None
-            tps = tuple(entry - risk * multiple for multiple in multiples)
-        return {
-            "entry": entry, "sl": stop,
-            "tp1": tps[0], "tp2": tps[1],
-            "tp3": tps[2],
-            "risk_pct": risk / entry * 100.0,
-            "stop_atr": risk / atr_value,
-            "structure_level": resistance,
-            "opposing_level": support,
-            "tp1_room_r": room / risk if math.isfinite(room) else float("inf"),
-            "tp3_room_r": room / risk if math.isfinite(room) else float("inf"),
-        }
-    return None
+        sign = -1.0
+    else:
+        return None
 
+    if risk > max_distance:
+        fallback_distance = max(atr_value * config.ATR_STOP_MULT, min_distance)
+        stop = entry - fallback_distance if direction == LONG else entry + fallback_distance
+        risk = abs(entry - stop)
+    if risk <= 0 or risk > max_distance:
+        return None
+    if risk / entry * 100.0 > config.MAX_STOP_RISK_PCT:
+        return None
+
+    if config.SINGLE_TARGET_MODE:
+        target_distance = risk * config.TARGET_RR
+        if target_distance <= 0 or room < target_distance * config.SINGLE_TARGET_ROOM_FACTOR:
+            return None
+        target_distances = [target_distance]
+    else:
+        multiples = tuple(float(x) for x in config.TP_R_MULTIPLIERS)
+        if len(multiples) != 3 or not (0 < multiples[0] < multiples[1] < multiples[2]):
+            return None
+        room_factor = max(0.0, float(config.MULTI_TARGET_ROOM_FACTOR))
+        # TP1 is mandatory. Reject if either the minimum room rule or TP1's
+        # configured R-multiple cannot be met.
+        required_tp1_room = max(float(config.MIN_TP1_ROOM_R), multiples[0] * room_factor) * risk
+        if room < required_tp1_room:
+            return None
+        target_distances = [risk * multiples[0]]
+        for multiple in multiples[1:]:
+            distance = risk * multiple
+            if room >= distance * room_factor:
+                target_distances.append(distance)
+            else:
+                break
+
+    result: dict[str, float] = {
+        "entry": entry,
+        "sl": stop,
+        "risk_pct": risk / entry * 100.0,
+        "stop_atr": risk / atr_value,
+        "structure_level": structure_level,
+        "opposing_level": opposing_level,
+        "tp1_room_r": room / risk if math.isfinite(room) else float("inf"),
+        "tp3_room_r": room / risk if math.isfinite(room) else float("inf"),
+        "target_count": float(len(target_distances)),
+    }
+    for index, distance in enumerate(target_distances, start=1):
+        result[f"tp{index}"] = entry + sign * distance
+    return result
