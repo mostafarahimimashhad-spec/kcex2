@@ -23,25 +23,25 @@
   },
   "open_interest": {
     "BTCUSDT": 855500723.0,
-    "ETHUSDT": 48402102.0,
-    "ZECUSDT": 12601771.0,
-    "SOXLUSDT": 64727320.0,
-    "SOLUSDT": 25019806.0,
-    "SKHYNIXSTOCKUSDT": 21831243.0,
-    "XAUUSDT": 110403321.0,
-    "SILVERUSDT": 181953632.0,
-    "MUSTOCKUSDT": 14017346.0,
-    "NVIDIAUSDT": 23497537.0,
-    "XRPUSDT": 83240843.0,
-    "SNDKSTOCKUSDT": 67999771.0,
-    "XAUTUSDT": 63538951.0,
-    "ZETAUSDT": 10255378.0,
-    "SOXSUSDT": 287595.0,
-    "USOILUSDT": 35598829.0,
-    "ANTHROPICUSDT": 547410381.0,
-    "UKOILUSDT": 48402284.0,
+    "ETHUSDT": 48053922.0,
+    "ZECUSDT": 11669378.0,
+    "SOXLUSDT": 43100918.0,
+    "SOLUSDT": 24207106.0,
+    "SKHYNIXSTOCKUSDT": 14304787.0,
+    "XAUUSDT": 109600302.0,
+    "SILVERUSDT": 183509284.0,
+    "MUSTOCKUSDT": 14129024.0,
+    "NVIDIAUSDT": 24074624.0,
+    "XRPUSDT": 83335707.0,
+    "SNDKSTOCKUSDT": 145216183.0,
+    "XAUTUSDT": 65553852.0,
+    "ZETAUSDT": 14949193.0,
+    "SOXSUSDT": 268128.0,
+    "USOILUSDT": 35511469.0,
+    "ANTHROPICUSDT": 533781304.0,
+    "UKOILUSDT": 48373150.0,
     "SKHYSTOCKUSDT": 6650777.0,
-    "TESLAUSDT": 3591518.0,
+    "TESLAUSDT": 3492111.0,
     "SPCXSTOCKUSDT": 8555771.0,
     "NEARUSDT": 6967086.0,
     "SNXXUSDT": 2136036.0,
@@ -92,15 +92,42 @@
   },
   "active_batch_id": null,
   "schema_version": 4,
-  "last_scan_at": 1796798937.1299417,
-  "updated_at": 1796798966,
+  "last_scan_at": 1796801383.4098198,
+  "updated_at": 1796801414,
   "sl_lock": {
     "CRCLSTOCKUSDT": 1796771348.6921434
   },
   "pause_until": 0.0,
   "news_intelligence": {
-    "fetched_at": 1796798951.4201045,
+    "fetched_at": 1796801399.496019,
     "items": [
+      {
+        "source": "CoinDesk",
+        "category": "news",
+        "trust": 0.78,
+        "title": "Ethereum Foundation enters 'war mode' to protect network against quantum and AI attacks",
+        "summary": "",
+        "url": "https://www.coindesk.com/tech/2026/12/09/ethereum-foundation-enters-war-mode-to-protect-network-against-quantum-and-ai-attacks",
+        "published_at": 1796800920.0
+      },
+      {
+        "source": "CoinDesk",
+        "category": "news",
+        "trust": 0.78,
+        "title": "A 2009 miner moved 19,300 bitcoin, and not a single coin went to an exchange",
+        "summary": "",
+        "url": "https://www.coindesk.com/markets/2026/12/09/a-2009-miner-moved-19-300-bitcoin-and-not-a-single-coin-went-to-an-exchange",
+        "published_at": 1796800191.0
+      },
+      {
+        "source": "CoinDesk",
+        "category": "news",
+        "trust": 0.78,
+        "title": "Senate military bill bans troops and spies from trading classified info on prediction markets, includes sports in definition",
+        "summary": "",
+        "url": "https://www.coindesk.com/policy/2026/12/09/u-s-military-bill-bars-soldiers-from-using-classified-information-to-trade-on-prediction-markets-includes-sports-in-definition",
+        "published_at": 1796799225.0
+      },
       {
         "source": "Cointelegraph",
         "category": "news",
@@ -579,15 +606,6 @@
         "published_at": 1796724777.0
       },
       {
-        "source": "CoinDesk",
-        "category": "news",
-        "trust": 0.78,
-        "title": "Bond pros prefer buying Treasury notes with the 10-year yield above 5%",
-        "summary": "",
-        "url": "https://www.coindesk.com/markets/2026/12/08/bond-pros-prefer-buying-treasury-notes-with-the-10-year-yield-above-5",
-        "published_at": 1796724411.0
-      },
-      {
         "source": "Cointelegraph",
         "category": "news",
         "trust": 0.72,
@@ -595,15 +613,6 @@
         "summary": "Bram Cohen estimates his design could cut signature size from 5,777 to 3,429 bytes without increasing the cost of signing or verification.",
         "url": "https://cointelegraph.com/news/bittorrent-creator-proposes-smaller-quantum-resistant-signatures-bitcoin?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
         "published_at": 1796724186.0
-      },
-      {
-        "source": "CoinDesk",
-        "category": "news",
-        "trust": 0.78,
-        "title": "Aptos targets quantum-resistant wallets by year-end as crypto grapples with encryption fears",
-        "summary": "",
-        "url": "https://www.coindesk.com/tech/2026/12/04/aptos-targets-quantum-resistant-wallets-by-year-end-as-crypto-grapples-with-encryption-fears",
-        "published_at": 1796723643.0
       },
       {
         "source": "Cointelegraph",
@@ -631,15 +640,6 @@
         "summary": "BlackRock’s Bitcoin ETF delivered $2.04 billion in BTC through in-kind redemptions. A future redemption could come due halfway through a move to quantum-resistant addresses.",
         "url": "https://cointelegraph.com/news/can-bitcoin-etfs-meet-redemptions-during-a-quantum-upgrade?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
         "published_at": 1796709430.0
-      },
-      {
-        "source": "CoinDesk",
-        "category": "news",
-        "trust": 0.78,
-        "title": "Fed's December rate hike is priced in. Projections for 2027 are the real test",
-        "summary": "",
-        "url": "https://www.coindesk.com/markets/2026/12/08/fed-s-december-rate-hike-is-priced-in-projections-for-2027-are-the-real-test",
-        "published_at": 1796707783.0
       },
       {
         "source": "Cointelegraph",
@@ -883,9 +883,9 @@
     },
     "source_errors": [
       "Coinbase Blog:HTTPError",
-      "Solana News:HTTPError",
-      "Reddit Bitcoin:HTTPError",
       "Reddit CryptoCurrency:HTTPError",
+      "Reddit Bitcoin:HTTPError",
+      "Solana News:HTTPError",
       "Reddit Ethereum:HTTPError"
     ],
     "feed_count": 9,
