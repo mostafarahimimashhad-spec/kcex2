@@ -14,12 +14,13 @@ from entry_planner import early_triggers
 from pipeline import evaluate_symbol
 from tracker import (
     OPEN, PENDING, CLOSED, CANCELLED, evaluate,
-    _limit_activation, r_multiple, _batch_summary, check_tracked,
+    _limit_activation, r_multiple, _batch_summary, check_tracked, add_tracked,
 )
 import tracker
 from unittest.mock import patch
 from trend_filters import aligned_trend
 from signal_selection import rank_entry_options, select_ranked_options
+from state_manager import _merge_tracked
 
 
 def candles(n, price=100.0, step=300, start=1_700_000_000, rng=0.2, drift=0.0):
@@ -57,6 +58,26 @@ class RiskTests(unittest.TestCase):
 
     def test_rejects_when_no_room_to_target(self):
         self.assertIsNone(make_risk_levels(LONG, 100.0, 1.0, 98.0, 100.5))
+
+    def test_tp2_and_tp3_are_optional_when_structure_room_is_limited(self):
+        baseline = make_risk_levels(LONG, 100.0, 1.0, 99.0, 150.0)
+        self.assertIsNotNone(baseline)
+        risk = 100.0 - baseline["sl"]
+        limited = make_risk_levels(LONG, 100.0, 1.0, 99.0, 100.0 + risk * 1.5)
+        self.assertIsNotNone(limited)
+        self.assertIn("tp1", limited)
+        self.assertNotIn("tp2", limited)
+        self.assertNotIn("tp3", limited)
+
+    def test_tp2_can_exist_without_tp3(self):
+        baseline = make_risk_levels(SHORT, 100.0, 1.0, 50.0, 101.0)
+        self.assertIsNotNone(baseline)
+        risk = baseline["sl"] - 100.0
+        limited = make_risk_levels(SHORT, 100.0, 1.0, 100.0 - risk * 2.0, 101.0)
+        self.assertIsNotNone(limited)
+        self.assertIn("tp1", limited)
+        self.assertIn("tp2", limited)
+        self.assertNotIn("tp3", limited)
 
     def test_invalid_input(self):
         self.assertIsNone(make_risk_levels(LONG, 0.0, 1.0, 1.0, 2.0))
@@ -188,6 +209,41 @@ class TrackerTests(unittest.TestCase):
         self.assertIsNone(reason)
         self.assertTrue(sig.get("activation_stop_hit"))
 
+    def test_add_tracked_requires_tp1_and_accepts_missing_later_targets(self):
+        state = {}
+        key = add_tracked(
+            state, "AAAUSDT", "AAAUSDT", LONG,
+            {"entry": 100.0, "sl": 98.0, "tp1": 102.0}, batch_id="B1",
+        )
+        tracked = state["tracked_signals"][key]
+        self.assertEqual(tracked["tp1"], 102.0)
+        self.assertNotIn("tp2", tracked)
+        self.assertNotIn("tp3", tracked)
+        with self.assertRaises(ValueError):
+            add_tracked(state, "BBBUSDT", "BBBUSDT", LONG,
+                        {"entry": 100.0, "sl": 98.0}, batch_id="B2")
+
+    def test_tp1_only_closes_trade_and_realizes_full_size(self):
+        sig = self._sig(LONG)
+        sig.pop("tp2")
+        sig.pop("tp3")
+        ev = evaluate(sig, [{"time": 60, "open": 100, "high": 102.2, "low": 99.5, "close": 102}], 120.0)
+        self.assertEqual([x[0] for x in ev], ["TP1"])
+        self.assertEqual(sig["status"], CLOSED)
+        self.assertEqual(sig["result"], "TP1")
+        self.assertAlmostEqual(r_multiple(sig, "TP1", 102.0), 1.0, places=6)
+
+    def test_two_targets_allocate_remaining_size_to_tp2(self):
+        sig = self._sig(LONG)
+        sig.pop("tp3")
+        sig["tp_hit"] = 1
+        sig["sl"] = 100.0
+        self.assertAlmostEqual(r_multiple(sig, "TIME_EXIT", 100.0), 0.4, places=6)
+        ev = evaluate(sig, [{"time": 120, "open": 102.1, "high": 103.8, "low": 101.8, "close": 103.7}], 180.0)
+        self.assertEqual([x[0] for x in ev], ["TP2"])
+        self.assertEqual(sig["status"], CLOSED)
+        self.assertAlmostEqual(r_multiple(sig, "TP2", 103.6), 1.48, places=6)
+
     def test_tracker_time_exits_at_observed_market_price_after_two_hours(self):
         now = 1_800_000.0
         sig = self._sig(LONG)
@@ -232,35 +288,52 @@ class TrackerTests(unittest.TestCase):
 
 
 class SelectionTests(unittest.TestCase):
-    def test_selects_at_most_three_and_one_limit(self):
+    def test_ranker_rejects_signal_without_required_tp1(self):
+        ranked = rank_entry_options([{
+            "symbol": "AAAUSDT", "direction": LONG,
+            "entry_options": [{"entry_type": "MARKET", "risk": {"entry": 100.0, "sl": 98.0}}],
+        }])
+        self.assertEqual(ranked, [])
+
+    def test_selects_at_most_two_and_one_limit(self):
         candidates = [
             {"symbol": "AAAUSDT", "direction": LONG, "quality_score": 99,
              "master_vote": {"consensus_pct": 99}, "ticker": {"turnover_usdt": 90},
-             "entry_options": [{"entry_type": "LIMIT", "risk": {"entry": 10}, "quality_score": 99}]},
+             "entry_options": [{"entry_type": "LIMIT", "risk": {"entry": 10, "tp1": 11}, "quality_score": 99}]},
             {"symbol": "BBBUSDT", "direction": LONG, "quality_score": 98,
              "master_vote": {"consensus_pct": 98}, "ticker": {"turnover_usdt": 80},
-             "entry_options": [{"entry_type": "LIMIT", "risk": {"entry": 20}, "quality_score": 98}]},
+             "entry_options": [{"entry_type": "LIMIT", "risk": {"entry": 20, "tp1": 21}, "quality_score": 98}]},
             {"symbol": "CCCUSDT", "direction": SHORT, "quality_score": 97,
              "master_vote": {"consensus_pct": 97}, "ticker": {"turnover_usdt": 70},
-             "entry_options": [{"entry_type": "MARKET", "risk": {"entry": 30}, "quality_score": 97}]},
+             "entry_options": [{"entry_type": "MARKET", "risk": {"entry": 30, "tp1": 31}, "quality_score": 97}]},
             {"symbol": "DDDUSDT", "direction": LONG, "quality_score": 96,
              "master_vote": {"consensus_pct": 96}, "ticker": {"turnover_usdt": 60},
-             "entry_options": [{"entry_type": "MARKET", "risk": {"entry": 40}, "quality_score": 96}]},
+             "entry_options": [{"entry_type": "MARKET", "risk": {"entry": 40, "tp1": 41}, "quality_score": 96}]},
             {"symbol": "EEEUSDT", "direction": SHORT, "quality_score": 95,
              "master_vote": {"consensus_pct": 95}, "ticker": {"turnover_usdt": 50},
-             "entry_options": [{"entry_type": "MARKET", "risk": {"entry": 50}, "quality_score": 95}]},
+             "entry_options": [{"entry_type": "MARKET", "risk": {"entry": 50, "tp1": 51}, "quality_score": 95}]},
         ]
         ranked = rank_entry_options(candidates)
         selected, capped = select_ranked_options(ranked, max_signals=10, max_limits=10, max_same_direction=3)
-        self.assertEqual(len(selected), 3)
+        self.assertEqual(len(selected), 2)
         self.assertEqual(sum(x["entry_type"] == "LIMIT" for x in selected), 1)
-        self.assertEqual(len({x["symbol"] for x in selected}), 3)
+        self.assertEqual(len({x["symbol"] for x in selected}), 2)
         self.assertEqual(capped, 0)
+
+
+class PersistenceTests(unittest.TestCase):
+    def test_closed_signal_cannot_be_resurrected_by_stale_open_snapshot(self):
+        merged = _merge_tracked(
+            {"sig": {"status": "closed", "result": "SL", "rev": 100}},
+            {"sig": {"status": "open", "rev": 200}},
+        )
+        self.assertEqual(merged["sig"]["status"], "closed")
+        self.assertEqual(merged["sig"]["result"], "SL")
 
 
 class ConfigTests(unittest.TestCase):
     def test_signal_and_limit_caps(self):
-        self.assertLessEqual(config.MAX_SIGNALS_PER_SCAN, 3)
+        self.assertLessEqual(config.MAX_SIGNALS_PER_SCAN, 2)
         self.assertLessEqual(config.MAX_LIMIT_SIGNALS_PER_SCAN, 1)
         self.assertEqual(config.TRACK_MAX_HOURS, 2.0)
         self.assertEqual(config.MIN_24H_TURNOVER_USDT, 50_000_000.0)
