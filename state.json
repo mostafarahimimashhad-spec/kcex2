@@ -23,22 +23,22 @@
   },
   "open_interest": {
     "BTCUSDT": 855500723.0,
-    "ETHUSDT": 48520003.0,
-    "ZECUSDT": 11509211.0,
+    "ETHUSDT": 48616064.0,
+    "ZECUSDT": 11649841.0,
     "SOXLUSDT": 51626407.0,
-    "SOLUSDT": 24478139.0,
+    "SOLUSDT": 24649044.0,
     "SKHYNIXSTOCKUSDT": 25821649.0,
-    "XAUUSDT": 109269419.0,
-    "SILVERUSDT": 171797087.0,
-    "MUSTOCKUSDT": 13427974.0,
-    "NVIDIAUSDT": 23279249.0,
-    "XRPUSDT": 84134855.0,
-    "SNDKSTOCKUSDT": 82194084.0,
-    "XAUTUSDT": 70143871.0,
-    "ZETAUSDT": 11560185.0,
+    "XAUUSDT": 109411092.0,
+    "SILVERUSDT": 171797101.0,
+    "MUSTOCKUSDT": 13424929.0,
+    "NVIDIAUSDT": 23285682.0,
+    "XRPUSDT": 84066850.0,
+    "SNDKSTOCKUSDT": 77691145.0,
+    "XAUTUSDT": 70143318.0,
+    "ZETAUSDT": 11478705.0,
     "SOXSUSDT": 219716.0,
-    "USOILUSDT": 35344414.0,
-    "ANTHROPICUSDT": 518303401.0,
+    "USOILUSDT": 35352828.0,
+    "ANTHROPICUSDT": 518332983.0,
     "UKOILUSDT": 48986217.0,
     "SKHYSTOCKUSDT": 6650777.0,
     "TESLAUSDT": 2941967.0,
@@ -92,14 +92,14 @@
   },
   "active_batch_id": null,
   "schema_version": 4,
-  "last_scan_at": 1796807893.1347418,
-  "updated_at": 1796807922,
+  "last_scan_at": 1796807950.8404129,
+  "updated_at": 1796807980,
   "sl_lock": {
     "CRCLSTOCKUSDT": 1796771348.6921434
   },
   "pause_until": 0.0,
   "news_intelligence": {
-    "fetched_at": 1796807907.3823233,
+    "fetched_at": 1796807965.1728778,
     "items": [
       {
         "source": "Cointelegraph",
@@ -883,10 +883,10 @@
     },
     "source_errors": [
       "Coinbase Blog:HTTPError",
-      "Solana News:HTTPError",
       "Reddit CryptoCurrency:HTTPError",
-      "Reddit Ethereum:HTTPError",
-      "Reddit Bitcoin:HTTPError"
+      "Reddit Bitcoin:HTTPError",
+      "Solana News:HTTPError",
+      "Reddit Ethereum:HTTPError"
     ],
     "feed_count": 9,
     "headline_count": 86
