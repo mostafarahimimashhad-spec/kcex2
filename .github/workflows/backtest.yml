@@ -1,0 +1,89 @@
+name: KCEX Backtest
+
+on:
+  workflow_dispatch:
+    inputs:
+      days:
+        description: "طول بازه (روز)"
+        default: "90"
+      top:
+        description: "تعداد ارزهای پرحجم"
+        default: "15"
+      step_min:
+        description: "فاصله‌ی اسکن‌ها (دقیقه، مضرب ۵)"
+        default: "15"
+      mode:
+        description: "period (مثل ربات) یا free (بدون مکث)"
+        default: "period"
+      telegram:
+        description: "ارسال خلاصه به تلگرام (true/false)"
+        default: "false"
+
+permissions:
+  contents: read
+
+jobs:
+  backtest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+
+    # همان آستانه‌های ربات زنده؛ برای آزمایش، فقط همین مقادیر را عوض کنید.
+    env:
+      EXCLUDED_BASES: "BTC,WBTC,BTCDOM"
+      MIN_24H_TURNOVER_USDT: "10000000"
+      MIN_WEIGHTED_DIRECTION_PCT: "55"
+      MAX_SIGNALS_PER_SCAN: "2"
+      MAX_LIMIT_SIGNALS_PER_SCAN: "1"
+      MIN_15M_VOLUME_RATIO: "1.15"
+      TRACK_MAX_HOURS: "2"
+      PENDING_LIMIT_MAX_HOURS: "2"
+      MIN_STOP_ATR_MULT: "1.5"
+      NEWS_INTELLIGENCE_ENABLED: "false"
+      EXTERNAL_FLOW_ENABLED: "false"
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+
+      - name: Setup Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: Install requirements
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt matplotlib
+
+      - name: Run tests
+        run: python -m unittest discover -s tests
+
+      - name: Restore data cache
+        uses: actions/cache@v4
+        with:
+          path: backtest_cache
+          key: backtest-cache-${{ github.run_id }}
+          restore-keys: |
+            backtest-cache-
+
+      - name: Run backtest
+        env:
+          TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          KCEX_API_BASES: ${{ vars.KCEX_API_BASES }}
+        run: |
+          EXTRA=""
+          if [ "${{ inputs.telegram }}" = "true" ]; then EXTRA="--telegram"; fi
+          python -u backtest.py \
+            --days "${{ inputs.days || '90' }}" \
+            --top "${{ inputs.top || '15' }}" \
+            --step-min "${{ inputs.step_min || '15' }}" \
+            --mode "${{ inputs.mode || 'period' }}" \
+            --workers 2 $EXTRA
+
+      - name: Upload results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: backtest-results
+          path: backtest_out/
