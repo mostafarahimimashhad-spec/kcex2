@@ -23,25 +23,25 @@
   },
   "open_interest": {
     "BTCUSDT": 855500723.0,
-    "ETHUSDT": 48202385.0,
-    "ZECUSDT": 11455136.0,
-    "SOXLUSDT": 61537637.0,
-    "SOLUSDT": 24396176.0,
-    "SKHYNIXSTOCKUSDT": 12875576.0,
-    "XAUUSDT": 109721311.0,
-    "SILVERUSDT": 169753143.0,
-    "MUSTOCKUSDT": 14148904.0,
-    "NVIDIAUSDT": 23815540.0,
-    "XRPUSDT": 84020398.0,
-    "SNDKSTOCKUSDT": 139954920.0,
-    "XAUTUSDT": 65237991.0,
-    "ZETAUSDT": 13502209.0,
-    "SOXSUSDT": 230237.0,
-    "USOILUSDT": 36039521.0,
-    "ANTHROPICUSDT": 534891455.0,
-    "UKOILUSDT": 48431523.0,
+    "ETHUSDT": 48553995.0,
+    "ZECUSDT": 12121137.0,
+    "SOXLUSDT": 47330276.0,
+    "SOLUSDT": 24442908.0,
+    "SKHYNIXSTOCKUSDT": 8973160.0,
+    "XAUUSDT": 108101644.0,
+    "SILVERUSDT": 170819355.0,
+    "MUSTOCKUSDT": 14042427.0,
+    "NVIDIAUSDT": 23395232.0,
+    "XRPUSDT": 84587412.0,
+    "SNDKSTOCKUSDT": 111012447.0,
+    "XAUTUSDT": 69769028.0,
+    "ZETAUSDT": 8692726.0,
+    "SOXSUSDT": 176918.0,
+    "USOILUSDT": 35735777.0,
+    "ANTHROPICUSDT": 519545250.0,
+    "UKOILUSDT": 49055713.0,
     "SKHYSTOCKUSDT": 6650777.0,
-    "TESLAUSDT": 3491712.0,
+    "TESLAUSDT": 3058223.0,
     "SPCXSTOCKUSDT": 8555771.0,
     "NEARUSDT": 6967086.0,
     "SNXXUSDT": 2136036.0,
@@ -92,15 +92,33 @@
   },
   "active_batch_id": null,
   "schema_version": 4,
-  "last_scan_at": 1796802364.3802052,
-  "updated_at": 1796802393,
+  "last_scan_at": 1796806515.0740125,
+  "updated_at": 1796806544,
   "sl_lock": {
     "CRCLSTOCKUSDT": 1796771348.6921434
   },
   "pause_until": 0.0,
   "news_intelligence": {
-    "fetched_at": 1796802378.3331022,
+    "fetched_at": 1796806529.4934986,
     "items": [
+      {
+        "source": "Cointelegraph",
+        "category": "news",
+        "trust": 0.72,
+        "title": "Bitcoin ETFs draw $632M after six weeks of $7.8B in outflows",
+        "summary": "US spot Bitcoin ETFs returned to inflows for two consecutive days, with Fidelity attracting roughly $639 million as Bitcoin recovered from a weekend low.",
+        "url": "https://cointelegraph.com/markets/bitcoin-etfs-632-million-inflow-six-week-selling?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
+        "published_at": 1796804400.0
+      },
+      {
+        "source": "CoinDesk",
+        "category": "news",
+        "trust": 0.78,
+        "title": "XRP Ledger catches a flaw that could have charged borrowers twice before lending launch",
+        "summary": "",
+        "url": "https://www.coindesk.com/tech/2026/12/09/xrp-ledger-catches-a-flaw-that-could-have-charged-borrowers-twice-before-lending-launch",
+        "published_at": 1796803661.0
+      },
       {
         "source": "CoinDesk",
         "category": "news",
@@ -561,15 +579,6 @@
         "published_at": 1796729820.0
       },
       {
-        "source": "CoinDesk",
-        "category": "news",
-        "trust": 0.78,
-        "title": "While bitcoin races to address quantum risk , only 8% of European banks have a plan in motion",
-        "summary": "",
-        "url": "https://www.coindesk.com/markets/2026/12/08/while-bitcoin-races-to-address-quantum-risk-only-8-of-european-banks-have-a-plan-in-motion",
-        "published_at": 1796728507.0
-      },
-      {
         "source": "Cointelegraph",
         "category": "news",
         "trust": 0.72,
@@ -730,15 +739,6 @@
         "summary": "Binance has moved more than 340,000 BTC into fresh addresses and pledged at least $10 million to help the crypto industry prepare for future threats from AI and quantum computing.",
         "url": "https://decrypt.co/384764/binance-moves-15-billion-bitcoin-wallets-ai-quantum-security-fears",
         "published_at": 1796675621.0
-      },
-      {
-        "source": "Cointelegraph",
-        "category": "news",
-        "trust": 0.72,
-        "title": "Kalshi asks Supreme Court to hold off on sports betting case",
-        "summary": "The prediction market operator argues that new CFTC rules could resolve a split among US courts over whether states can regulate sports event contracts.",
-        "url": "https://cointelegraph.com/news/kalshi-supreme-court-new-jersey-sports-betting-case?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
-        "published_at": 1796674885.0
       },
       {
         "source": "Decrypt",
