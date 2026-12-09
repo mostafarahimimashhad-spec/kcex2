@@ -23,57 +23,44 @@
   },
   "open_interest": {
     "BTCUSDT": 855500723.0,
-    "ETHUSDT": 49599130.0,
-    "ZECUSDT": 12029353.0,
-    "SOXLUSDT": 47582633.0,
-    "SOLUSDT": 23992157.0,
-    "SKHYNIXSTOCKUSDT": 9478105.0,
-    "XAUUSDT": 102821397.0,
-    "SILVERUSDT": 174422920.0,
-    "MUSTOCKUSDT": 13286343.0,
-    "NVIDIAUSDT": 23978402.0,
-    "XRPUSDT": 81112507.0,
-    "SNDKSTOCKUSDT": 79312289.0,
-    "XAUTUSDT": 70198576.0,
-    "ZETAUSDT": 12474518.0,
-    "SOXSUSDT": 241738.0,
-    "USOILUSDT": 35277011.0,
-    "ANTHROPICUSDT": 522196234.0,
-    "UKOILUSDT": 49073948.0,
-    "SKHYSTOCKUSDT": 6876471.0,
-    "TESLAUSDT": 2225608.0,
-    "SPCXSTOCKUSDT": 8440495.0,
-    "NEARUSDT": 6627082.0,
-    "SNXXUSDT": 1452661.0,
-    "INTCSTOCKUSDT": 16538515.0,
-    "STRKUSDT": 121681371.0,
-    "CRCLSTOCKUSDT": 26396174.0,
-    "WLDUSDT": 34718208.0,
-    "SAMSUNGSTOCKUSDT": 2221730.0,
-    "SPYUSDT": 17324139.0,
-    "KORUUSDT": 270149530.0,
-    "HYPEUSDT": 6806513.0,
-    "PEPEUSDT": 872963.0,
-    "DOGEUSDT": 3644291.0,
-    "LINKUSDT": 19307071.0,
+    "ETHUSDT": 48553995.0,
+    "ZECUSDT": 12121137.0,
+    "SOXLUSDT": 47330276.0,
+    "SOLUSDT": 24442908.0,
+    "SKHYNIXSTOCKUSDT": 8973160.0,
+    "XAUUSDT": 108101644.0,
+    "SILVERUSDT": 170819355.0,
+    "MUSTOCKUSDT": 14042427.0,
+    "NVIDIAUSDT": 23395232.0,
+    "XRPUSDT": 84587412.0,
+    "SNDKSTOCKUSDT": 111012447.0,
+    "XAUTUSDT": 69769028.0,
+    "ZETAUSDT": 8692726.0,
+    "SOXSUSDT": 176918.0,
+    "USOILUSDT": 35735777.0,
+    "ANTHROPICUSDT": 519545250.0,
+    "UKOILUSDT": 49055713.0,
+    "SKHYSTOCKUSDT": 6650777.0,
+    "TESLAUSDT": 3058223.0,
+    "SPCXSTOCKUSDT": 8555771.0,
+    "NEARUSDT": 6967086.0,
+    "SNXXUSDT": 2136036.0,
+    "INTCSTOCKUSDT": 13977341.0,
+    "STRKUSDT": 127486996.0,
+    "CRCLSTOCKUSDT": 23061675.0,
+    "WLDUSDT": 48184290.0,
+    "SAMSUNGSTOCKUSDT": 2129743.0,
+    "SPYUSDT": 21877856.0,
+    "KORUUSDT": 353080903.0,
+    "HYPEUSDT": 6818420.0,
+    "PEPEUSDT": 918820.0,
+    "DOGEUSDT": 3587934.0,
+    "LINKUSDT": 21565929.0,
     "BLESSUSDT": 88388972.0,
-    "EWYUSDT": 1206100.0,
-    "GOOGLSTOCKUSDT": 2722790.0,
-    "AVGOSTOCKUSDT": 1123829.0,
-    "ENAUSDT": 12408872.0,
-    "RIVERUSDT": 46850482.0,
-    "ARBUSDT": 75858489.0,
-    "MSTRSTOCKUSDT": 11381601.0,
-    "SUIUSDT": 76345332.0,
-    "MUUUSDT": 930298684.0,
-    "QQQSTOCKUSDT": 1642368.0,
-    "NBISSTOCKUSDT": 6656846.0,
-    "TAOUSDT": 26012315.0,
-    "EDENUSDT": 22670151.0,
-    "XLMUSDT": 7103397.0,
-    "NAS100USDT": 72086707.0,
-    "AAVEUSDT": 7731871.0,
-    "ADAUSDT": 173864978.0
+    "EWYUSDT": 1346436.0,
+    "GOOGLSTOCKUSDT": 2325148.0,
+    "AVGOSTOCKUSDT": 1085301.0,
+    "ENAUSDT": 12692722.0
   },
   "tracked_signals": {
     "CRCLSTOCKUSDT:LONG:1796759469709": {
@@ -105,60 +92,15 @@
   },
   "active_batch_id": null,
   "schema_version": 4,
-  "last_scan_at": 1796812237.8125615,
-  "updated_at": 1796812291,
+  "last_scan_at": 1796806515.0740125,
+  "updated_at": 1796806544,
   "sl_lock": {
     "CRCLSTOCKUSDT": 1796771348.6921434
   },
   "pause_until": 0.0,
   "news_intelligence": {
-    "fetched_at": 1796812252.3636873,
+    "fetched_at": 1796806529.4934986,
     "items": [
-      {
-        "source": "CoinDesk",
-        "category": "news",
-        "trust": 0.78,
-        "title": "Bitcoin 'implied volatility' retreats from a panic spike to 170%",
-        "summary": "",
-        "url": "https://www.coindesk.com/markets/2026/12/09/bitcoin-implied-volatility-retreats-from-a-panic-spike-to-170",
-        "published_at": 1796811675.0
-      },
-      {
-        "source": "CoinDesk",
-        "category": "news",
-        "trust": 0.78,
-        "title": "Fed is about to make a big mistake, experts say. Bitcoin tops $48,000",
-        "summary": "",
-        "url": "https://www.coindesk.com/markets/2026/12/09/fed-is-about-to-make-a-big-mistake-experts-say-bitcoin-tops-usd48-000",
-        "published_at": 1796811549.0
-      },
-      {
-        "source": "Cointelegraph",
-        "category": "news",
-        "trust": 0.72,
-        "title": "Cboe taps Ondo to explore US trading venue for tokenized stocks",
-        "summary": "Cboe and Ondo are also weighing plans to bring US-listed stocks and exchange-traded funds onchain for eligible investors overseas.",
-        "url": "https://cointelegraph.com/news/cboe-ondo-mou-explore-us-tokenized-securities-venue?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
-        "published_at": 1796810489.0
-      },
-      {
-        "source": "Decrypt",
-        "category": "news",
-        "trust": 0.7,
-        "title": "GameStop Sells $329M in Bitcoin, Exiting the Treasury It Built for $500M",
-        "summary": "GameStop has offloaded all of its Bitcoin, a quarterly filing shows, ending a treasury bet it began with a $500 million purchase in 2025.",
-        "url": "https://decrypt.co/384856/gamestop-sells-329m-in-bitcoin-exiting-the-treasury-it-built-for-500m",
-        "published_at": 1796809742.0
-      },
-      {
-        "source": "Cointelegraph",
-        "category": "news",
-        "trust": 0.72,
-        "title": "Ethereum Foundation declares ‘war mode’ to fast-track quantum security",
-        "summary": "The Ethereum Foundation is targeting a first-quarter Hegotá release in 2027 to secure the network’s execution layer against quantum and AI threats.",
-        "url": "https://cointelegraph.com/news/ethereum-foundation-declares-post-quantum-war-mode?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
-        "published_at": 1796806599.0
-      },
       {
         "source": "Cointelegraph",
         "category": "news",
@@ -619,6 +561,24 @@
         "published_at": 1796731169.0
       },
       {
+        "source": "CoinDesk",
+        "category": "news",
+        "trust": 0.78,
+        "title": "XRP Ledger's quantum-security push reaches third signature system in five days",
+        "summary": "",
+        "url": "https://www.coindesk.com/tech/2026/12/08/xrp-ledger-s-quantum-security-push-reaches-third-signature-system-in-five-days",
+        "published_at": 1796729983.0
+      },
+      {
+        "source": "CoinDesk",
+        "category": "news",
+        "trust": 0.78,
+        "title": "Bitcoin little changed as ETF inflows return and fear lingers in options before Fed decision",
+        "summary": "",
+        "url": "https://www.coindesk.com/markets/2026/12/08/bitcoin-little-changed-as-etf-inflows-return-and-fear-lingers-in-options-before-fed-decision",
+        "published_at": 1796729820.0
+      },
+      {
         "source": "Cointelegraph",
         "category": "news",
         "trust": 0.72,
@@ -745,6 +705,15 @@
         "published_at": 1796681901.0
       },
       {
+        "source": "Cointelegraph",
+        "category": "news",
+        "trust": 0.72,
+        "title": "Bank lobby backs Maxine Waters’ bid to reclaim House committee chair: Bloomberg",
+        "summary": "The endorsement follows months of bank lobbying in Washington to restrict stablecoin rewards that could compete with traditional deposits.",
+        "url": "https://cointelegraph.com/news/bank-backs-maxine-waters-house-committee-chair?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
+        "published_at": 1796681131.0
+      },
+      {
         "source": "Decrypt",
         "category": "news",
         "trust": 0.7,
@@ -752,6 +721,15 @@
         "summary": "A researcher found Hisense's smart TVs quietly send a \"fingerprint\" of whatever's on screen—including your PS5 games and streaming—to an ad firm, and the usual privacy toggle doesn't turn it off.",
         "url": "https://decrypt.co/384772/your-hisense-tv-spying-privacy-setting",
         "published_at": 1796679364.0
+      },
+      {
+        "source": "Cointelegraph",
+        "category": "news",
+        "trust": 0.72,
+        "title": "Bitcoin regains ground as investors weigh quantum risks, Fed decision",
+        "summary": "Heavy ETF outflows and weak demand cloud Bitcoin’s recovery as investors await the Fed’s final interest rate decision of the year.",
+        "url": "https://cointelegraph.com/news/bitcoin-regains-ground-investors-weigh-quantum-risks-fed-decision?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
+        "published_at": 1796678508.0
       },
       {
         "source": "Decrypt",
@@ -906,14 +884,14 @@
     "source_errors": [
       "Coinbase Blog:HTTPError",
       "Solana News:HTTPError",
-      "Reddit CryptoCurrency:HTTPError",
       "Reddit Bitcoin:HTTPError",
+      "Reddit CryptoCurrency:HTTPError",
       "Reddit Ethereum:HTTPError"
     ],
     "feed_count": 9,
-    "headline_count": 87
+    "headline_count": 86
   },
-  "last_signal_or_heartbeat_at": 1796812291.0431895,
+  "last_signal_or_heartbeat_at": 1796798966.397811,
   "loss_streak": 1,
   "last_completed_batch_id": "B1796759417261"
 }
