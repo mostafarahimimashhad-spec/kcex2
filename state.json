@@ -25,61 +25,61 @@
   },
   "open_interest": {
     "BTCUSDT": 855500723.0,
-    "ETHUSDT": 53467057.0,
-    "ZECUSDT": 12549348.0,
-    "SOXLUSDT": 35534198.0,
-    "SOLUSDT": 29506183.0,
-    "SKHYNIXSTOCKUSDT": 8816451.0,
-    "XAUUSDT": 99787289.0,
-    "SILVERUSDT": 169075886.0,
-    "MUSTOCKUSDT": 2342032.0,
-    "NVIDIAUSDT": 23566333.0,
-    "XRPUSDT": 85892779.0,
-    "SNDKSTOCKUSDT": 62001737.0,
-    "XAUTUSDT": 61560968.0,
-    "ZETAUSDT": 10138835.0,
-    "SOXSUSDT": 149044.0,
-    "USOILUSDT": 32980045.0,
-    "ANTHROPICUSDT": 524833890.0,
-    "UKOILUSDT": 51531928.0,
-    "SKHYSTOCKUSDT": 6928117.0,
-    "TESLAUSDT": 1604344.0,
-    "SPCXSTOCKUSDT": 8037491.0,
-    "NEARUSDT": 6442814.0,
-    "SNXXUSDT": 1775550.0,
-    "INTCSTOCKUSDT": 18011077.0,
-    "STRKUSDT": 147098252.0,
-    "CRCLSTOCKUSDT": 21126154.0,
-    "WLDUSDT": 33866756.0,
-    "SAMSUNGSTOCKUSDT": 2009819.0,
-    "SPYUSDT": 16319814.0,
-    "KORUUSDT": 297763424.0,
-    "HYPEUSDT": 8640030.0,
-    "PEPEUSDT": 805749.0,
-    "DOGEUSDT": 3580402.0,
-    "LINKUSDT": 20805071.0,
+    "ETHUSDT": 52878091.0,
+    "ZECUSDT": 11479027.0,
+    "SOXLUSDT": 53093768.0,
+    "SOLUSDT": 24869586.0,
+    "SKHYNIXSTOCKUSDT": 28520968.0,
+    "XAUUSDT": 101571834.0,
+    "SILVERUSDT": 171718351.0,
+    "MUSTOCKUSDT": 2852087.0,
+    "NVIDIAUSDT": 25214364.0,
+    "XRPUSDT": 84544901.0,
+    "SNDKSTOCKUSDT": 63631890.0,
+    "XAUTUSDT": 59367896.0,
+    "ZETAUSDT": 9295174.0,
+    "SOXSUSDT": 152243.0,
+    "USOILUSDT": 35126560.0,
+    "ANTHROPICUSDT": 508428970.0,
+    "UKOILUSDT": 52446009.0,
+    "SKHYSTOCKUSDT": 7886893.0,
+    "TESLAUSDT": 3730832.0,
+    "SPCXSTOCKUSDT": 9298835.0,
+    "NEARUSDT": 6320608.0,
+    "SNXXUSDT": 1615292.0,
+    "INTCSTOCKUSDT": 18333448.0,
+    "STRKUSDT": 140002716.0,
+    "CRCLSTOCKUSDT": 28700742.0,
+    "WLDUSDT": 31907232.0,
+    "SAMSUNGSTOCKUSDT": 1903034.0,
+    "SPYUSDT": 24916122.0,
+    "KORUUSDT": 284581752.0,
+    "HYPEUSDT": 7690109.0,
+    "PEPEUSDT": 772926.0,
+    "DOGEUSDT": 3425800.0,
+    "LINKUSDT": 19193419.0,
     "BLESSUSDT": 88388972.0,
-    "EWYUSDT": 1060906.0,
-    "GOOGLSTOCKUSDT": 3115441.0,
-    "AVGOSTOCKUSDT": 941521.0,
-    "ENAUSDT": 19682530.0,
+    "EWYUSDT": 1337966.0,
+    "GOOGLSTOCKUSDT": 2908367.0,
+    "AVGOSTOCKUSDT": 1779176.0,
+    "ENAUSDT": 18105381.0,
     "RIVERUSDT": 37168110.0,
-    "ARBUSDT": 61847366.0,
-    "MSTRSTOCKUSDT": 21493633.0,
-    "SUIUSDT": 74974578.0,
-    "MUUUSDT": 654392123.0,
-    "QQQSTOCKUSDT": 2419312.0,
-    "NBISSTOCKUSDT": 6533247.0,
-    "TAOUSDT": 23971388.0,
-    "EDENUSDT": 18695320.0,
-    "XLMUSDT": 9931313.0,
-    "NAS100USDT": 80783430.0,
-    "ADAUSDT": 167494355.0,
+    "ARBUSDT": 64002575.0,
+    "MSTRSTOCKUSDT": 13538581.0,
+    "SUIUSDT": 73620820.0,
+    "MUUUSDT": 498762537.0,
+    "QQQSTOCKUSDT": 2553383.0,
+    "NBISSTOCKUSDT": 6532540.0,
+    "TAOUSDT": 24342297.0,
+    "EDENUSDT": 18316998.0,
+    "XLMUSDT": 9609789.0,
+    "NAS100USDT": 78952811.0,
+    "ADAUSDT": 164781162.0,
     "AAVEUSDT": 8517082.0,
-    "ALUMINUMUSDT": 8639379.0,
-    "TSMSTOCKUSDT": 507234.0,
-    "DRAMUSDT": 4218011.0,
-    "UVXYUSDT": 2861523.0
+    "ALUMINUMUSDT": 3945130.0,
+    "TSMSTOCKUSDT": 458871.0,
+    "DRAMUSDT": 8596049.0,
+    "UVXYUSDT": 1437996.0
   },
   "tracked_signals": {
     "CRCLSTOCKUSDT:LONG:1796759469709": {
@@ -157,8 +157,8 @@
   },
   "active_batch_id": null,
   "schema_version": 4,
-  "last_scan_at": 1796832156.360149,
-  "updated_at": 1796832211,
+  "last_scan_at": 1796836775.9700031,
+  "updated_at": 1796836830,
   "sl_lock": {
     "CRCLSTOCKUSDT": 1796771348.6921434,
     "AVGOSTOCKUSDT": 1796821782.5725527,
@@ -166,8 +166,62 @@
   },
   "pause_until": 0.0,
   "news_intelligence": {
-    "fetched_at": 1796832170.7777007,
+    "fetched_at": 1796836791.2980404,
     "items": [
+      {
+        "source": "CoinDesk",
+        "category": "news",
+        "trust": 0.78,
+        "title": "Stablecoins had a rough 2026. Wall Street and AI agents could drive their next wave of growth",
+        "summary": "",
+        "url": "https://www.coindesk.com/business/2026/12/09/stablecoins-had-a-rough-2026-wall-street-and-ai-agents-could-drive-their-next-wave-of-growth",
+        "published_at": 1796836455.0
+      },
+      {
+        "source": "CoinDesk",
+        "category": "news",
+        "trust": 0.78,
+        "title": "How parody of Cloudflare's CEO's tweets spiraled into speculation of a security breach",
+        "summary": "",
+        "url": "https://www.coindesk.com/business/2026/12/09/how-parody-of-cloudflare-s-ceo-s-tweets-spiraled-into-speculation-of-a-security-breach",
+        "published_at": 1796836144.0
+      },
+      {
+        "source": "CoinDesk",
+        "category": "news",
+        "trust": 0.78,
+        "title": "U.S. OCC, Treasury finishing GENIUS Act stablecoin rules on illicit-finance controls",
+        "summary": "",
+        "url": "https://www.coindesk.com/policy/2026/12/09/u-s-occ-treasury-finishing-genius-act-stablecoin-rules-on-illicit-finance-controls",
+        "published_at": 1796835674.0
+      },
+      {
+        "source": "CoinDesk",
+        "category": "news",
+        "trust": 0.78,
+        "title": "Crypto Long & Short: Crypto had a head start on last week’s security scare",
+        "summary": "",
+        "url": "https://www.coindesk.com/coindesk-indices/2026/12/09/crypto-long-and-short-crypto-had-a-head-start-on-last-week-s-security-scare",
+        "published_at": 1796834065.0
+      },
+      {
+        "source": "Cointelegraph",
+        "category": "news",
+        "trust": 0.72,
+        "title": "Bitcoin reclaims $50K as markets await Fed rate decision",
+        "summary": "Bitcoin rebounded $10,000 from its weekend low as buyers aimed to reclaim the $51,570 realized price.",
+        "url": "https://cointelegraph.com/markets/bitcoin-passes-50k-btc-price-gains-near-8-fed-rates-decision?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
+        "published_at": 1796833670.0
+      },
+      {
+        "source": "Decrypt",
+        "category": "news",
+        "trust": 0.7,
+        "title": "Google Says 13 Quantum Computers Could Crack a Bitcoin Key in 21 Seconds—But There's a Big If",
+        "summary": "Google researchers estimate that networked quantum computers could break Bitcoin's cryptography before transactions are confirmed, but the hardware required to pull off such an attack doesn't exist yet.",
+        "url": "https://decrypt.co/384889/google-13-quantum-computers-crack-bitcoin-21-seconds",
+        "published_at": 1796832963.0
+      },
       {
         "source": "Decrypt",
         "category": "news",
@@ -637,15 +691,6 @@
         "published_at": 1796749319.0
       },
       {
-        "source": "CoinDesk",
-        "category": "news",
-        "trust": 0.78,
-        "title": "Microsoft warns AI could crack encryption ahead of quantum computers, seeks new laws",
-        "summary": "",
-        "url": "https://www.coindesk.com/markets/2026/12/08/microsoft-warns-ai-could-crack-encryption-ahead-of-quantum-computers-seeks-new-laws",
-        "published_at": 1796747422.0
-      },
-      {
         "source": "Cointelegraph",
         "category": "news",
         "trust": 0.72,
@@ -664,15 +709,6 @@
         "published_at": 1796746639.0
       },
       {
-        "source": "CoinDesk",
-        "category": "news",
-        "trust": 0.78,
-        "title": "U.S. SEC pushes framework for broker-dealers handling tokenized assets, non-security crypto",
-        "summary": "",
-        "url": "https://www.coindesk.com/policy/2026/12/08/u-s-sec-proposes-framework-for-broker-dealers-handling-non-security-tokenized-assets",
-        "published_at": 1796745176.0
-      },
-      {
         "source": "Cointelegraph",
         "category": "news",
         "trust": 0.72,
@@ -682,15 +718,6 @@
         "published_at": 1796744608.0
       },
       {
-        "source": "CoinDesk",
-        "category": "news",
-        "trust": 0.78,
-        "title": "Beyond bitcoin: How Wall Street’s biggest firms are shaping their crypto plans for 2027",
-        "summary": "",
-        "url": "https://www.coindesk.com/business/2026/12/08/beyond-bitcoin-how-wall-street-s-biggest-firms-are-shaping-their-crypto-plans-for-2027",
-        "published_at": 1796743825.0
-      },
-      {
         "source": "Cointelegraph",
         "category": "news",
         "trust": 0.72,
@@ -698,15 +725,6 @@
         "summary": "Blockchain security firm Immunefi confirmed 37 critical security flaws in November, up from six a year earlier, with 19 putting user funds directly at risk.",
         "url": "https://cointelegraph.com/news/crypto-hacks-nearly-triple-ai-hunt-security-flaws-immunefi?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
         "published_at": 1796743767.0
-      },
-      {
-        "source": "CoinDesk",
-        "category": "news",
-        "trust": 0.78,
-        "title": "The crypto-Congress honeymoon is over. Next up in 2027: scrutiny",
-        "summary": "",
-        "url": "https://www.coindesk.com/policy/2026/12/08/the-crypto-congress-honeymoon-is-over-next-up-in-2027-scrutiny",
-        "published_at": 1796739693.0
       },
       {
         "source": "Cointelegraph",
@@ -815,15 +833,6 @@
         "summary": "The AI-discovered flaw does not require a quantum computer to exploit, though its severity and which curves it affects remain unclear.",
         "url": "https://decrypt.co/384794/anthropic-openai-found-flaw-in-weaker-version-of-elliptic-curve-cryptography-report",
         "published_at": 1796724777.0
-      },
-      {
-        "source": "Cointelegraph",
-        "category": "news",
-        "trust": 0.72,
-        "title": "BitTorrent creator proposes 41% smaller post-quantum Bitcoin signatures",
-        "summary": "Bram Cohen estimates his design could cut signature size from 5,777 to 3,429 bytes without increasing the cost of signing or verification.",
-        "url": "https://cointelegraph.com/news/bittorrent-creator-proposes-smaller-quantum-resistant-signatures-bitcoin?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
-        "published_at": 1796724186.0
       },
       {
         "source": "Ethereum Blog",
@@ -968,15 +977,18 @@
     },
     "source_errors": [
       "Coinbase Blog:HTTPError",
-      "Solana News:HTTPError",
       "Reddit CryptoCurrency:HTTPError",
+      "Solana News:HTTPError",
       "Reddit Bitcoin:HTTPError",
       "Reddit Ethereum:HTTPError"
     ],
     "feed_count": 9,
-    "headline_count": 88
+    "headline_count": 89
   },
   "last_signal_or_heartbeat_at": 1796832210.6708786,
   "loss_streak": 3,
-  "last_completed_batch_id": "B1796812642037"
+  "last_completed_batch_id": "B1796759417261",
+  "completed_batches": [
+    "B1796759417261"
+  ]
 }
