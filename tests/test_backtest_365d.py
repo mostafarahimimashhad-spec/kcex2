@@ -62,6 +62,36 @@ class Backtest365Tests(unittest.TestCase):
         self.assertEqual(len(restored), 4)
         self.assertEqual(restored[-1]["close"], original[-1]["close"])
 
+    def test_open_and_pending_records_survive_beyond_two_hours(self):
+        start = 1_700_000_000
+        start -= start % 300
+        rows = [{"time": float(start + i * 300), "open": 100.0, "high": 100.1,
+                 "low": 99.9, "close": 100.0, "volume": 10.0,
+                 "quote_volume": 1000.0} for i in range(50)]
+        series = CandleSeries.from_rows(rows)
+        replay = Replay({"ETHUSDT": series}, start, start + 49 * 300, scan_bars=3)
+        base_record = {"symbol": "ETHUSDT", "direction": "LONG", "entry_type": "LIMIT",
+                       "entry": 99.0, "sl": 98.0, "tp1": 102.0, "tp2": 103.6,
+                       "tp3": 105.2, "created_at": start}
+        pending = {"record": dict(base_record), "risk": {"entry": 99.0, "sl": 98.0,
+                    "tp1": 102.0}, "created_at": start, "status": "pending", "sig": None}
+        open_record = dict(base_record, entry_type="MARKET", entry=100.0, sl=98.0,
+                           signal_time="2023-11-14 00:00")
+        open_sig = {"symbol": "ETHUSDT", "direction": "LONG", "entry": 100.0, "sl": 98.0,
+                    "sl_initial": 98.0, "tp1": 102.0, "tp2": 103.6, "tp3": 105.2,
+                    "status": "open", "tp_hit": 0, "created_at": start,
+                    "activated_at": start, "checked_until": start}
+        opened = {"record": open_record, "risk": {"entry": 100.0, "sl": 98.0,
+                  "tp1": 102.0}, "created_at": start, "status": "open", "sig": open_sig}
+        replay.active = [pending, opened]
+        candle_time = start + 40 * 300  # more than 3 hours later
+        replay._advance(candle_time + 300, candle_time)
+        self.assertIn(pending, replay.active)
+        self.assertIn(opened, replay.active)
+        self.assertEqual(pending["status"], "pending")
+        self.assertEqual(opened["status"], "open")
+        self.assertEqual(replay.completed, [])
+
     def test_replay_runs_scans_using_completed_ohlcv_windows(self):
         start = 1_700_000_000
         start -= start % 300

@@ -5,6 +5,7 @@ Run: python -m unittest discover -s tests -v
 import os
 import sys
 import unittest
+from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
@@ -194,10 +195,6 @@ class TrackerTests(unittest.TestCase):
         self.assertFalse(active)
         self.assertEqual(reason, "LIMIT_CANCELLED_TARGET_MISSED")
 
-    def test_limit_expires_after_configured_two_hours(self):
-        self.assertEqual(config.PENDING_LIMIT_MAX_HOURS, 2.0)
-
-
     def test_limit_fill_and_stop_in_same_candle_counts_as_stop(self):
         sig = self._sig(LONG)
         sig.update(status=PENDING, created_at=100.0, entry=100.0, sl=98.0,
@@ -244,7 +241,7 @@ class TrackerTests(unittest.TestCase):
         self.assertEqual(sig["status"], CLOSED)
         self.assertAlmostEqual(r_multiple(sig, "TP2", 103.6), 1.48, places=6)
 
-    def test_tracker_time_exits_at_observed_market_price_after_two_hours(self):
+    def test_tracker_does_not_time_exit_after_two_hours(self):
         now = 1_800_000.0
         sig = self._sig(LONG)
         sig.update(
@@ -266,12 +263,10 @@ class TrackerTests(unittest.TestCase):
                 state, FakeClient(), {"TESTUSDT": {"last_price": 100.5}},
                 messages.append,
             )
-        self.assertEqual(sig["status"], CLOSED)
-        self.assertEqual(sig["result"], "TIME_EXIT")
-        self.assertEqual(sig["exit_price"], 100.5)
-        self.assertTrue(any("نتیجه در قیمت بازار ثبت شد" in m for m in messages))
-        self.assertTrue(any("سفارش فروش/بستن پوزیشن واقعی" in m for m in messages))
-        self.assertIsNone(state["active_batch_id"])
+        self.assertEqual(sig["status"], OPEN)
+        self.assertNotEqual(sig.get("result"), "TIME_EXIT")
+        self.assertFalse(any("نتیجه در قیمت بازار ثبت شد" in m for m in messages))
+        self.assertEqual(state["active_batch_id"], "B1")
 
     def test_batch_summary_waits_until_every_signal_terminal(self):
         state = {"tracked_signals": {
@@ -295,7 +290,7 @@ class SelectionTests(unittest.TestCase):
         }])
         self.assertEqual(ranked, [])
 
-    def test_selects_at_most_two_and_one_limit(self):
+    def test_signal_selection_has_no_total_or_limit_cap(self):
         candidates = [
             {"symbol": "AAAUSDT", "direction": LONG, "quality_score": 99,
              "master_vote": {"consensus_pct": 99}, "ticker": {"turnover_usdt": 90},
@@ -314,10 +309,10 @@ class SelectionTests(unittest.TestCase):
              "entry_options": [{"entry_type": "MARKET", "risk": {"entry": 50, "tp1": 51}, "quality_score": 95}]},
         ]
         ranked = rank_entry_options(candidates)
-        selected, capped = select_ranked_options(ranked, max_signals=10, max_limits=10, max_same_direction=3)
-        self.assertEqual(len(selected), 2)
-        self.assertEqual(sum(x["entry_type"] == "LIMIT" for x in selected), 1)
-        self.assertEqual(len({x["symbol"] for x in selected}), 2)
+        selected, capped = select_ranked_options(ranked)
+        self.assertEqual(len(selected), 5)
+        self.assertEqual(sum(x["entry_type"] == "LIMIT" for x in selected), 2)
+        self.assertEqual(len({x["symbol"] for x in selected}), 5)
         self.assertEqual(capped, 0)
 
 
@@ -330,12 +325,52 @@ class PersistenceTests(unittest.TestCase):
         self.assertEqual(merged["sig"]["status"], "closed")
         self.assertEqual(merged["sig"]["result"], "SL")
 
+    def test_vote_journal_records_rejected_evaluations_and_migrates_schema(self):
+        import csv
+        import tempfile
+        import evaluation_log
+        with tempfile.TemporaryDirectory() as temp_dir:
+            path = Path(temp_dir) / "indicator_votes.csv"
+            evaluation_log.append_rows([{
+                "evaluation_id": "old", "accepted": False,
+                "rejection_reason": "consensus_rejected",
+                "indicator_votes": {"5m:ema_20_50": LONG},
+            }], path)
+            evaluation_log.append_rows([{
+                "evaluation_id": "new", "accepted": True, "selected": True,
+                "indicator_votes": {"flow:cvd": SHORT},
+            }], path)
+            with path.open("r", encoding="utf-8-sig", newline="") as handle:
+                rows = list(csv.DictReader(handle))
+            self.assertEqual([row["evaluation_id"] for row in rows], ["old", "new"])
+            self.assertEqual(rows[0]["accepted"], "False")
+            self.assertEqual(rows[0]["vote_5m_ema_20_50"], LONG)
+            self.assertEqual(rows[1]["vote_flow_cvd"], SHORT)
+
+    def test_signal_journal_persists_each_indicator_vote(self):
+        import tempfile
+        import signal_log
+        with tempfile.TemporaryDirectory() as temp_dir:
+            path = str(Path(temp_dir) / "signals.csv")
+            with patch.object(config, "SIGNAL_LOG_FILE", path):
+                signal_log.add_open({
+                    "id": "sig-1", "symbol": "AAAUSDT", "direction": LONG,
+                    "evaluation_id": "AAAUSDT:123", "indicator_votes": {
+                        "5m:ema_9_21": LONG, "15m:macd_line": SHORT, "flow:cvd": None,
+                    },
+                })
+                rows = signal_log.read_rows(path)
+            self.assertEqual(len(rows), 1)
+            self.assertEqual(rows[0]["vote_5m_ema_9_21"], LONG)
+            self.assertEqual(rows[0]["vote_15m_macd_line"], SHORT)
+            self.assertEqual(rows[0]["vote_flow_cvd"], "")
+
 
 class ConfigTests(unittest.TestCase):
-    def test_signal_and_limit_caps(self):
-        self.assertLessEqual(config.MAX_SIGNALS_PER_SCAN, 2)
-        self.assertLessEqual(config.MAX_LIMIT_SIGNALS_PER_SCAN, 1)
-        self.assertEqual(config.TRACK_MAX_HOURS, 2.0)
+    def test_removed_scan_caps_are_not_configurable(self):
+        for name in ("MAX_SIGNALS_PER_SCAN", "MAX_LIMIT_SIGNALS_PER_SCAN",
+                     "MAX_CANDIDATES_PER_SCAN", "MAX_OPEN_SAME_DIRECTION"):
+            self.assertFalse(hasattr(config, name))
         # The threshold is intentionally environment-configurable; only require
         # a valid non-negative value rather than assuming the default in CI.
         self.assertGreaterEqual(config.MIN_24H_TURNOVER_USDT, 0.0)

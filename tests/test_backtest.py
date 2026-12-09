@@ -31,8 +31,7 @@ def item(direction="LONG", entry_type="MARKET", entry=100.0, sl=98.0, symbol="AA
 
 def sim(it, rows, t=T0, fee=0.0, slip=0.0):
     data = bt.SymbolData(it["symbol"], rows, 5e7)
-    return bt.simulate_trade(it, t, data, max_hours=2.0, limit_hours=2.0,
-                             fee_pct=fee, slip_pct=slip, data_end=FAR)
+    return bt.simulate_trade(it, t, data, fee_pct=fee, slip_pct=slip, data_end=FAR)
 
 
 class ViewTests(unittest.TestCase):
@@ -82,16 +81,18 @@ class TradeSimulationTests(unittest.TestCase):
         self.assertEqual(tr["tp_hit"], 3)
         self.assertAlmostEqual(tr["r_gross"], 0.4 * 1.0 + 0.3 * 1.8 + 0.3 * 2.6, places=6)
 
-    def test_time_exit_marks_to_market_after_two_hours(self):
+    def test_open_trade_does_not_time_exit_after_two_hours(self):
         ov = {T0 + 7000: (100.6, 100.2, 100.5)}
         rows = flat_rows(T0 - 3600, T0 + 6 * 3600, overrides=ov)
-        rows[-1]["close"] = 100.0
-        # آخرین کندل پنجره ۲ ساعته: قیمت 100.5
-        last_idx = int((T0 + 2 * 3600 - 300 - rows[0]["time"]) // 300)
-        rows[last_idx]["close"] = 100.5
         tr = sim(item(), rows)
-        self.assertEqual(tr["result"], "TIME_EXIT")
-        self.assertAlmostEqual(tr["r_gross"], 0.25, places=6)
+        self.assertEqual(tr["status"], "incomplete")
+        self.assertNotEqual(tr["result"], "TIME_EXIT")
+
+    def test_unfilled_limit_has_no_two_hour_expiry(self):
+        it = item(entry_type="LIMIT", entry=99.0, sl=97.0)
+        tr = sim(it, self.rows({}))
+        self.assertEqual(tr["status"], "incomplete")
+        self.assertNotEqual(tr["result"], "LIMIT_CANCELLED_TIMEOUT")
 
     def test_costs_reduce_net_r(self):
         tr = sim(item(), self.rows({T0 + 600: (103.0, 97.0, 100.0)}), fee=0.05, slip=0.03)
@@ -110,17 +111,19 @@ class TradeSimulationTests(unittest.TestCase):
         self.assertEqual(tr["status"], "cancelled")
         self.assertEqual(tr["result"], "LIMIT_CANCELLED_TARGET_MISSED")
 
-    def test_limit_timeout_cancel(self):
+    def test_limit_waits_until_data_end_without_expiry(self):
         it = item(entry_type="LIMIT", entry=99.0, sl=97.0)      # TP1=101؛ قیمت ثابت 100 هیچ‌کدام را لمس نمی‌کند
         tr = sim(it, self.rows({}))
-        self.assertEqual(tr["status"], "cancelled")
-        self.assertEqual(tr["result"], "LIMIT_CANCELLED_TIMEOUT")
+        self.assertEqual(tr["status"], "incomplete")
+        self.assertEqual(tr["result"], "INCOMPLETE")
 
     def test_limit_fill_then_tp1(self):
         it = item(entry_type="LIMIT", entry=99.0, sl=97.0)
         ov = {T0 + 600: (99.5, 98.9, 99.2), T0 + 900: (101.3, 99.0, 101.1)}
         tr = sim(it, self.rows(ov))
-        self.assertEqual(tr["status"], "closed")
+        # TP1 is partial; without the deleted two-hour timer, the remainder
+        # stays open/incomplete until a later TP/SL or the data boundary.
+        self.assertEqual(tr["status"], "incomplete")
         self.assertGreaterEqual(tr["tp_hit"], 1)
         self.assertEqual(tr["entry_time"], T0 + 600)
 
@@ -133,7 +136,7 @@ class TradeSimulationTests(unittest.TestCase):
     def test_incomplete_when_data_ends_before_window(self):
         rows = flat_rows(T0 - 3600, T0 + 1800)
         data = bt.SymbolData("AAAUSDT", rows, 5e7)
-        tr = bt.simulate_trade(item(), T0, data, 2.0, 2.0, 0.0, 0.0, data_end=T0 + 1800)
+        tr = bt.simulate_trade(item(), T0, data, 0.0, 0.0, data_end=T0 + 1800)
         self.assertEqual(tr["status"], "incomplete")
 
 
@@ -147,20 +150,15 @@ class ReplayTests(unittest.TestCase):
         c["t"] = float(t)
         return c
 
-    def test_period_mode_pauses_until_batch_resolved(self):
+    def test_all_scans_allow_overlapping_positions(self):
         cands = [self.cand("AAAUSDT", T0), self.cand("BBBUSDT", T0 + 900)]
-        trades, notes = bt.replay(cands, self.datas, "period", 2, 0.0, 0.0, FAR)
-        self.assertEqual(len(trades), 1)
-        self.assertEqual(notes["scans_skipped_period_active"], 1)
-
-    def test_free_mode_allows_overlap(self):
-        cands = [self.cand("AAAUSDT", T0), self.cand("BBBUSDT", T0 + 900)]
-        trades, _ = bt.replay(cands, self.datas, "free", 2, 0.0, 0.0, FAR)
+        trades, notes = bt.replay(cands, self.datas, 0.0, 0.0, FAR)
         self.assertEqual(len(trades), 2)
+        self.assertEqual(notes["scans_skipped_period_active"], 0)
 
     def test_cooldown_blocks_same_symbol_direction(self):
         cands = [self.cand("AAAUSDT", T0), self.cand("AAAUSDT", T0 + 900)]
-        trades, notes = bt.replay(cands, self.datas, "free", 2, 0.0, 0.0, FAR)
+        trades, notes = bt.replay(cands, self.datas, 0.0, 0.0, FAR)
         self.assertEqual(len(trades), 1)
         self.assertGreaterEqual(notes["cooldown_suppressed"], 1)
 
@@ -169,7 +167,7 @@ class ReplayTests(unittest.TestCase):
         datas = {"AAAUSDT": bt.SymbolData("AAAUSDT", rows, 5e7)}
         later = T0 + 1800        # جهت مخالف (کول‌داون ندارد) ولی داخل قفل ۱.۵ساعته‌ی بعد از SL
         cands = [self.cand("AAAUSDT", T0), self.cand("AAAUSDT", later, direction="SHORT", sl=102.0)]
-        trades, notes = bt.replay(cands, datas, "free", 2, 0.0, 0.0, FAR)
+        trades, notes = bt.replay(cands, datas, 0.0, 0.0, FAR)
         self.assertEqual(trades[0]["result"], "SL")
         self.assertEqual(len(trades), 1)
         self.assertEqual(notes["sl_locked"], 1)
@@ -180,11 +178,11 @@ class ReplayTests(unittest.TestCase):
              "entry_time": T0, "exit_time": T0 + 3600},
             {"status": "closed", "result": "TP3", "tp_hit": 3, "r_gross": 2.0, "r_net": 1.9, "cost_r": 0.1,
              "entry_time": T0 + 7200, "exit_time": T0 + 9000},
-            {"status": "cancelled", "result": "LIMIT_CANCELLED_TIMEOUT", "tp_hit": 0, "r_gross": 0.0,
+            {"status": "incomplete", "result": "INCOMPLETE", "tp_hit": 0, "r_gross": 0.0,
              "r_net": 0.0, "cost_r": 0.0, "entry_time": "", "exit_time": T0},
         ]
         s = bt.summarize(trades)
-        self.assertEqual((s["signals"], s["filled"], s["cancelled_limits"]), (3, 2, 1))
+        self.assertEqual((s["signals"], s["filled"], s["cancelled_limits"]), (3, 2, 0))
         self.assertAlmostEqual(s["win_rate_pct"], 50.0)
         self.assertAlmostEqual(s["total_r_net"], 0.8)
         self.assertAlmostEqual(s["max_drawdown_r"], 1.1)
