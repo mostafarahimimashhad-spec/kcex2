@@ -23,25 +23,25 @@
   },
   "open_interest": {
     "BTCUSDT": 855500723.0,
-    "ETHUSDT": 48968136.0,
-    "ZECUSDT": 12097652.0,
-    "SOXLUSDT": 66518494.0,
-    "SOLUSDT": 24772545.0,
-    "SKHYNIXSTOCKUSDT": 21208355.0,
-    "XAUUSDT": 111115676.0,
-    "SILVERUSDT": 174120387.0,
-    "MUSTOCKUSDT": 13928397.0,
-    "NVIDIAUSDT": 23610678.0,
-    "XRPUSDT": 81571868.0,
-    "SNDKSTOCKUSDT": 52493448.0,
-    "XAUTUSDT": 64650341.0,
-    "ZETAUSDT": 10182522.0,
-    "SOXSUSDT": 121618.0,
-    "USOILUSDT": 35847084.0,
-    "ANTHROPICUSDT": 578461611.0,
-    "UKOILUSDT": 48378162.0,
+    "ETHUSDT": 48424404.0,
+    "ZECUSDT": 11490955.0,
+    "SOXLUSDT": 68205557.0,
+    "SOLUSDT": 24572310.0,
+    "SKHYNIXSTOCKUSDT": 47676090.0,
+    "XAUUSDT": 112143661.0,
+    "SILVERUSDT": 174783070.0,
+    "MUSTOCKUSDT": 13910827.0,
+    "NVIDIAUSDT": 23740752.0,
+    "XRPUSDT": 85237768.0,
+    "SNDKSTOCKUSDT": 52844323.0,
+    "XAUTUSDT": 63662452.0,
+    "ZETAUSDT": 8750042.0,
+    "SOXSUSDT": 121877.0,
+    "USOILUSDT": 36013376.0,
+    "ANTHROPICUSDT": 572008325.0,
+    "UKOILUSDT": 48403747.0,
     "SKHYSTOCKUSDT": 6650777.0,
-    "TESLAUSDT": 4258674.0,
+    "TESLAUSDT": 3807314.0,
     "SPCXSTOCKUSDT": 8555771.0,
     "NEARUSDT": 6967086.0,
     "SNXXUSDT": 2136036.0,
@@ -92,20 +92,47 @@
   },
   "active_batch_id": null,
   "schema_version": 4,
-  "last_scan_at": 1796788814.2131276,
-  "updated_at": 1796788843,
+  "last_scan_at": 1796792729.3809593,
+  "updated_at": 1796792759,
   "sl_lock": {
     "CRCLSTOCKUSDT": 1796771348.6921434
   },
   "pause_until": 0.0,
   "news_intelligence": {
-    "fetched_at": 1796788828.5324624,
+    "fetched_at": 1796792744.089919,
     "items": [
+      {
+        "source": "CoinDesk",
+        "category": "news",
+        "trust": 0.78,
+        "title": "Zcash's quantum-safe signatures go live on testnet after 99.95% vote in favor",
+        "summary": "",
+        "url": "https://www.coindesk.com/markets/2026/12/09/zcash-s-quantum-safe-signatures-go-live-on-testnet-after-99-95-vote-in-favor",
+        "published_at": 1796791353.0
+      },
+      {
+        "source": "CoinDesk",
+        "category": "news",
+        "trust": 0.78,
+        "title": "Anthropic’s Claude can no longer be used to break widely used encryption",
+        "summary": "",
+        "url": "https://www.coindesk.com/tech/2026/12/09/anthropic-s-claude-can-no-longer-be-used-to-break-widely-used-encryption",
+        "published_at": 1796790333.0
+      },
+      {
+        "source": "CoinDesk",
+        "category": "news",
+        "trust": 0.78,
+        "title": "How a 50 BTC transfer sparked a dispute over Polymarket's $21 million 'Satoshi moves bitcoin' bet",
+        "summary": "",
+        "url": "https://www.coindesk.com/markets/2026/12/09/how-a-50-btc-transfer-sparked-a-dispute-over-polymarket-s-usd21-million-satoshi-moves-bitcoin-bet",
+        "published_at": 1796789643.0
+      },
       {
         "source": "Cointelegraph",
         "category": "news",
         "trust": 0.72,
-        "title": "Megaport confirms 5 Latitude.sh servers compromised amid reports of crypto thefts",
+        "title": "Megaport confirms 5 Latitude.sh servers breached amid crypto theft claims",
         "summary": "Megaport acquired Latitude.sh, a major infrastructure provider for Solana validators, in November 2025 in a deal worth up to $300 million.",
         "url": "https://cointelegraph.com/news/megaport-confirms-5-latitudesh-servers-compromised-amid-crypto-theft-reports?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
         "published_at": 1796786441.0
@@ -177,7 +204,7 @@
         "source": "Cointelegraph",
         "category": "news",
         "trust": 0.72,
-        "title": "Nexo eyes two crypto exchange deals before year-end as funding tightens",
+        "title": "Nexo eyes 2 crypto exchange deals before year-end as funding tightens",
         "summary": "The crypto lender is looking to buy businesses with established users and infrastructure as Bitcoin’s downturn squeezes the industry.",
         "url": "https://cointelegraph.com/news/nexo-two-crypto-exchange-deals-year-end-2026-funding-tightens?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
         "published_at": 1796764753.0
@@ -615,15 +642,6 @@
         "published_at": 1796705855.0
       },
       {
-        "source": "CoinDesk",
-        "category": "news",
-        "trust": 0.78,
-        "title": "Ethereum Foundation warns Tornado Cash users to withdraw funds, but $400 million remains",
-        "summary": "",
-        "url": "https://www.coindesk.com/tech/2026/12/08/ethereum-foundation-warns-tornado-cash-users-to-withdraw-funds-but-usd400-million-remains",
-        "published_at": 1796702572.0
-      },
-      {
         "source": "Cointelegraph",
         "category": "news",
         "trust": 0.72,
@@ -631,15 +649,6 @@
         "summary": "Founding members of the “Post-Quantum Readiness Group” will work toward common post-quantum security standards and aim to upgrade the infrastructure supporting Tempo by Q1 2027.",
         "url": "https://cointelegraph.com/news/tempo-forms-post-quantum-alliance-with-stripe-coinbase-uniswap?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
         "published_at": 1796700163.0
-      },
-      {
-        "source": "CoinDesk",
-        "category": "news",
-        "trust": 0.78,
-        "title": "Bitcoin developers propose new security upgrade as cryptography fears rock markets",
-        "summary": "",
-        "url": "https://www.coindesk.com/business/2026/12/07/bitcoin-developers-propose-new-security-upgrade-as-cryptography-fears-rock-markets",
-        "published_at": 1796693228.0
       },
       {
         "source": "Cointelegraph",
@@ -658,15 +667,6 @@
         "summary": "Recent cryptanalysis and frontier AI capability developments have substantially increased the urgency of Ethereum reaching post-quantum and post-AI security (PQAI). New information is emerging daily, and EF priorities have shifted accordingly. The direction of travel is clear even if the precise forms of the threats have not emerged. The actions...",
         "url": "https://blog.ethereum.org/en/2026/12/08/pqai-2",
         "published_at": 1796688000.0
-      },
-      {
-        "source": "CoinDesk",
-        "category": "news",
-        "trust": 0.78,
-        "title": "U.S. Senate advances new SEC, CFTC commissioners to final confirmation vote",
-        "summary": "",
-        "url": "https://www.coindesk.com/policy/2026/12/07/u-s-senate-confirms-new-sec-cftc-commissioners-including-one-democrat-each",
-        "published_at": 1796685700.0
       },
       {
         "source": "Decrypt",
@@ -884,8 +884,8 @@
     "source_errors": [
       "Coinbase Blog:HTTPError",
       "Solana News:HTTPError",
-      "Reddit CryptoCurrency:HTTPError",
       "Reddit Bitcoin:HTTPError",
+      "Reddit CryptoCurrency:HTTPError",
       "Reddit Ethereum:HTTPError"
     ],
     "feed_count": 9,
