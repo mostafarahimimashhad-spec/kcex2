@@ -1,0 +1,17 @@
+# Reference USDT perpetual universe for the 365-day OHLCV replay.
+# Symbols without a full history on the data provider are reported as skipped/partial.
+ETHUSDT
+SOLUSDT
+XRPUSDT
+DOGEUSDT
+BNBUSDT
+BCHUSDT
+PEPEUSDT
+ZECUSDT
+HYPEUSDT
+APEUSDT
+COMPUSDT
+TRUMPUSDT
+ARKMUSDT
+AXSUSDT
+SAGAUSDT

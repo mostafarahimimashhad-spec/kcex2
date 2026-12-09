@@ -26,6 +26,20 @@ from entry_planner import make_pullback_limit_entry, trade_cost_ratio
 Result = tuple[dict[str, Any] | None, str | None, str]
 
 
+def _early_gate_reason(fast_now: float, htf_against: float) -> str | None:
+    """Return a rejection reason when fast/HTF alignment misses quality settings."""
+    if fast_now < config.EARLY_FAST_MIN_PCT:
+        return "early_rejected"
+    if htf_against > config.EARLY_HTF_MAX_OPPOSE_PCT:
+        return "htf_opposed_rejected"
+    return None
+
+
+def _quality_gate_reason(quality_score: float) -> str | None:
+    """Enforce the configured minimum candidate quality score."""
+    return "quality_score_rejected" if quality_score < config.MIN_QUALITY_SCORE else None
+
+
 def _nearest_levels(candles: list[dict[str, float]], price: float) -> tuple[float, float]:
     sample = candles[-80:]
     supports = [float(c["low"]) for c in sample if 0 < float(c["low"]) < price]
@@ -125,12 +139,19 @@ def evaluate_symbol(
 
     # ---- early-signal gates ------------------------------------------------
     fast_now = group_share(votes, direction, ("5m", "15m"))
-    if fast_now < 40.0:
-        return None, "early_rejected", f"fast_charts={fast_now:.0f}%"
+    # Use the configured quality thresholds. Older hard-coded 40/70 values
+    # silently overrode the stricter 55/50 settings in config.py.
     opposite = SHORT if direction == LONG else LONG
     htf_against = group_share(votes, opposite, ("1h", "4h"))
-    if htf_against > 70.0:
-        return None, "htf_opposed_rejected", f"slow_charts_against={htf_against:.0f}%"
+    early_rejection = _early_gate_reason(fast_now, htf_against)
+    if early_rejection == "early_rejected":
+        return None, early_rejection, (
+            f"fast_charts={fast_now:.0f}%<required={config.EARLY_FAST_MIN_PCT:.0f}%"
+        )
+    if early_rejection == "htf_opposed_rejected":
+        return None, early_rejection, (
+            f"slow_charts_against={htf_against:.0f}%>max={config.EARLY_HTF_MAX_OPPOSE_PCT:.0f}%"
+        )
     # The fast charts must not be fading: compare with ~30 minutes ago.
     older = build_trend_votes(candles_5m[:-6] if len(candles_5m) > 46 else candles_5m,
                               candles_15m[:-2], [], fast_only=True)
@@ -204,6 +225,13 @@ def evaluate_symbol(
     support_sum = summarize_support(support_votes)
 
     quality = _quality(trend_pct, support_sum, turnover)
+    # MIN_QUALITY_SCORE existed in config but was not enforced by the active
+    # pipeline. Make the configured minimum a real entry gate.
+    quality_rejection = _quality_gate_reason(quality)
+    if quality_rejection:
+        return None, quality_rejection, (
+            f"quality={quality:.1f}<required={config.MIN_QUALITY_SCORE:.1f}"
+        )
     for option in options:
         option["quality_score"] = max(0.0, min(100.0, quality + float(option["quality_adjustment"])))
         _, cr = trade_cost_ratio(ticker, option["risk"])

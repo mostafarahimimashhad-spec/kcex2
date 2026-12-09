@@ -1,0 +1,4 @@
+__pycache__/
+*.py[cod]
+backtest_cache/
+backtest_365d_results/
