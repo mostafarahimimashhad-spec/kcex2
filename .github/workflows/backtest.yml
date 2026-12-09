@@ -7,14 +7,11 @@ on:
         description: "طول بازه (روز)"
         default: "90"
       top:
-        description: "تعداد ارزهای پرحجم"
-        default: "15"
+        description: "0 = همهٔ ارزهای واجد شرایط"
+        default: "0"
       step_min:
         description: "فاصله‌ی اسکن‌ها (دقیقه، مضرب ۵)"
         default: "15"
-      mode:
-        description: "period (مثل ربات) یا free (بدون مکث)"
-        default: "period"
       telegram:
         description: "ارسال خلاصه به تلگرام (true/false)"
         default: "false"
@@ -32,11 +29,7 @@ jobs:
       EXCLUDED_BASES: "BTC,WBTC,BTCDOM"
       MIN_24H_TURNOVER_USDT: "10000000"
       MIN_WEIGHTED_DIRECTION_PCT: "55"
-      MAX_SIGNALS_PER_SCAN: "2"
-      MAX_LIMIT_SIGNALS_PER_SCAN: "1"
       MIN_15M_VOLUME_RATIO: "1.15"
-      TRACK_MAX_HOURS: "2"
-      PENDING_LIMIT_MAX_HOURS: "2"
       MIN_STOP_ATR_MULT: "1.5"
       NEWS_INTELLIGENCE_ENABLED: "false"
       EXTERNAL_FLOW_ENABLED: "false"
@@ -76,9 +69,8 @@ jobs:
           if [ "${{ inputs.telegram }}" = "true" ]; then EXTRA="--telegram"; fi
           python -u backtest.py \
             --days "${{ inputs.days || '90' }}" \
-            --top "${{ inputs.top || '15' }}" \
+            --top "${{ inputs.top || '0' }}" \
             --step-min "${{ inputs.step_min || '15' }}" \
-            --mode "${{ inputs.mode || 'period' }}" \
             --workers 2 $EXTRA
 
       - name: Upload results

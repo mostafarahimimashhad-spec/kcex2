@@ -22,7 +22,7 @@ jobs:
   scanner:
     if: github.event_name != 'push' || github.actor != 'github-actions[bot]'
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
 
     env:
       EXCLUDED_BASES: "BTC,WBTC,BTCDOM"
@@ -30,19 +30,14 @@ jobs:
       SCAN_INTERVAL_SECONDS: "240"
       TRACK_CHECK_INTERVAL_SECONDS: "300"
       FETCH_WORKERS: "3"
+      SCAN_TIME_BUDGET_SECONDS: "1200"
       MIN_24H_TURNOVER_USDT: "10000000"
       MIN_WEIGHTED_DIRECTION_PCT: "55"
       EARLY_FAST_MIN_PCT: "55"
       EARLY_HTF_MAX_OPPOSE_PCT: "50"
       MIN_QUALITY_SCORE: "66"
-      MAX_CANDIDATES_PER_SCAN: "180"
-      ALWAYS_SCAN_TOP_N: "80"
-      MAX_SIGNALS_PER_SCAN: "2"
       TRACKING_ENABLED: "true"
-      MAX_LIMIT_SIGNALS_PER_SCAN: "1"
       MIN_15M_VOLUME_RATIO: "1.15"
-      TRACK_MAX_HOURS: "2"
-      PENDING_LIMIT_MAX_HOURS: "2"
       MIN_STOP_ATR_MULT: "1.5"
 
     steps:

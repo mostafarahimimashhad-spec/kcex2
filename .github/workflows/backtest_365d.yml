@@ -13,9 +13,9 @@ on:
           - "180"
           - "90"
       max_symbols:
-        description: "Maximum symbols from backtest_symbols.txt (0 = all)"
+        description: "Maximum symbols from kcex_symbols.txt (0 = all)"
         required: true
-        default: "15"
+        default: "0"
         type: string
       scan_bars:
         description: "Scan every N completed 5m candles (3 = 15m, 1 = 5m)"
@@ -35,12 +35,6 @@ env:
   EARLY_FAST_MIN_PCT: "55"
   EARLY_HTF_MAX_OPPOSE_PCT: "50"
   MIN_QUALITY_SCORE: "66"
-  MAX_CANDIDATES_PER_SCAN: "180"
-  ALWAYS_SCAN_TOP_N: "80"
-  MAX_SIGNALS_PER_SCAN: "2"
-  MAX_LIMIT_SIGNALS_PER_SCAN: "1"
-  TRACK_MAX_HOURS: "2"
-  PENDING_LIMIT_MAX_HOURS: "2"
 
 jobs:
   backtest:
