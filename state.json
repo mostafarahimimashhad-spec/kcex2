@@ -23,25 +23,25 @@
   },
   "open_interest": {
     "BTCUSDT": 855500723.0,
-    "ETHUSDT": 49941857.0,
-    "ZECUSDT": 11971162.0,
-    "SOXLUSDT": 65188998.0,
-    "SOLUSDT": 24837554.0,
-    "SKHYNIXSTOCKUSDT": 21082334.0,
-    "XAUUSDT": 110542348.0,
-    "SILVERUSDT": 177261000.0,
-    "MUSTOCKUSDT": 14029127.0,
-    "NVIDIAUSDT": 23851926.0,
-    "XRPUSDT": 83664182.0,
-    "SNDKSTOCKUSDT": 75444362.0,
-    "XAUTUSDT": 63504175.0,
-    "ZETAUSDT": 4130672.0,
-    "SOXSUSDT": 166040.0,
-    "USOILUSDT": 35424802.0,
-    "ANTHROPICUSDT": 571436425.0,
-    "UKOILUSDT": 48391448.0,
-    "SKHYSTOCKUSDT": 6930336.0,
-    "TESLAUSDT": 3051587.0,
+    "ETHUSDT": 49553658.0,
+    "ZECUSDT": 11874303.0,
+    "SOXLUSDT": 55030339.0,
+    "SOLUSDT": 24801147.0,
+    "SKHYNIXSTOCKUSDT": 31730496.0,
+    "XAUUSDT": 112991718.0,
+    "SILVERUSDT": 174347103.0,
+    "MUSTOCKUSDT": 13939639.0,
+    "NVIDIAUSDT": 22660120.0,
+    "XRPUSDT": 82648818.0,
+    "SNDKSTOCKUSDT": 57861426.0,
+    "XAUTUSDT": 64122051.0,
+    "ZETAUSDT": 3338370.0,
+    "SOXSUSDT": 177212.0,
+    "USOILUSDT": 35524902.0,
+    "ANTHROPICUSDT": 569583574.0,
+    "UKOILUSDT": 48407352.0,
+    "SKHYSTOCKUSDT": 6650777.0,
+    "TESLAUSDT": 4740190.0,
     "SPCXSTOCKUSDT": 8555771.0,
     "NEARUSDT": 6967086.0,
     "SNXXUSDT": 2136036.0,
@@ -92,15 +92,24 @@
   },
   "active_batch_id": null,
   "schema_version": 4,
-  "last_scan_at": 1796782164.6582277,
-  "updated_at": 1796782562,
+  "last_scan_at": 1796785236.0748508,
+  "updated_at": 1796785267,
   "sl_lock": {
     "CRCLSTOCKUSDT": 1796771348.6921434
   },
   "pause_until": 0.0,
   "news_intelligence": {
-    "fetched_at": 1796782179.8224373,
+    "fetched_at": 1796785250.5879989,
     "items": [
+      {
+        "source": "CoinDesk",
+        "category": "news",
+        "trust": 0.78,
+        "title": "U.S. derivatives agency aims to shield blockchain developers with pending proposal",
+        "summary": "",
+        "url": "https://www.coindesk.com/policy/2026/12/08/u-s-derivatives-agency-aims-to-shield-blockchain-developers-with-pending-proposal",
+        "published_at": 1796782622.0
+      },
       {
         "source": "Cointelegraph",
         "category": "news",
@@ -732,15 +741,6 @@
         "published_at": 1796672023.0
       },
       {
-        "source": "CoinDesk",
-        "category": "news",
-        "trust": 0.78,
-        "title": "Too early for Supreme Court intervention, Kalshi says, citing CFTC rulemakings",
-        "summary": "",
-        "url": "https://www.coindesk.com/policy/2026/12/07/too-early-for-supreme-court-intervention-kalshi-says-citing-cftc-rulemakings",
-        "published_at": 1796670550.0
-      },
-      {
         "source": "Decrypt",
         "category": "news",
         "trust": 0.7,
@@ -884,9 +884,9 @@
     "source_errors": [
       "Coinbase Blog:HTTPError",
       "Solana News:HTTPError",
-      "Reddit Ethereum:HTTPError",
       "Reddit Bitcoin:HTTPError",
-      "Reddit CryptoCurrency:HTTPError"
+      "Reddit CryptoCurrency:HTTPError",
+      "Reddit Ethereum:HTTPError"
     ],
     "feed_count": 9,
     "headline_count": 86
