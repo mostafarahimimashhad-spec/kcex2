@@ -20,12 +20,10 @@ from state_manager import (
 )
 from external_flow import BinanceFuturesMarketData, build_kcex_flow_snapshot
 from pipeline import evaluate_symbol
-from vote_engine import build_equal_votes, summarize_votes, explain_votes
 from signal_selection import rank_entry_options, select_ranked_options
 from telegram_sender import TelegramRateLimitError, send_message
 from tracker import add_tracked, check_tracked, live_signals
 from news_intelligence import get_market_intelligence, score_symbol_intelligence
-from market_intelligence import build_market_context
 import signal_log
 from concurrent.futures import ThreadPoolExecutor, TimeoutError as FutureTimeout
 
@@ -79,6 +77,9 @@ def eligible_contracts(contracts: list[dict[str, Any]]) -> tuple[dict[str, dict[
             continue
         if not contract_is_active(contract):
             reasons["inactive"] += 1
+            continue
+        if config.is_excluded_symbol(symbol):
+            reasons["excluded_bitcoin"] = reasons.get("excluded_bitcoin", 0) + 1
             continue
 
         quote = str(contract.get("quoteCoin", contract.get("quote", ""))).upper().strip()
@@ -155,121 +156,50 @@ def recommended_leverage(change_pct: float | None, atr_pct: float) -> int:
     return config.LEVERAGE_LOW_VOL
 
 
-TRIGGER_LABELS = {
-    "break_15m": "شکست رنج ۱۵m",
-    "volume_confirm_15m": "تأیید حجم ۱۵m",
-    "rsi_cross_50_15m": "عبور RSI از ۵۰ در ۱۵m",
-    "squeeze_release_15m": "خروج از فشردگی (Squeeze) ۱۵m",
-}
-
-
 def build_signal_message(
     symbol: str,
     ticker: dict[str, Any],
     consensus: dict[str, Any],
-    votes: dict[str, str | None],
     metrics: dict[str, float],
     risk: dict[str, float],
-    oi_change: float | None,
-    priority: str,
-    professional: dict[str, Any] | None = None,
-    decision: dict[str, Any] | None = None,
-    master_vote: dict[str, Any] | None = None,
-    stage: str = "ENTRY",
-    entry_zone: dict[str, float] | None = None,
-    triggers: list[str] | None = None,
-    symbol_intel: dict[str, Any] | None = None,
-    market_context: dict[str, Any] | None = None,
-    trend: dict[str, bool] | None = None,
-    quality_score: float | None = None,
+    support: dict[str, Any] | None = None,
     entry_type: str = "MARKET",
 ) -> str:
-    """Telegram signal card for a market alert or a pending pullback limit."""
-    professional = professional or {}
-    decision = decision or {}
-    master_vote = master_vote or {}
-    direction = str(decision.get("direction") or consensus.get("direction", NEUTRAL))
-    symbol_intel = symbol_intel or {}
-    market_context = market_context or {}
-    trend = trend or {}
+    """Short Telegram card: levels + trend consensus % + supporting % only."""
+    direction = str(consensus.get("direction", NEUTRAL))
     is_long = direction == LONG
-    direction_emoji = "🟢" if is_long else "🔴"
-    agree_pct = float(consensus.get("long_pct" if is_long else "short_pct", 0.0) or 0.0)
-    oppose_pct = float(consensus.get("short_pct" if is_long else "long_pct", 0.0) or 0.0)
-    neutral_pct = float(consensus.get("neutral_pct", 0.0) or 0.0)
+    emoji = "🟢" if is_long else "🔴"
+    trend_pct = float(consensus.get("long_pct" if is_long else "short_pct", 0.0) or 0.0)
     entry = float(risk["entry"])
-    change = ticker.get("change_pct")
+    sl_pct = directional_return_pct(direction, entry, float(risk["sl"]))
     atr_pct = metrics.get("atr_pct", float("nan"))
     leverage = recommended_leverage(
-        change, atr_pct if isinstance(atr_pct, (int, float)) and math.isfinite(float(atr_pct)) else 99.0
+        ticker.get("change_pct"),
+        atr_pct if isinstance(atr_pct, (int, float)) and math.isfinite(float(atr_pct)) else 99.0,
     )
-    sl_pct = directional_return_pct(direction, entry, float(risk["sl"]))
-    change_text = signed_pct(float(change)) if isinstance(change, (int, float)) else "ناموجود"
-    evidence = [str(x) for x in professional.get("evidence", []) if x]
-    if not evidence:
-        evidence = [
-            f"روند قیمت ۴H: {'صعودی' if is_long else 'نزولی'}",
-            f"تأیید روند قیمت ۱H: {'صعودی' if is_long else 'نزولی'}",
-            f"حجم کندل تأیید ۱۵m: {float(metrics.get('volume_ratio', 0.0) or 0.0):.2f} برابر میانگین",
-        ]
-    reasons = "\n".join(f"• {item}" for item in evidence[:3])
-    trigger_text = "، ".join(TRIGGER_LABELS.get(t, t) for t in (triggers or [])) or "—"
-
-    allocation = config.TP_ALLOCATION
-    target_lines = [
-        f"TP1 │ <code>{fmt_price(float(risk['tp1']))}</code> · خروج {allocation[0] * 100:.0f}% · {config.TP_R_MULTIPLIERS[0]:g}R",
-        f"TP2 │ <code>{fmt_price(float(risk['tp2']))}</code> · خروج {allocation[1] * 100:.0f}% · {config.TP_R_MULTIPLIERS[1]:g}R",
-        f"TP3 │ <code>{fmt_price(float(risk['tp3']))}</code> · خروج {allocation[2] * 100:.0f}% · {config.TP_R_MULTIPLIERS[2]:g}R",
-    ]
-    entry_type = str(entry_type or "MARKET").upper()
-    entry_label = "نقطه ورود لیمیت پیشنهادی (سفارش ثبت نمی‌شود)" if entry_type == "LIMIT" else "ورود پیشنهادی / قیمت فعلی"
-    entry_status = (
-        f"⏳ اعتبار نقطه ورود لیمیت: {config.PENDING_LIMIT_MAX_HOURS:g} ساعت؛ فقط در صورت لمس قیمت فعال می‌شود"
-        if entry_type == "LIMIT" else "⚡ ورود هم‌جهت با روند تأییدشده"
-    )
+    is_limit = str(entry_type).upper() == "LIMIT"
+    entry_line = (f"⏳ ورود لیمیت: <code>{fmt_price(entry)}</code> (تا {config.PENDING_LIMIT_MAX_HOURS:g} ساعت)"
+                  if is_limit else f"⚡ ورود: <code>{fmt_price(entry)}</code>")
+    support = support or {}
+    if int(support.get("active", 0) or 0) >= config.MIN_SUPPORT_ACTIVE:
+        support_line = (f"✅ تأییدیه‌ها: <b>{float(support['agree_pct']):.0f}%</b> موافق"
+                        f" · {float(support['oppose_pct']):.0f}% مخالف"
+                        f" (از {int(support['active'])} مولفه فعال)")
+    else:
+        support_line = "✅ تأییدیه‌ها: داده کافی نبود"
+    alloc = config.TP_ALLOCATION
     lines = [
-        "━━━━━━━━━━━━━━━━━━━━━━",
-        f"{direction_emoji} <b>KCEX FUTURES | {direction}</b>",
-        f"💠 <b>{symbol}</b>  ·  {priority}",
-        "🕐 روند اصلی: ۴H  |  تأیید روند: ۱H  |  نقطه ورود: ۱۵m",
-        f"🔔 تریگر: {trigger_text}",
-        entry_status,
+        f"{emoji} <b>{direction} · {symbol}</b>",
+        f"🗳 اجماع روند: <b>{trend_pct:.0f}%</b> (از {int(consensus.get('valid_votes', 0))} رأی‌دهنده)",
+        support_line,
         "",
-        f"🧠 امتیاز انتخاب: <b>{float(quality_score):.1f}/100</b>" if quality_score is not None else "",
-        f"🗳️ آرای معتبر: موافق <b>{agree_pct:.1f}%</b> │ مخالف <b>{oppose_pct:.1f}%</b> │ خنثی <b>{neutral_pct:.1f}%</b>",
-        "",
-        "<b>🎯 سطوح معامله</b>",
-        f"{entry_label} │ <code>{fmt_price(entry)}</code>",
-        f"حد ضرر │ <code>{fmt_price(float(risk['sl']))}</code> <b>({signed_pct(sl_pct)})</b>",
-        *target_lines,
-        "💡 پس از TP1، حد ضرر باقیمانده به نقطه ورود منتقل می‌شود.",
-        "",
-        f"📊 حجم کندل ۱۵m: <b>{float(metrics.get('volume_ratio', 0.0) or 0.0):.2f}× میانگین ۲۰ کندل</b>",
-        f"💧 گردش ۲۴ساعته: <b>{fmt_money(float(ticker.get('turnover_usdt') or 0.0))} USDT</b> (حداقل 20M)",
-        f"📊 تغییر ۲۴ساعته: <b>{change_text}</b>",
-        f"📈 تغییر Open Interest: <b>{oi_change:+.2f}%</b>" if oi_change is not None else "📈 تغییر Open Interest: ناموجود",
-        f"💸 Funding KCEX: <b>{float(ticker['funding_rate']) * 100:+.4f}%</b>" if isinstance(ticker.get("funding_rate"), (int, float)) else "💸 Funding KCEX: ناموجود",
-        f"⚙️ اهرم پیشنهادی: <b>{leverage}×</b>",
-        "",
-        "<b>🔎 تأییدهای استراتژی</b>",
-        reasons,
-        "",
-        f"🌍 وضعیت کلی بازار: {html.escape(str(market_context.get('label', 'نامشخص')))}",
-        f"📈 پهنای بازار: {'نامشخص' if market_context.get('breadth_pct') is None else f"{float(market_context.get('breadth_pct')):.0f}% ارزهای نقدشونده مثبت"}",
-        f"₿ روند ۴H بیت‌کوین: {html.escape(str(market_context.get('btc_4h', 'نامشخص')))}  |  اتریوم: {html.escape(str(market_context.get('eth_4h', 'نامشخص')))}",
-        f"📰 خبر/اجتماع: {html.escape(str(symbol_intel.get('label', 'بدون داده')))} · تیتر مرتبط: {int(symbol_intel.get('headline_count', 0) or 0)}",
-        "ℹ️ هشدار تحلیلی؛ این ربات سفارش واقعی ثبت نمی‌کند.",
-        "━━━━━━━━━━━━━━━━━━━━━━",
+        entry_line,
+        f"⛔ حد ضرر: <code>{fmt_price(float(risk['sl']))}</code> ({signed_pct(sl_pct)})",
+        f"🎯 TP1 <code>{fmt_price(float(risk['tp1']))}</code> · {alloc[0] * 100:.0f}%",
+        f"🎯 TP2 <code>{fmt_price(float(risk['tp2']))}</code> · {alloc[1] * 100:.0f}%",
+        f"🎯 TP3 <code>{fmt_price(float(risk['tp3']))}</code> · {alloc[2] * 100:.0f}%",
+        f"⚙️ اهرم پیشنهادی: {leverage}× · حجم ۲۴س: {fmt_money(float(ticker.get('turnover_usdt') or 0.0))}",
     ]
-    fng = symbol_intel.get("fear_greed") if isinstance(symbol_intel, dict) else None
-    if isinstance(fng, dict) and fng.get("value") is not None:
-        lines.insert(-1, f"😨 شاخص ترس و طمع (Alternative.me): <b>{int(fng['value'])}/100</b> · {html.escape(str(fng.get('classification', 'نامشخص')))}")
-    headlines = symbol_intel.get("headlines", []) if isinstance(symbol_intel, dict) else []
-    if headlines:
-        headline = headlines[0]
-        title = html.escape(str(headline.get("title", ""))[:160])
-        source = html.escape(str(headline.get("source", ""))[:40])
-        lines.insert(-1, f"🗞 آخرین تیتر: {title} ({source})")
     return "\n".join(lines)
 
 
@@ -300,12 +230,12 @@ def test_api(client: KcexClient) -> None:
     for symbol, change, turnover in sorted(liquid_movers, key=lambda x: abs(x[1]), reverse=True)[:30]:
         print(f"MOVER {symbol}: 24h={change:+.2f}% turnover={turnover:,.0f} USDT")
 
-    btc_contract = contracts.get("BTCUSDT")
-    if not btc_contract:
-        raise KcexAPIError("BTCUSDT was not found among active KCEX USDT markets")
-    candles = client.get_klines(str(btc_contract["_api_symbol"]), "Min60", 100)
-    print(f"BTC 1h completed candles: {len(candles)}")
-    print(f"Latest closed BTC candle: {candles[-1]}")
+    sample = next((sym for sym in sorted(matched, key=lambda x: ticker_map[x].get("turnover_usdt") or 0, reverse=True)), None)
+    if sample is None:
+        raise KcexAPIError("no active USDT market matched a ticker")
+    candles = client.get_klines(str(contracts[sample]["_api_symbol"]), "Min60", 100)
+    print(f"{sample} 1h candles: {len(candles)}")
+    print(f"Latest candle: {candles[-1]}")
     print("Public market-data test passed. No order endpoint was called.")
 
 
@@ -406,34 +336,6 @@ def merge_flow(ticker: dict[str, Any], state: dict[str, Any], symbol: str,
     return flow_data, oi_change, native_flow
 
 
-def btc_trend_filter(client: KcexClient, contracts: dict[str, dict[str, Any]]) -> tuple[bool, bool, float | None]:
-    """Return (block_long, block_short, btc_1h_change_pct)."""
-    if not config.BTC_FILTER_ENABLED:
-        return False, False, None
-    contract = contracts.get("BTCUSDT")
-    if not contract:
-        return False, False, None
-    try:
-        candles = client.get_klines(str(contract["_api_symbol"]), "Min15", 40)
-        change = (float(candles[-1]["close"]) / float(candles[-5]["close"]) - 1.0) * 100.0
-    except Exception as exc:
-        print(f"BTC FILTER UNAVAILABLE | {type(exc).__name__}")
-        return False, False, None
-    return change <= -config.BTC_FILTER_MOVE_PCT, change >= config.BTC_FILTER_MOVE_PCT, change
-
-
-def fetch_btc_hourly(client: KcexClient, contracts: dict[str, dict[str, Any]]) -> list[dict[str, float]] | None:
-    """BTC 1h candles for the altcoin trend gate (None if unavailable)."""
-    contract = contracts.get("BTCUSDT")
-    if not contract:
-        return None
-    try:
-        return client.get_klines(str(contract["_api_symbol"]), "Min60", config.KLINE_LIMIT)
-    except Exception as exc:
-        print(f"BTC HOURLY UNAVAILABLE | {type(exc).__name__}")
-        return None
-
-
 def fetch_hourly_symbol(client: KcexClient, contracts: dict[str, dict[str, Any]], symbol: str) -> list[dict[str, float]] | None:
     contract = contracts.get(symbol)
     if not contract:
@@ -468,7 +370,7 @@ def run_tracking_only(client: KcexClient) -> int:
 
 REJECT_LABELS_FA = {
     "composite_rejected": "اجماع اندیکاتورها کافی نبود",
-    "consensus_rejected": "جهت مشخص نشد",
+    "consensus_rejected": "اجماع روند به ۶۰٪ نرسید",
     "trend_rejected": "فیلتر روند",
     "trend_alignment_rejected": "روند ۴H و ۱H هم‌جهت نبود",
     "entry_confirmation_rejected": "تأیید قیمت/حجم ۱۵ دقیقه کافی نبود",
@@ -477,7 +379,7 @@ REJECT_LABELS_FA = {
     "structure_rejected": "ساختار بازار تأیید نکرد",
     "quality_rejected": "فیلتر کیفیت ورود",
     "quality_score_rejected": "امتیاز کیفیت پایین بود",
-    "early_rejected": "تریگر ورود زودهنگام نبود",
+    "early_rejected": "تایم‌فریم‌های کوتاه هنوز هم‌جهت نیستند",
     "cost_rejected": "اسپرد/هزینه زیاد",
     "volatility_rejected": "نوسان نامناسب",
     "btc_rejected": "فیلتر بیت‌کوین",
@@ -487,6 +389,9 @@ REJECT_LABELS_FA = {
     "corr_capped": "سقف هم‌جهت",
     "below_turnover": "حجم معاملات کم",
     "critical_news_risk": "ریسک خبری شدید",
+    "htf_opposed_rejected": "تایم‌فریم‌های بالا مخالف بودند",
+    "data_rejected": "داده کافی برای رأی‌گیری نبود",
+    "excluded_symbol": "بیت‌کوین/ارز مستثنی",
 }
 
 
@@ -590,10 +495,7 @@ def run_scan(client: KcexClient) -> tuple[int, int, int]:
     }
 
     candidates: list[tuple[int, float, float, str, dict[str, Any], dict[str, Any]]] = []
-    vote_audits: list[dict[str, Any]] = []
     for symbol, contract in contracts.items():
-        if config.BTC_ONLY_MODE and symbol != config.BTC_SYMBOL:
-            continue
         ticker = tickers_by_symbol.get(symbol)
         if ticker is None:
             stats["ticker_missing"] += 1
@@ -603,7 +505,7 @@ def run_scan(client: KcexClient) -> tuple[int, int, int]:
         if turnover is None:
             stats["turnover_missing"] += 1
             continue
-        if turnover < config.MIN_24H_TURNOVER_USDT and not config.BTC_ONLY_MODE:
+        if turnover < config.MIN_24H_TURNOVER_USDT:
             stats["below_turnover"] += 1
             continue
         if change is None:
@@ -619,11 +521,20 @@ def run_scan(client: KcexClient) -> tuple[int, int, int]:
     native_flow_symbols = {x[3] for x in candidates[:max(0, config.NATIVE_FLOW_MAX_SYMBOLS_PER_SCAN)]}
     external_flow_symbols = {x[3] for x in candidates[:max(0, config.EXTERNAL_FLOW_MAX_SYMBOLS_PER_SCAN)]} if config.EXTERNAL_FLOW_ENABLED else set()
     external_client = BinanceFuturesMarketData() if external_flow_symbols else None
-    # No Bitcoin/global-market filter or BTC-derived ranking context.
-    block_long = block_short = False
-    btc_change = None
-    btc_hourly = None
+    # Market context for the supporting components: median 24h change and
+    # breadth of the liquid universe. Bitcoin is excluded from it.
+    changes = [
+        float(t["change_pct"]) for sym, t in tickers_by_symbol.items()
+        if sym in contracts and t.get("change_pct") is not None
+        and float(t.get("turnover_usdt") or 0.0) >= config.MIN_24H_TURNOVER_USDT
+    ]
+    changes.sort()
     market_context = {}
+    if len(changes) >= 5:
+        market_context = {
+            "median_change": changes[len(changes) // 2],
+            "breadth_pct": sum(1 for x in changes if x > 0) / len(changes) * 100.0,
+        }
     if config.NEWS_INTELLIGENCE_ENABLED:
         intelligence = get_market_intelligence(state)
     else:
@@ -635,7 +546,7 @@ def run_scan(client: KcexClient) -> tuple[int, int, int]:
         f"MARKET INVENTORY | raw_contracts={len(contracts_raw)} active_USDT={len(contracts)} "
         f"exclusions={contract_reasons} tickers={len(tickers_by_symbol)} "
         f"matched={stats['ticker_matched']} scanning={len(candidates)}/{stats['candidates']} "
-        f"btc_1h={'n/a' if btc_change is None else f'{btc_change:+.2f}%'} tracked_events={tracked_events}"
+        f"tracked_events={tracked_events}"
     )
 
     signal_candidates: list[dict[str, Any]] = []
@@ -689,28 +600,15 @@ def run_scan(client: KcexClient) -> tuple[int, int, int]:
             symbol_intel = score_symbol_intelligence(symbol, intelligence)
             candidate, reject, detail = evaluate_symbol(
                 symbol, ticker, candles_5m, candles_15m, candles_1h, flow_data, oi_change,
-                block_long=False, block_short=False, precheck=precheck,
-                btc_c1h=None, market_context={},
+                precheck=precheck, market_context=market_context,
                 symbol_intel=symbol_intel,
             )
             if candidate is None:
                 stats[reject] = stats.get(reject, 0) + 1
-                audit_votes = build_equal_votes(candles_5m, candles_15m, candles_1h, ticker, flow_data, oi_change)
-                audit_summary = summarize_votes(audit_votes, threshold=float(config.MIN_CONSENSUS_PCT))
-                vote_audits.append({
-                    "symbol": symbol, "votes": audit_votes, "summary": audit_summary,
-                    "reject": str(reject or "unknown"), "detail": str(detail or ""),
-                    "candidate": False,
-                })
                 if detail:
                     print(f"{str(reject).upper()} | {symbol} {detail}")
                 continue
             candidate["api_symbol"] = api_symbol
-            vote_audits.append({
-                "symbol": symbol, "votes": candidate.get("votes", {}),
-                "summary": candidate.get("consensus", {}), "reject": None,
-                "detail": "", "candidate": True,
-            })
             signal_candidates.append(candidate)
             stats["signals_found"] += 1
             print(
@@ -750,21 +648,15 @@ def run_scan(client: KcexClient) -> tuple[int, int, int]:
     for item in signals_to_send:
         symbol, direction = item["symbol"], item["direction"]
         message = build_signal_message(
-            symbol, item["ticker"], item["consensus"], item["votes"],
-            item["metrics"], item["risk"], item["oi_change"], item["priority"],
-            professional=item["professional"], decision=item["decision"],
-            master_vote=item["master_vote"], triggers=item.get("triggers"),
-            symbol_intel=item.get("symbol_intel"),
-            market_context=item.get("market_context"), trend=item.get("trend"),
-            quality_score=float(item.get("quality_score", 0.0)),
-            entry_type=item.get("entry_type", "MARKET"),
+            symbol, item["ticker"], item["consensus"], item["metrics"], item["risk"],
+            support=item.get("support"), entry_type=item.get("entry_type", "MARKET"),
         )
         try:
             # Signals are grouped into a batch. A pending LIMIT is monitored
             # until fill/cancel; active trades are tracked through TP1/TP2/TP3,
             # SL or the two-hour market-price time exit.
             if getattr(client, "using_fallback", False):
-                message += f"\n\nℹ️ منبع داده: {config.FALLBACK_NAME} (دسترسی به KCEX ممکن نبود؛ قیمت‌ها نزدیک ولی نه دقیقاً KCEX است)"
+                message += f"\nℹ️ منبع داده: {config.FALLBACK_NAME}"
             send_with_retry(message)
             mark_signal_sent(state, symbol, direction)
             if config.TRACKING_ENABLED:
@@ -783,11 +675,11 @@ def run_scan(client: KcexClient) -> tuple[int, int, int]:
                         "batch_id": batch_id, "entry": rk["entry"], "sl": rk["sl"],
                         "tp1": rk["tp1"], "tp2": rk["tp2"], "tp3": rk["tp3"],
                         "risk_pct": f"{rk['risk_pct']:.3f}",
-                        "votes_pct": "",
+                        "votes_pct": f"{float((item.get('master_vote') or {}).get('consensus_pct', 0.0)):.1f}",
                         "quality": f"{float(item.get('quality_score', 0.0)):.1f}",
                         "triggers": "|".join(item.get("triggers") or []),
                         "atr_pct": f"{float(m.get('atr_pct', 0.0) or 0.0):.3f}",
-                        "btc_1h_pct": "" if btc_change is None else f"{btc_change:.2f}",
+                        "btc_1h_pct": "",
                         "turnover_usdt": int(tk.get("turnover_usdt") or 0),
                         "change_24h_pct": "" if tk.get("change_pct") is None else f"{float(tk['change_pct']):.2f}",
                         "spread_pct": f"{float(m.get('spread_pct', 0.0) or 0.0):.4f}",
@@ -802,50 +694,6 @@ def run_scan(client: KcexClient) -> tuple[int, int, int]:
         except Exception as exc:
             stats["errors"] += 1
             print(f"TELEGRAM ERROR | {symbol}: {type(exc).__name__}: {exc}")
-
-    # Send the same complete audit layout for every analyzed symbol, including
-    # symbols rejected before entry and symbols with no directional consensus.
-    for audit in vote_audits[:80]:
-        symbol = audit["symbol"]
-        summary = audit["summary"] or {}
-        votes = audit["votes"] or {}
-        long_pct = float(summary.get("long_pct", 0.0) or 0.0)
-        short_pct = float(summary.get("short_pct", 0.0) or 0.0)
-        long_count = int(summary.get("long_votes", 0) or 0)
-        short_count = int(summary.get("short_votes", 0) or 0)
-        neutral_count = int(summary.get("neutral_votes", 0) or 0)
-        missing_count = int(summary.get("unavailable_votes", 0) or 0)
-        directional_count = int(summary.get("directional_votes", summary.get("valid_votes", 0)) or 0)
-        if audit["reject"]:
-            reject_key = audit["reject"]
-            reject_label = REJECT_LABELS_FA.get(reject_key, reject_key)
-            detail = f" — {audit['detail']}" if audit["detail"] else ""
-            outcome = f"❌ سیگنالی موجود نیست؛ دلیل: {reject_label}{detail}"
-        elif summary.get("passed"):
-            outcome = f"✅ اجماع {summary.get('direction')} تأیید شد؛ سایر فیلترهای ورود نیز عبور کردند"
-        else:
-            outcome = "❌ سیگنالی موجود نیست؛ اجماع جهت‌دار به حداقل ۶۰٪ نرسید"
-        header = (
-            f"🔍 {symbol}\n"
-            f"🟢 رأی مثبت: {long_count}\n"
-            f"🔴 رأی منفی: {short_count}\n"
-            f"⚪ رأی خنثی: {neutral_count}\n"
-            f"⚫ بدون داده: {missing_count}\n\n"
-            f"📊 اجماع مثبت: {long_pct:.1f}% | اجماع منفی: {short_pct:.1f}%\n"
-            f"مخرج اجماع: {directional_count} رأی معتبر از ۱۰۰ ابزار\n"
-            f"حدنصاب: {config.MIN_CONSENSUS_PCT:.0f}%؛ خنثی و بدون داده در مخرج نیستند\n\n"
-            f"نتیجه: {outcome}\n\n"
-            "🧾 دلیل رأی تک‌تک ابزارها:"
-        )
-        try:
-            send_with_retry(header)
-            audit_lines = explain_votes(votes)
-            for offset in range(0, len(audit_lines), 18):
-                send_with_retry("\n".join(audit_lines[offset:offset + 18]))
-                time.sleep(config.TELEGRAM_SEND_DELAY_SECONDS)
-        except Exception as report_exc:
-            print(f"VOTE AUDIT ERROR | {symbol}: {type(report_exc).__name__}: {report_exc}")
-            continue
 
     save_state(state)
     maybe_send_heartbeat(state, stats, sent)

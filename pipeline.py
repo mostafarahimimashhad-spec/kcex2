@@ -1,24 +1,32 @@
-"""Trend-first signal pipeline: 4h regime, 1h agreement, 15m trigger/volume."""
+"""Council pipeline: trend voters pick the direction, supporting components inform.
+
+Flow per coin (Bitcoin is never evaluated):
+  1. 24h turnover >= MIN_24H_TURNOVER_USDT (default 50M USDT)
+  2. ~120 trend voters (5m/15m/1h/4h + flow) -> LONG/SHORT needs >= 60% of valid votes
+  3. early-signal gates: fast charts already lean the same way and are not fading,
+     slow charts not mostly against, price not stretched
+  4. risk levels (ATR/structure stop, 3 targets) + optional pullback limit entry
+  5. ~55 supporting components -> "X% agree" shown on the Telegram card
+"""
 from __future__ import annotations
 
 import math
+import time
 from typing import Any, Callable
 
 import config
+import indicators as ind
 from analysis_engine import LONG, NEUTRAL, SHORT, atr, make_risk_levels
-from vote_engine import build_equal_votes, summarize_votes, explain_votes
+from council import (
+    build_support_votes, build_trend_votes, group_share,
+    summarize_support, summarize_trend,
+)
 from entry_planner import make_pullback_limit_entry, trade_cost_ratio
-from trend_filters import aligned_trend
-
-NON_CRYPTO_NO_BTC_FILTER = {
-    "BTCUSDT", "XAUUSDT", "XAUTUSDT", "PAXGUSDT", "XAGUSDT",
-    "COPPERUSDT", "NATGASUSDT",
-}
 
 Result = tuple[dict[str, Any] | None, str | None, str]
 
 
-def _nearest_fallback_levels(candles: list[dict[str, float]], price: float) -> tuple[float, float]:
+def _nearest_levels(candles: list[dict[str, float]], price: float) -> tuple[float, float]:
     sample = candles[-80:]
     supports = [float(c["low"]) for c in sample if 0 < float(c["low"]) < price]
     resistances = [float(c["high"]) for c in sample if float(c["high"]) > price]
@@ -26,89 +34,13 @@ def _nearest_fallback_levels(candles: list[dict[str, float]], price: float) -> t
             min(resistances) if resistances else float("inf"))
 
 
-def _confirm_15m(direction: str, candles: list[dict[str, float]]) -> tuple[bool, float, list[str]]:
-    """Require a directional 15m close through a recent range with strong volume."""
-    if len(candles) < 30:
-        return False, 0.0, []
-    last = candles[-1]
-    previous_window = candles[-4:-1]
-    if len(previous_window) != 3:
-        return False, 0.0, []
-    prior_high = max(float(c["high"]) for c in previous_window)
-    prior_low = min(float(c["low"]) for c in previous_window)
-    previous_volumes = [max(0.0, float(c.get("volume", 0.0))) for c in candles[-21:-1]]
-    average_volume = sum(previous_volumes) / len(previous_volumes) if previous_volumes else 0.0
-    current_volume = max(0.0, float(last.get("volume", 0.0)))
-    volume_ratio = current_volume / average_volume if average_volume > 0 else 0.0
-    candle_range = max(0.0, float(last["high"]) - float(last["low"]))
-    close_location = (float(last["close"]) - float(last["low"])) / candle_range if candle_range > 0 else 0.5
-
-    if direction == LONG:
-        price_confirmed = (
-            float(last["close"]) > float(last["open"])
-            and float(last["close"]) > prior_high
-            and close_location >= 0.65
-        )
-    else:
-        price_confirmed = (
-            float(last["close"]) < float(last["open"])
-            and float(last["close"]) < prior_low
-            and close_location <= 0.35
-        )
-    volume_confirmed = volume_ratio >= config.MIN_15M_VOLUME_RATIO
-    triggers = []
-    if price_confirmed:
-        triggers.append("break_15m")
-    if volume_confirmed:
-        triggers.append("volume_confirm_15m")
-    return price_confirmed and volume_confirmed, volume_ratio, triggers
-
-
-def _quality_score(direction: str, trend: dict[str, Any], volume_ratio: float,
-                   turnover: float, risk: dict[str, float], btc_penalty: float,
-                   flow_data: dict[str, Any] | None = None,
-                   market_context: dict[str, Any] | None = None) -> float:
-    """Rank only aligned trend, confirmed volume, liquidity and target room."""
-    trend4 = max(0.0, min(100.0, float(trend.get("4h_strength", 0.0))))
-    trend1 = max(0.0, min(100.0, float(trend.get("1h_strength", 0.0))))
-    volume_score = max(0.0, min(100.0, volume_ratio / 1.60 * 100.0))
+def _quality(trend_pct: float, support: dict[str, Any], turnover: float) -> float:
+    liq = 0.0
     if turnover > 0 and config.MIN_24H_TURNOVER_USDT > 0:
-        liquidity_score = max(0.0, min(100.0,
-            50.0 + 15.0 * math.log10(max(1.0, turnover / config.MIN_24H_TURNOVER_USDT))))
-    else:
-        liquidity_score = 0.0
-    room_r = float(risk.get("tp3_room_r", risk.get("tp1_room_r", 0.0)) or 0.0)
-    room_score = max(0.0, min(100.0, room_r / max(1.0, config.TP_R_MULTIPLIERS[2]) * 100.0))
-    score = (
-        30.0
-        + trend4 * 0.22
-        + trend1 * 0.18
-        + volume_score * 0.25
-        + liquidity_score * 0.15
-        + room_score * 0.20
-    )
-
-    # BTC is contextual only: opposing conditions lower rank but never veto an
-    # otherwise valid, independently confirmed symbol trend.
-    score -= max(0.0, btc_penalty)
-    flow = flow_data or {}
-    cvd = flow.get("cvd_ratio")
-    try:
-        if cvd is not None:
-            cvd_value = float(cvd)
-            aligned = cvd_value >= 0.55 if direction == LONG else cvd_value <= 0.45
-            if aligned:
-                score += 2.0
-            elif abs(cvd_value - 0.5) >= 0.20:
-                score -= 2.0
-    except (TypeError, ValueError):
-        pass
-
-    context = market_context or {}
-    regime = str(context.get("regime", "")).upper()
-    if (direction == LONG and regime == "RISK_ON") or (direction == SHORT and regime == "RISK_OFF"):
-        score += 1.5
-    return max(0.0, min(100.0, score))
+        liq = max(0.0, min(100.0, 50.0 + 20.0 * math.log10(max(1.0, turnover / config.MIN_24H_TURNOVER_USDT))))
+    if support["active"] >= config.MIN_SUPPORT_ACTIVE:
+        return 0.55 * trend_pct + 0.35 * support["agree_pct"] + 0.10 * liq
+    return 0.85 * trend_pct + 0.15 * liq
 
 
 def evaluate_symbol(
@@ -119,52 +51,53 @@ def evaluate_symbol(
     candles_1h: list[dict[str, float]],
     flow_data: dict[str, Any],
     oi_change: float | None,
-    block_long: bool = False,
-    block_short: bool = False,
     precheck: Callable[[str], str | None] | None = None,
-    btc_c1h: list[dict[str, float]] | None = None,
-    apply_trend_gates: bool = True,
     market_context: dict[str, Any] | None = None,
     symbol_intel: dict[str, Any] | None = None,
+    now: float | None = None,
+    **_ignored: Any,
 ) -> Result:
-    """Return a qualified candidate or a single rejection reason.
-
-    Indicator ballots and SMC/market-structure reversal votes do not determine
-    direction. 4h sets the direction, 1h must agree, and 15m price+volume
-    confirmation times the entry. 5m data is retained for API compatibility.
-    """
-    del apply_trend_gates
-    turnover = ticker.get("turnover_usdt")
+    """Return a qualified candidate or a single rejection reason."""
+    if config.is_excluded_symbol(symbol):
+        return None, "excluded_symbol", ""
     try:
-        turnover_value = float(turnover)
+        turnover = float(ticker.get("turnover_usdt"))
     except (TypeError, ValueError):
         return None, "turnover_missing", ""
-    if turnover_value < config.MIN_24H_TURNOVER_USDT:
+    if turnover < config.MIN_24H_TURNOVER_USDT:
         return None, "below_turnover", ""
 
-    trend = aligned_trend(candles_1h)
-    direction = str(trend.get("direction", NEUTRAL))
-    if direction not in (LONG, SHORT):
-        return None, "trend_alignment_rejected", f"4h={trend.get('4h')} 1h={trend.get('1h')}"
+    votes = build_trend_votes(candles_5m, candles_15m, candles_1h, ticker, flow_data, oi_change)
+    trend = summarize_trend(votes, threshold=float(config.MIN_CONSENSUS_PCT),
+                            min_voters=config.MIN_TREND_VOTERS)
+    detail = (f"long={trend['long_pct']:.0f}% short={trend['short_pct']:.0f}% "
+              f"neutral={trend['neutral_pct']:.0f}% voters={trend['valid']}")
+    if trend["valid"] < config.MIN_TREND_VOTERS:
+        return None, "data_rejected", detail
+    if not trend["passed"]:
+        return None, "consensus_rejected", detail
+    direction = str(trend["direction"])
+    trend_pct = trend["long_pct"] if direction == LONG else trend["short_pct"]
 
     if precheck is not None:
         reason = precheck(direction)
         if reason:
             return None, reason, ""
 
-    confirmed, volume_ratio, triggers = _confirm_15m(direction, candles_15m)
-    if not confirmed:
-        return None, "entry_confirmation_rejected", f"15m_volume_ratio={volume_ratio:.2f}"
-
-    # Equal-weight consensus: every available one of the 100 slots gets one
-    # vote; unavailable feeds are excluded, computable neutral signals count.
-    votes = build_equal_votes(candles_5m, candles_15m, candles_1h, ticker, flow_data, oi_change)
-    consensus = summarize_votes(votes, threshold=float(getattr(config, "MIN_CONSENSUS_PCT", 60.0)))
-    if not consensus["passed"] or consensus["direction"] != direction:
-        return None, "consensus_rejected", (
-            f"long={consensus['long_pct']:.1f}% short={consensus['short_pct']:.1f}% "
-            f"neutral={consensus['neutral_pct']:.1f}% valid={consensus['valid_votes']}"
-        )
+    # ---- early-signal gates ------------------------------------------------
+    fast_now = group_share(votes, direction, ("5m", "15m"))
+    if fast_now < config.EARLY_FAST_MIN_PCT:
+        return None, "early_rejected", f"fast_charts={fast_now:.0f}%"
+    opposite = SHORT if direction == LONG else LONG
+    htf_against = group_share(votes, opposite, ("1h", "4h"))
+    if htf_against > config.EARLY_HTF_MAX_OPPOSE_PCT:
+        return None, "htf_opposed_rejected", f"slow_charts_against={htf_against:.0f}%"
+    # The fast charts must not be fading: compare with ~30 minutes ago.
+    older = build_trend_votes(candles_5m[:-6] if len(candles_5m) > 46 else candles_5m,
+                              candles_15m[:-2], [], fast_only=True)
+    fast_prev = group_share(older, direction, ("5m", "15m")) if older else fast_now
+    if fast_now + 1e-9 < fast_prev - 10.0:
+        return None, "early_rejected", f"fast_charts_fading {fast_prev:.0f}%->{fast_now:.0f}%"
 
     live_price = ticker.get("last_price")
     try:
@@ -178,107 +111,83 @@ def evaluate_symbol(
     if atr_15m is None or not math.isfinite(atr_15m) or atr_15m <= 0:
         return None, "volatility_rejected", "15m ATR unavailable"
     atr_pct = atr_15m / live_price * 100.0
-    if atr_pct <= 0 or atr_pct > config.MAX_ATR_PCT:
-        return None, "volatility_rejected", ""
+    if atr_pct > config.MAX_ATR_PCT:
+        return None, "volatility_rejected", f"atr={atr_pct:.1f}%"
 
-    # Nearest simple candle levels are used only for stop placement / target
-    # room. No indicator vote, SMC pattern, or market-structure detector picks
-    # the trade direction.
-    support, resistance = _nearest_fallback_levels(candles_15m[:-1], live_price)
-
-    last_close = float(candles_15m[-1]["close"])
-    extension_atr = abs(live_price - last_close) / atr_15m
-    if extension_atr > 0.60:
-        return None, "late_entry_rejected", f"live_extension={extension_atr:.2f} ATR"
+    closes15 = ind.closes(candles_15m)
+    ema20 = ind.ema_list(closes15, 20)[-1]
+    if ema20 is not None:
+        ext = (live_price - ema20) / atr_15m * (1 if direction == LONG else -1)
+        if ext > config.COUNCIL_MAX_EXT_ATR:
+            return None, "late_entry_rejected", f"extension={ext:.2f} ATR"
+    r15 = ind.rsi_list(closes15)[-1]
+    if r15 is not None and ((direction == LONG and r15 > config.COUNCIL_MAX_RSI_15M)
+                            or (direction == SHORT and r15 < 100 - config.COUNCIL_MAX_RSI_15M)):
+        return None, "late_entry_rejected", f"rsi15={r15:.0f}"
     last_range = float(candles_15m[-1]["high"]) - float(candles_15m[-1]["low"])
     if last_range > 2.5 * atr_15m:
         return None, "spike_rejected", "15m candle range exceeds 2.5 ATR"
 
+    # ---- risk / entry options ----------------------------------------------
+    support, resistance = _nearest_levels(candles_15m[:-1], live_price)
     options: list[dict[str, Any]] = []
     market_risk = make_risk_levels(direction, live_price, atr_15m, support, resistance)
     if market_risk:
         _, cost_ratio = trade_cost_ratio(ticker, market_risk)
         if cost_ratio <= config.MAX_COST_RISK_RATIO:
-            options.append({
-                "entry_type": "MARKET", "risk": market_risk,
-                "quality_adjustment": 0.0, "distance_atr": 0.0,
-            })
-
-    limit_plan = make_pullback_limit_entry(
-        direction, candles_15m, atr_15m, support, resistance, live_price
-    )
+            options.append({"entry_type": "MARKET", "risk": market_risk,
+                            "quality_adjustment": 0.0, "distance_atr": 0.0})
+    limit_plan = make_pullback_limit_entry(direction, candles_15m, atr_15m, support, resistance, live_price)
     if limit_plan:
         limit_risk = dict(limit_plan["risk"])
-        _, limit_cost_ratio = trade_cost_ratio(ticker, limit_risk)
-        if limit_cost_ratio <= config.MAX_COST_RISK_RATIO:
-            # A modest preference for a nearby retest, never enough to outweigh
-            # materially weaker trend/volume/liquidity quality.
+        _, lcr = trade_cost_ratio(ticker, limit_risk)
+        if lcr <= config.MAX_COST_RISK_RATIO:
             gap = float(limit_plan.get("distance_atr", 0.0))
-            options.append({
-                "entry_type": "LIMIT", "risk": limit_risk,
-                "quality_adjustment": max(0.0, 2.5 - abs(gap - 0.55) * 2.0),
-                "distance_atr": gap,
-            })
-
+            options.append({"entry_type": "LIMIT", "risk": limit_risk,
+                            "quality_adjustment": max(0.0, 2.5 - abs(gap - 0.55) * 2.0),
+                            "distance_atr": gap})
     if not options:
         return None, "risk_or_room_rejected", "no valid entry with room for TP3"
 
-    # Bitcoin / broad-market direction is deliberately not consulted:
-    # each symbol is evaluated only from its own market data and ballots.
-    btc_penalty = 0.0
-
-    base_risk = market_risk or options[0]["risk"]
-    quality_score = _quality_score(
-        direction, trend, volume_ratio, turnover_value, base_risk,
-        btc_penalty, flow_data, market_context,
-    )
     if symbol_intel and direction == LONG and symbol_intel.get("critical_bearish") and float(
-        symbol_intel.get("official_share", 0.0) or 0.0
-    ) > 0:
+            symbol_intel.get("official_share", 0.0) or 0.0) > 0:
         return None, "critical_news_risk", "official security/solvency headline"
-    if quality_score < config.MIN_QUALITY_SCORE:
-        return None, "quality_score_rejected", f"quality={quality_score:.1f} < {config.MIN_QUALITY_SCORE:.1f}"
 
-    for option in options:
-        option["quality_score"] = max(0.0, min(100.0, quality_score + float(option["quality_adjustment"])))
-        _, cost_ratio = trade_cost_ratio(ticker, option["risk"])
-        option["risk"]["cost_ratio"] = cost_ratio
-
-    # Keep a market-first compatibility risk for the historic backtest API.
-    default_option = next((x for x in options if x["entry_type"] == "MARKET"), options[0])
-    professional = {
-        "direction": direction,
-        "bias": 0.75 if direction == LONG else -0.75,
-        "confidence": quality_score,
-        "coverage_pct": 100.0,
-        "groups": {}, "features": {},
-        "evidence": [
-            f"روند قیمت ۴H: {'صعودی' if trend['4h'] == LONG else 'نزولی'}",
-            f"تأیید روند قیمت ۱H: {'صعودی' if trend['1h'] == LONG else 'نزولی'}",
-            f"تأیید شکست و حجم ۱۵m: {volume_ratio:.2f} برابر میانگین",
-        ],
+    # ---- supporting components (information only) -----------------------------
+    ctx = {
+        "c5": candles_5m, "c15": candles_15m, "c1h": candles_1h, "ticker": ticker,
+        "flow": flow_data or {}, "oi_change": oi_change, "intel": symbol_intel or {},
+        "market": market_context or {}, "price": live_price, "atr15": atr_15m,
+        "support": support, "resistance": resistance,
+        "min_turnover": config.MIN_24H_TURNOVER_USDT, "now": now or time.time(),
     }
-    decision = {"direction": direction, "confidence": quality_score, "disagreement": False}
-    master_vote = {"direction": direction, "passed": True, "consensus_pct": consensus["long_pct"] if direction == LONG else consensus["short_pct"],
-                   "coverage_pct": consensus["coverage_pct"]}
+    support_votes = build_support_votes(ctx, direction)
+    support_sum = summarize_support(support_votes)
+
+    quality = _quality(trend_pct, support_sum, turnover)
+    for option in options:
+        option["quality_score"] = max(0.0, min(100.0, quality + float(option["quality_adjustment"])))
+        _, cr = trade_cost_ratio(ticker, option["risk"])
+        option["risk"]["cost_ratio"] = cr
+    default_option = next((x for x in options if x["entry_type"] == "MARKET"), options[0])
+
+    consensus = {
+        "direction": direction, "long_pct": trend["long_pct"], "short_pct": trend["short_pct"],
+        "neutral_pct": trend["neutral_pct"], "valid_votes": trend["valid"],
+        "total_slots": trend["total_slots"], "passed": True, "threshold_pct": trend["threshold"],
+    }
     metrics = {
         "atr": atr_15m, "atr_pct": atr_pct, "entry_reference": live_price,
         "recent_support": support, "recent_resistance": resistance,
-        "volume_ratio": volume_ratio, "extension_atr": extension_atr,
-        "trend_4h_match": 1.0, "trend_1h_match": 1.0,
-        "btc_penalty": btc_penalty,
+        "fast_share": fast_now, "htf_against": htf_against,
     }
     return {
         "symbol": symbol, "direction": direction, "ticker": ticker,
-        "consensus": consensus, "votes": votes, "vote_reasons": explain_votes(votes), "metrics": metrics,
+        "consensus": consensus, "support": support_sum, "metrics": metrics,
         "risk": default_option["risk"], "entry_type": default_option["entry_type"],
-        "entry_options": options,
-        "oi_change": None, "priority": "روند هم‌جهت ۴H/۱H · تأیید حجم ۱۵m",
-        "professional": professional, "decision": decision,
-        "quality_score": quality_score, "master_vote": master_vote,
-        "triggers": triggers, "symbol_intel": symbol_intel or {},
-        "market_context": market_context or {}, "trend": {
-            "4h": trend["4h"] == direction, "1h": trend["1h"] == direction,
-            "btc": btc_penalty == 0.0,
-        },
+        "entry_options": options, "oi_change": oi_change,
+        "quality_score": quality,
+        "master_vote": {"direction": direction, "passed": True, "consensus_pct": trend_pct},
+        "triggers": ["council_early"], "symbol_intel": symbol_intel or {},
+        "market_context": market_context or {},
     }, None, ""

@@ -42,12 +42,22 @@ FALLBACK_NAME = "MEXC"
 TELEGRAM_TOKEN = os.getenv("TELEGRAM_TOKEN", "").strip()
 TELEGRAM_CHAT_ID = os.getenv("TELEGRAM_CHAT_ID", "").strip()
 
-# Bitcoin-only mode: scan just BTC_SYMBOL.
-BTC_ONLY_MODE = env_bool("BTC_ONLY_MODE", False)
-BTC_SYMBOL = os.getenv("BTC_SYMBOL", "BTCUSDT").strip().upper() or "BTCUSDT"
+# Bitcoin is never scanned or used as a filter. Extra bases can be excluded via env.
+EXCLUDED_BASES = {
+    x.strip().upper()
+    for x in (os.getenv("EXCLUDED_BASES") or "BTC,WBTC,BTCDOM").split(",")
+    if x.strip()
+}
+
+
+def is_excluded_symbol(symbol: str) -> bool:
+    s = str(symbol or "").upper().replace("_", "").replace("/", "")
+    base = s[:-4] if s.endswith("USDT") else s
+    return base in EXCLUDED_BASES
+
 
 # Universe and scheduling.
-MIN_24H_TURNOVER_USDT = env_float("MIN_24H_TURNOVER_USDT", 20_000_000.0)
+MIN_24H_TURNOVER_USDT = env_float("MIN_24H_TURNOVER_USDT", 50_000_000.0)
 LONG_EXTREME_CHANGE_PCT = env_float("LONG_EXTREME_CHANGE_PCT", 100.0)
 SHORT_EXTREME_CHANGE_PCT = env_float("SHORT_EXTREME_CHANGE_PCT", -50.0)
 KLINE_LIMIT = env_int("KLINE_LIMIT", 220)
@@ -66,6 +76,19 @@ SIGNAL_COOLDOWN_MINUTES = env_int("SIGNAL_COOLDOWN_MINUTES", 90)
 # The workflow wakes every 5m; new market discovery runs at most every 4 minutes.
 SCAN_INTERVAL_SECONDS = max(240, env_int("SCAN_INTERVAL_SECONDS", 240))
 TRACK_CHECK_INTERVAL_SECONDS = max(300, env_int("TRACK_CHECK_INTERVAL_SECONDS", 300))
+
+# ---- Council (two-part decision system) ----
+# Trend voters decide LONG/SHORT; a direction needs this share of ALL valid voters
+# (neutral votes stay in the denominator).
+MIN_TREND_VOTERS = env_int("MIN_TREND_VOTERS", 50)
+# Early-signal gates: the fast charts (5m+15m) must already lean the same way,
+# the slow charts (1h+4h) must not be mostly against it, and price must not be stretched.
+EARLY_FAST_MIN_PCT = env_float("EARLY_FAST_MIN_PCT", 55.0)
+EARLY_HTF_MAX_OPPOSE_PCT = env_float("EARLY_HTF_MAX_OPPOSE_PCT", 50.0)
+COUNCIL_MAX_EXT_ATR = env_float("COUNCIL_MAX_EXT_ATR", 1.5)
+COUNCIL_MAX_RSI_15M = env_float("COUNCIL_MAX_RSI_15M", 80.0)
+# Supporting components are shown on the card; they only veto on critical news.
+MIN_SUPPORT_ACTIVE = env_int("MIN_SUPPORT_ACTIVE", 8)
 
 # Legacy analysis thresholds remain for backward compatibility. The active
 # trend-first signal pipeline does not use indicator ballots as entry gates.
