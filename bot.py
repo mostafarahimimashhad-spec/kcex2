@@ -192,12 +192,13 @@ def build_signal_message(
     if not targets:
         raise ValueError("TP1 is required to build a signal message")
     alloc = target_allocations(len(targets))
+    grade = "متوسط" if trend_pct < 60.0 else ("خوب" if trend_pct < 70.0 else "قوی")
     lines = [
         f"{emoji} <b>{direction} · {symbol}</b>",
-        f"🗳 اجماع روند: <b>{trend_pct:.0f}%</b> (از {int(consensus.get('valid_votes', 0))} رأی‌دهنده)",
+        f"📊 امتیاز وزنی اندیکاتورها: <b>{trend_pct:.0f}% · {grade}</b>",
         support_line,
-        f"📊 امتیاز اندیکاتورها: <b>{float(consensus.get('weighted_score', trend_pct)):.0f}%</b>",
-        "🔎 دلایل سیگنال: " + ("، ".join((signal_reasons or [])[:6]) if signal_reasons else "هم‌جهتی اندیکاتورها"),
+        "🔎 دلایل سیگنال: " + ("؛ ".join((signal_reasons or [])[:5]) if signal_reasons else "هم‌جهتی اندیکاتورهای اصلی"),
+        "ℹ️ درصد، میزان هم‌جهتی شواهد است؛ نه احتمال سود.",
         "",
         entry_line,
         f"⛔ حد ضرر: <code>{fmt_price(float(risk['sl']))}</code> ({signed_pct(sl_pct)})",
@@ -219,21 +220,25 @@ def test_api(client: KcexClient) -> None:
             ticker_map[normalized["symbol"]] = normalized
 
     matched = set(contracts).intersection(ticker_map)
-    liquid_movers: list[tuple[str, float, float]] = []
+    liquid_markets: list[tuple[str, float, float]] = []
+    extreme_movers: list[tuple[str, float, float]] = []
     for symbol in matched:
         ticker = ticker_map[symbol]
         turnover, change = ticker.get("turnover_usdt"), ticker.get("change_pct")
-        if turnover is not None and turnover >= config.MIN_24H_TURNOVER_USDT and change is not None:
-            if change >= config.LONG_EXTREME_CHANGE_PCT or change <= config.SHORT_EXTREME_CHANGE_PCT:
-                liquid_movers.append((symbol, change, turnover))
+        if turnover is None or turnover < config.MIN_24H_TURNOVER_USDT or change is None:
+            continue
+        liquid_markets.append((symbol, change, turnover))
+        if change >= config.LONG_EXTREME_CHANGE_PCT or change <= config.SHORT_EXTREME_CHANGE_PCT:
+            extreme_movers.append((symbol, change, turnover))
 
     print(f"API base (last successful endpoint): {client.last_base} | fallback_used={client.using_fallback}")
     print(f"Raw contracts: {len(contracts_raw)} | active USDT contracts: {len(contracts)}")
     print(f"Contract exclusions: {contract_reasons}")
     print(f"Raw tickers: {len(tickers_raw)} | normalized tickers: {len(ticker_map)} | symbol matches: {len(matched)}")
-    print(f"Liquid extreme movers (turnover >= {config.MIN_24H_TURNOVER_USDT:,.0f} USDT): {len(liquid_movers)}")
-    for symbol, change, turnover in sorted(liquid_movers, key=lambda x: abs(x[1]), reverse=True)[:30]:
-        print(f"MOVER {symbol}: 24h={change:+.2f}% turnover={turnover:,.0f} USDT")
+    print(f"Liquid scan universe (turnover >= {config.MIN_24H_TURNOVER_USDT:,.0f} USDT): {len(liquid_markets)}")
+    print(f"Extreme 24h movers inside that universe: {len(extreme_movers)}")
+    for symbol, change, turnover in sorted(liquid_markets, key=lambda x: x[2], reverse=True)[:30]:
+        print(f"MARKET {symbol}: 24h={change:+.2f}% turnover={turnover:,.0f} USDT")
 
     sample = next((sym for sym in sorted(matched, key=lambda x: ticker_map[x].get("turnover_usdt") or 0, reverse=True)), None)
     if sample is None:
@@ -258,7 +263,7 @@ def send_with_retry(text: str) -> None:
 
 
 def select_candidates(candidates: list[tuple], state: dict[str, Any]) -> list[tuple]:
-    """Always scan the most liquid/extreme names; rotate through the rest each run."""
+    """Prioritize liquid contracts; rotate through the remaining eligible market each run."""
     cap = max(1, config.MAX_CANDIDATES_PER_SCAN)
     if len(candidates) <= cap:
         return candidates
@@ -519,9 +524,9 @@ def run_scan(client: KcexClient) -> tuple[int, int, int]:
         if change is None:
             stats["change_missing"] += 1
             continue
-        extreme = change >= config.LONG_EXTREME_CHANGE_PCT or change <= config.SHORT_EXTREME_CHANGE_PCT
-        priority = 1 if extreme else 0
-        candidates.append((priority, turnover, abs(change), symbol, ticker, contract))
+        # No 24h-move gate or extreme-mover preference: regular trends remain eligible.
+        # Liquidity ranks the scan order; technical indicators decide signal direction.
+        candidates.append((0, turnover, abs(change), symbol, ticker, contract))
 
     candidates.sort(key=lambda item: (item[0], item[1], item[2]), reverse=True)
     stats["candidates"] = len(candidates)

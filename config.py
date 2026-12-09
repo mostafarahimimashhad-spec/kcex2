@@ -57,7 +57,7 @@ def is_excluded_symbol(symbol: str) -> bool:
 
 
 # Universe and scheduling.
-MIN_24H_TURNOVER_USDT = env_float("MIN_24H_TURNOVER_USDT", 50_000_000.0)
+MIN_24H_TURNOVER_USDT = env_float("MIN_24H_TURNOVER_USDT", 10_000_000.0)
 LONG_EXTREME_CHANGE_PCT = env_float("LONG_EXTREME_CHANGE_PCT", 100.0)
 SHORT_EXTREME_CHANGE_PCT = env_float("SHORT_EXTREME_CHANGE_PCT", -50.0)
 KLINE_LIMIT = env_int("KLINE_LIMIT", 220)
@@ -90,6 +90,8 @@ COUNCIL_MAX_EXT_ATR = env_float("COUNCIL_MAX_EXT_ATR", 1.5)
 COUNCIL_MAX_RSI_15M = env_float("COUNCIL_MAX_RSI_15M", 80.0)
 # Supporting components are shown on the card; they only veto on critical news.
 MIN_SUPPORT_ACTIVE = env_int("MIN_SUPPORT_ACTIVE", 8)
+# Directional share required from the weighted core indicators.
+MIN_WEIGHTED_DIRECTION_PCT = min(75.0, max(50.0, env_float("MIN_WEIGHTED_DIRECTION_PCT", 55.0)))
 
 # Legacy analysis thresholds remain for backward compatibility. The active
 # trend-first signal pipeline does not use indicator ballots as entry gates.
@@ -211,8 +213,8 @@ FETCH_WORKERS = max(1, env_int("FETCH_WORKERS", 3))
 HTTP_RETRIES = max(1, env_int("HTTP_RETRIES", 4))
 MAX_REQUESTS_PER_SECOND = env_float("MAX_REQUESTS_PER_SECOND", 6.0)
 SCAN_TIME_BUDGET_SECONDS = env_int("SCAN_TIME_BUDGET_SECONDS", 480)
-ALWAYS_SCAN_TOP_N = env_int("ALWAYS_SCAN_TOP_N", 60)
-MAX_CANDIDATES_PER_SCAN = env_int("MAX_CANDIDATES_PER_SCAN", 160)
+ALWAYS_SCAN_TOP_N = env_int("ALWAYS_SCAN_TOP_N", 80)
+MAX_CANDIDATES_PER_SCAN = env_int("MAX_CANDIDATES_PER_SCAN", 180)
 
 # ---- BTC contextual filter: affects ranking, not directional eligibility ----
 BTC_FILTER_ENABLED = env_bool("BTC_FILTER_ENABLED", True)

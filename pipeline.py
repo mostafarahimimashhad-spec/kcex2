@@ -1,9 +1,9 @@
 """Council pipeline: trend voters pick the direction, supporting components inform.
 
 Flow per coin (Bitcoin is never evaluated):
-  1. 24h turnover >= MIN_24H_TURNOVER_USDT (default 50M USDT)
-  2. ~120 trend voters (5m/15m/1h/4h + flow) -> LONG/SHORT needs >= 60% of valid votes
-  3. early-signal gates: fast charts already lean the same way and are not fading,
+  1. 24h turnover >= MIN_24H_TURNOVER_USDT (default 10M USDT)
+  2. Eight weighted core indicators across timeframes -> LONG/SHORT needs the configured weighted share
+  3. soft early-signal gates: fast charts lean the same way, higher timeframes are not strongly opposed,
      slow charts not mostly against, price not stretched
   4. risk levels (ATR/structure stop, 3 targets) + optional pullback limit entry
   5. ~55 supporting components -> "X% agree" shown on the Telegram card
@@ -100,8 +100,9 @@ def evaluate_symbol(
         return None, "data_rejected", "no weighted indicator data"
     long_pct = weighted[LONG] / available_weight * 100.0
     short_pct = weighted[SHORT] / available_weight * 100.0
-    direction = LONG if long_pct >= 55.0 and long_pct > short_pct else (
-        SHORT if short_pct >= 55.0 and short_pct > long_pct else NEUTRAL
+    threshold_pct = config.MIN_WEIGHTED_DIRECTION_PCT
+    direction = LONG if long_pct >= threshold_pct and long_pct > short_pct else (
+        SHORT if short_pct >= threshold_pct and short_pct > long_pct else NEUTRAL
     )
     detail = f"weighted_long={long_pct:.0f}% weighted_short={short_pct:.0f}%"
     if direction == NEUTRAL:
@@ -213,7 +214,7 @@ def evaluate_symbol(
         "direction": direction, "long_pct": long_pct, "short_pct": short_pct,
         "neutral_pct": max(0.0, 100.0 - long_pct - short_pct),
         "valid_votes": sum(1 for v in votes.values() if v is not None), "total_slots": len(votes),
-        "passed": True, "threshold_pct": 55.0, "weighted_score": trend_pct,
+        "passed": True, "threshold_pct": threshold_pct, "weighted_score": trend_pct,
     }
 
     metrics = {
