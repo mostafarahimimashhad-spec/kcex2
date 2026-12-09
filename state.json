@@ -23,25 +23,25 @@
   },
   "open_interest": {
     "BTCUSDT": 855500723.0,
-    "ETHUSDT": 48553995.0,
-    "ZECUSDT": 12121137.0,
-    "SOXLUSDT": 47330276.0,
-    "SOLUSDT": 24442908.0,
-    "SKHYNIXSTOCKUSDT": 8973160.0,
-    "XAUUSDT": 108101644.0,
-    "SILVERUSDT": 170819355.0,
-    "MUSTOCKUSDT": 14042427.0,
-    "NVIDIAUSDT": 23395232.0,
-    "XRPUSDT": 84587412.0,
-    "SNDKSTOCKUSDT": 111012447.0,
-    "XAUTUSDT": 69769028.0,
-    "ZETAUSDT": 8692726.0,
-    "SOXSUSDT": 176918.0,
-    "USOILUSDT": 35735777.0,
-    "ANTHROPICUSDT": 519545250.0,
-    "UKOILUSDT": 49055713.0,
+    "ETHUSDT": 48520003.0,
+    "ZECUSDT": 11509211.0,
+    "SOXLUSDT": 51626407.0,
+    "SOLUSDT": 24478139.0,
+    "SKHYNIXSTOCKUSDT": 25821649.0,
+    "XAUUSDT": 109269419.0,
+    "SILVERUSDT": 171797087.0,
+    "MUSTOCKUSDT": 13427974.0,
+    "NVIDIAUSDT": 23279249.0,
+    "XRPUSDT": 84134855.0,
+    "SNDKSTOCKUSDT": 82194084.0,
+    "XAUTUSDT": 70143871.0,
+    "ZETAUSDT": 11560185.0,
+    "SOXSUSDT": 219716.0,
+    "USOILUSDT": 35344414.0,
+    "ANTHROPICUSDT": 518303401.0,
+    "UKOILUSDT": 48986217.0,
     "SKHYSTOCKUSDT": 6650777.0,
-    "TESLAUSDT": 3058223.0,
+    "TESLAUSDT": 2941967.0,
     "SPCXSTOCKUSDT": 8555771.0,
     "NEARUSDT": 6967086.0,
     "SNXXUSDT": 2136036.0,
@@ -92,15 +92,24 @@
   },
   "active_batch_id": null,
   "schema_version": 4,
-  "last_scan_at": 1796806515.0740125,
-  "updated_at": 1796806544,
+  "last_scan_at": 1796807893.1347418,
+  "updated_at": 1796807922,
   "sl_lock": {
     "CRCLSTOCKUSDT": 1796771348.6921434
   },
   "pause_until": 0.0,
   "news_intelligence": {
-    "fetched_at": 1796806529.4934986,
+    "fetched_at": 1796807907.3823233,
     "items": [
+      {
+        "source": "Cointelegraph",
+        "category": "news",
+        "trust": 0.72,
+        "title": "Ethereum Foundation declares ‘war mode’ to fast-track quantum security",
+        "summary": "The Ethereum Foundation is targeting a first-quarter Hegotá release in 2027 to secure the network’s execution layer against quantum and AI threats.",
+        "url": "https://cointelegraph.com/news/ethereum-foundation-declares-post-quantum-war-mode?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
+        "published_at": 1796806599.0
+      },
       {
         "source": "Cointelegraph",
         "category": "news",
@@ -723,15 +732,6 @@
         "published_at": 1796679364.0
       },
       {
-        "source": "Cointelegraph",
-        "category": "news",
-        "trust": 0.72,
-        "title": "Bitcoin regains ground as investors weigh quantum risks, Fed decision",
-        "summary": "Heavy ETF outflows and weak demand cloud Bitcoin’s recovery as investors await the Fed’s final interest rate decision of the year.",
-        "url": "https://cointelegraph.com/news/bitcoin-regains-ground-investors-weigh-quantum-risks-fed-decision?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
-        "published_at": 1796678508.0
-      },
-      {
         "source": "Decrypt",
         "category": "news",
         "trust": 0.7,
@@ -884,9 +884,9 @@
     "source_errors": [
       "Coinbase Blog:HTTPError",
       "Solana News:HTTPError",
-      "Reddit Bitcoin:HTTPError",
       "Reddit CryptoCurrency:HTTPError",
-      "Reddit Ethereum:HTTPError"
+      "Reddit Ethereum:HTTPError",
+      "Reddit Bitcoin:HTTPError"
     ],
     "feed_count": 9,
     "headline_count": 86
