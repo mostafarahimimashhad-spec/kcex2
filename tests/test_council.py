@@ -108,11 +108,16 @@ class PipelineTests(unittest.TestCase):
         self.assertIsNone(cand)
         self.assertEqual(reason, "excluded_symbol")
 
-    def test_turnover_below_50m_is_rejected(self):
+    def test_turnover_below_10m_is_rejected(self):
         c5, c15, c1h = market(0.0025)
-        cand, reason, _ = evaluate_symbol("TESTUSDT", self._ticker(c15, 49_999_999.0), c5, c15, c1h, {}, None)
+        cand, reason, _ = evaluate_symbol("TESTUSDT", self._ticker(c15, 9_999_999.0), c5, c15, c1h, {}, None)
         self.assertIsNone(cand)
         self.assertEqual(reason, "below_turnover")
+
+    def test_turnover_at_10m_passes_the_turnover_gate(self):
+        c5, c15, c1h = market(0.0005, seed=1)
+        cand, reason, detail = evaluate_symbol("TESTUSDT", self._ticker(c15, 10_000_000.0), c5, c15, c1h, {}, None)
+        self.assertNotEqual(reason, "below_turnover", detail)
 
     def test_candidate_carries_both_council_parts(self):
         c5, c15, c1h = market(0.0005, seed=1)
@@ -137,8 +142,12 @@ class PipelineTests(unittest.TestCase):
         c5, c15, c1h = market(0.0005, seed=1)
         cand, _, _ = evaluate_symbol("TESTUSDT", self._ticker(c15), c5, c15, c1h, {}, None)
         text = bot.build_signal_message("TESTUSDT", cand["ticker"], cand["consensus"], cand["metrics"],
-                                        cand["risk"], support=cand["support"], entry_type=cand["entry_type"])
-        self.assertIn("اجماع روند", text)
+                                        cand["risk"], support=cand["support"], entry_type=cand["entry_type"],
+                                        signal_reasons=cand["signal_reasons"])
+        self.assertIn("امتیاز وزنی اندیکاتورها", text)
+        self.assertIn("دلایل سیگنال", text)
+        self.assertIn(cand["signal_reasons"][0], text)
+        self.assertIn("نه احتمال سود", text)
         self.assertIn("تأییدیه‌ها", text)
         self.assertLessEqual(len(text.splitlines()), 12)
         self.assertLess(len(text), 700)
