@@ -8,12 +8,14 @@ from datetime import datetime, timezone
 from typing import Any
 
 import config
+from evaluation_log import VOTE_FIELDS
 
 FIELDS = [
     "id", "time_utc", "hour_utc", "symbol", "group", "direction", "entry_type", "batch_id",
     "entry", "sl", "tp1", "tp2", "tp3", "risk_pct", "votes_pct", "quality", "triggers", "atr_pct", "btc_1h_pct", "turnover_usdt",
-    "change_24h_pct", "spread_pct", "cost_ratio", "result", "r_multiple", "tp_hit", "closed_utc",
-]
+    "change_24h_pct", "spread_pct", "cost_ratio", "evaluation_id",
+    "result", "r_multiple", "tp_hit", "closed_utc",
+] + VOTE_FIELDS
 NON_CRYPTO = {"XAUUSDT", "XAUTUSDT", "PAXGUSDT", "XAGUSDT", "COPPERUSDT", "NATGASUSDT", "CLUSDT", "BZUSDT"}
 
 
@@ -55,6 +57,9 @@ def add_open(row: dict[str, Any]) -> None:
         return
     now = datetime.now(timezone.utc)
     row = dict(row)
+    votes = row.pop("indicator_votes", {}) or {}
+    for key, value in votes.items():
+        row[f"vote_{str(key).replace(':', '_')}"] = "" if value is None else value
     row.setdefault("time_utc", now.strftime("%Y-%m-%d %H:%M"))
     row.setdefault("hour_utc", now.hour)
     row.setdefault("result", "")

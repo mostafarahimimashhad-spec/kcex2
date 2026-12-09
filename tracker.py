@@ -1,9 +1,8 @@
 """Track market alerts, pending pullback entries and staged TP/SL outcomes.
 
-This repository is a read-only signal scanner: a TIME_EXIT closes the tracked
-signal at the observed market price in the journal; it does not submit an
-exchange order. The market-data client and any external execution service are
-not called by this module.
+This repository is a read-only signal scanner: tracked signals remain open
+until TP/SL/BE or another explicit market-structure event. No time-based exit
+or pending-limit expiry is applied, and no exchange orders are submitted.
 """
 from __future__ import annotations
 
@@ -295,38 +294,20 @@ def limit_activation_message(sig: dict[str, Any]) -> str:
     for index, target in enumerate(targets):
         lines.append(f"TP{index + 1} │ <code>{_fmt(target)}</code> · {allocations[index] * 100:.0f}%")
     lines.extend([
-        f"⏱ مهلت پیگیری از زمان فعال‌شدن: {config.TRACK_MAX_HOURS:g} ساعت",
+        "⏱ پیگیری تا برخورد به حد ضرر یا تارگت؛ بدون خروج زمانی یا انقضای سفارش",
         "━━━━━━━━━━━━━━━━━━━━━━",
     ])
     return "\n".join(lines)
 
 
 def limit_cancel_message(sig: dict[str, Any], reason: str) -> str:
-    why = ("قیمت به تارگت رسید، بدون اینکه نقطه ورود لیمیت فعال شود."
-           if reason == "LIMIT_CANCELLED_TARGET_MISSED"
-           else "سفارش طی دو ساعت فعال نشد.")
+    why = "قیمت به تارگت رسید، بدون اینکه نقطه ورود لیمیت فعال شود."
     return "\n".join([
         "━━━━━━━━━━━━━━━━━━━━━━",
         "⛔ <b>سیگنال ورود لیمیت لغو شد</b>",
         f"<b>{sig['symbol']}</b> · {sig['direction']}",
         f"ورود مورد انتظار │ <code>{_fmt(float(sig['entry']))}</code>",
         why,
-        "━━━━━━━━━━━━━━━━━━━━━━",
-    ])
-
-
-def time_exit_message(sig: dict[str, Any], price: float) -> str:
-    r = r_multiple(sig, "TIME_EXIT", price)
-    pct = pnl_pct(sig["direction"], float(sig["entry"]), price)
-    target_count = len(target_prices(sig, sig.get("direction")))
-    return "\n".join([
-        "━━━━━━━━━━━━━━━━━━━━━━",
-        "⌛ <b>مهلت دو ساعته تمام شد؛ نتیجه در قیمت بازار ثبت شد</b>",
-        f"<b>{sig['symbol']}</b> · {sig['direction']}",
-        f"قیمت خروج ثبت‌شده │ <code>{_fmt(price)}</code> ({pct:+.2f}٪)",
-        f"تارگت‌های رسیده │ {int(sig.get('tp_hit', 0))}/{target_count}",
-        f"نتیجه بر اساس خروج پله‌ای │ <b>{r:+.2f}R</b>",
-        "ℹ️ این فقط خروج ثبت‌شده برای سیگنال است؛ ربات سفارش فروش/بستن پوزیشن واقعی به صرافی ارسال نمی‌کند.",
         "━━━━━━━━━━━━━━━━━━━━━━",
     ])
 
@@ -448,7 +429,7 @@ def _batch_summary(state: dict[str, Any], batch_id: str) -> str | None:
         label_map = {
             "TP1": "TP1 نهایی", "TP2": "TP2 نهایی", "TP3": "TP3 کامل",
             "SL": "حد ضرر", "BE": f"پس از TP{int(sig.get('tp_hit', 0))} سربه‌سر",
-            "TIME_EXIT": "خروج بازار پس از ۲ ساعت", "TP": "تارگت",
+            "TIME_EXIT": "خروج زمانی", "TP": "تارگت",
         }
         label = label_map.get(result, result)
         lines.append(f"• {sig['symbol']} · {sig['direction']} · {label} · <b>{r:+.2f}R</b>")
@@ -459,36 +440,46 @@ def _batch_summary(state: dict[str, Any], batch_id: str) -> str | None:
         f"معاملات فعال‌شده: <b>{completed_trades}</b> | لیمیت‌های لغوشده: <b>{cancelled}</b>",
         f"مثبت: <b>{wins}</b> | منفی: <b>{losses}</b> | سربه‌سر: <b>{flats}</b>",
         f"مجموع نتیجه تحقق‌یافته: <b>{total_r:+.2f}R</b>",
-        "✅ این دوره بسته شد؛ اسکن بعدی می‌تواند سیگنال‌های تازه انتخاب کند.",
+        "✅ این دسته بسته شد؛ اسکن و جستجوی فرصت‌های تازه ادامه دارد.",
         "━━━━━━━━━━━━━━━━━━━━━━",
     ])
     return "\n".join(lines)
 
 
 def _complete_batch_if_ready(state: dict[str, Any], send: Any) -> int:
-    batch_id = state.get("active_batch_id")
-    if not batch_id:
-        return 0
-    message = _batch_summary(state, str(batch_id))
-    if message is None:
-        # Remove stale batch pointers only when no records remain at all.
-        tracked = state.get("tracked_signals", {})
-        if not any(isinstance(v, dict) and v.get("batch_id") == batch_id for v in tracked.values()):
-            state["active_batch_id"] = None
-        return 0
-    try:
-        send(message)
-    except Exception as exc:
-        print(f"BATCH SUMMARY TELEGRAM ERROR | {type(exc).__name__}: {exc}")
-        return 0
-    state["last_completed_batch_id"] = str(batch_id)
-    state["active_batch_id"] = None
-    return 1
+    """Send summaries for every finished scan batch, including overlapping ones."""
+    tracked = state.get("tracked_signals", {})
+    if not isinstance(tracked, dict):
+        tracked = {}
+    completed = set(str(x) for x in state.get("completed_batches", []) if x)
+    batch_ids = sorted({str(sig.get("batch_id") or "") for sig in tracked.values()
+                        if isinstance(sig, dict) and sig.get("batch_id")})
+    sent_count = 0
+    for batch_id in batch_ids:
+        if batch_id in completed:
+            continue
+        message = _batch_summary(state, batch_id)
+        if message is None:
+            continue
+        try:
+            send(message)
+        except Exception as exc:
+            print(f"BATCH SUMMARY TELEGRAM ERROR | {type(exc).__name__}: {exc}")
+            continue
+        completed.add(batch_id)
+        state["last_completed_batch_id"] = batch_id
+        sent_count += 1
+    state["completed_batches"] = sorted(completed)[-2000:]
+    unresolved_batches = {str(sig.get("batch_id") or "") for sig in tracked.values()
+                          if isinstance(sig, dict) and sig.get("status") not in TERMINAL
+                          and sig.get("batch_id")}
+    state["active_batch_id"] = sorted(unresolved_batches)[-1] if unresolved_batches else None
+    return sent_count
 
 
 def check_tracked(state: dict[str, Any], client: Any, tickers: dict[str, dict[str, Any]],
                   send: Any) -> int:
-    """Check pending/active signals, time-close after 2h, then report a finished batch."""
+    """Check pending/active signals; time exits are optional and disabled at 0."""
     sent = 0
     now = time.time()
     for key, sig in list(live_signals(state).items()):
@@ -523,7 +514,7 @@ def check_tracked(state: dict[str, Any], client: Any, tickers: dict[str, dict[st
                     time.sleep(config.TELEGRAM_SEND_DELAY_SECONDS)
                 except Exception as exc:
                     print(f"TRACK TELEGRAM ERROR | limit activation {sig['symbol']}: {type(exc).__name__}: {exc}")
-                # The limit was touched; the two-hour trade timer starts now.
+                # The limit was touched; ongoing TP/SL tracking begins now.
                 sig["rev"] = now
                 print(f"LIMIT ACTIVATED | {sig['symbol']} {sig['direction']} entry={sig['entry']}")
                 if sig.pop("activation_stop_hit", False):
@@ -543,8 +534,6 @@ def check_tracked(state: dict[str, Any], client: Any, tickers: dict[str, dict[st
                         print(f"TRACK TELEGRAM ERROR | immediate limit SL {sig['symbol']}: {type(exc).__name__}: {exc}")
                     finalize_close(key, sig, float(sig["exit_price"]))
                 continue
-            if cancel_reason is None and now - float(sig.get("created_at", now)) >= config.PENDING_LIMIT_MAX_HOURS * 3600:
-                cancel_reason = "LIMIT_CANCELLED_TIMEOUT"
             if cancel_reason:
                 sig["status"] = CANCELLED
                 sig["result"] = cancel_reason
@@ -592,22 +581,6 @@ def check_tracked(state: dict[str, Any], client: Any, tickers: dict[str, dict[st
                 time.sleep(config.TELEGRAM_SEND_DELAY_SECONDS)
             except Exception as exc:
                 print(f"TRACK TELEGRAM ERROR | {sig['symbol']}: {type(exc).__name__}: {exc}")
-
-        # Time exit is based on actual activation time, not the original alert time.
-        activated_at = float(sig.get("activated_at") or sig.get("created_at", now))
-        if sig.get("status") == OPEN and now - activated_at >= config.TRACK_MAX_HOURS * 3600:
-            exit_price = live_price
-            if exit_price is not None:
-                sig["status"] = CLOSED
-                sig["result"] = "TIME_EXIT"
-                sig["closed_at"] = now
-                sig["exit_price"] = float(exit_price)
-                sig["rev"] = now
-                try:
-                    send(time_exit_message(sig, float(exit_price)))
-                    sent += 1
-                except Exception as exc:
-                    print(f"TRACK TELEGRAM ERROR | time exit {sig['symbol']}: {type(exc).__name__}: {exc}")
 
         if sig.get("status") == CLOSED:
             price = float(sig.get("exit_price") or (events[-1][1] if events else live_price or sig["entry"]))

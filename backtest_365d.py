@@ -35,7 +35,7 @@ BASE_URL = "https://contract.mexc.com/api/v1/contract/kline"
 BAR_SECONDS = 300
 BARS_PER_DAY = 288
 MEXC_MAX_CANDLES = 2000
-DEFAULT_SYMBOLS_FILE = Path(__file__).with_name("backtest_symbols.txt")
+DEFAULT_SYMBOLS_FILE = Path(__file__).with_name("kcex_symbols.txt")
 
 
 @dataclass
@@ -301,6 +301,8 @@ class Replay:
         self.active: list[dict[str, Any]] = []
         self.completed: list[dict[str, Any]] = []
         self.all_signals: list[dict[str, Any]] = []
+        self.evaluations: list[dict[str, Any]] = []
+        self.evaluation_by_id: dict[str, dict[str, Any]] = {}
         self.rejects: Counter[str] = Counter()
         self.scan_count = 0
         self.evaluated_count = 0
@@ -359,7 +361,16 @@ class Replay:
         sig["exit_price"] = float(price)
         gross_r = float(r_multiple(sig, result, float(price)))
         risk_pct = abs(float(sig["entry"]) - float(sig.get("sl_initial", sig["sl"]))) / float(sig["entry"]) * 100.0
-        cost_pct = 2.0 * config.TAKER_FEE_PCT + config.ASSUMED_SLIPPAGE_PCT
+        # Maker entries/TP exits are free; Taker commission applies only to
+        # MARKET entry notional and the remaining size closed by SL/BE.
+        record = active["record"]
+        from execution_costs import estimated_taker_fee_pct
+        target_count = sum(1 for key in ("tp1", "tp2", "tp3") if record.get(key) not in (None, ""))
+        fee_pct_paid = estimated_taker_fee_pct(
+            record.get("entry_type", "MARKET"), result, int(sig.get("tp_hit", 0)),
+            target_count, config.TAKER_FEE_PCT,
+        )
+        cost_pct = fee_pct_paid + config.ASSUMED_SLIPPAGE_PCT
         cost_r = cost_pct / risk_pct if risk_pct > 0 else 0.0
         record = active["record"]
         record.update({"status": "closed", "result": result, "entry": sig["entry"],
@@ -369,6 +380,10 @@ class Replay:
                        "cost_r": round(cost_r, 6), "net_r": round(gross_r - cost_r, 6),
                        "risk_pct": round(risk_pct, 6)})
         self.completed.append(record.copy())
+        evaluation = self.evaluation_by_id.get(str(record.get("evaluation_id") or ""))
+        if evaluation is not None:
+            evaluation.update({"trade_status": "closed", "trade_result": result,
+                               "gross_r": round(gross_r, 6), "net_r": round(gross_r - cost_r, 6)})
         symbol, direction = record["symbol"], record["direction"]
         self.cooldown_until[(symbol, direction)] = now + config.SIGNAL_COOLDOWN_MINUTES * 60
         if result == "SL":
@@ -385,6 +400,9 @@ class Replay:
         active["record"].update({"status": "cancelled", "result": reason,
                                  "exit_time": _fmt_ts(now), "exit_price": price,
                                  "gross_r": "", "cost_r": "", "net_r": ""})
+        evaluation = self.evaluation_by_id.get(str(active["record"].get("evaluation_id") or ""))
+        if evaluation is not None:
+            evaluation.update({"trade_status": "cancelled", "trade_result": reason})
 
     def _advance(self, now: int, candle_time: int) -> None:
         survivors = []
@@ -439,9 +457,6 @@ class Replay:
                         self._close_trade(active, "SL", sl, now)
                         continue
                     status = "open"
-                elif now - int(active["created_at"]) >= config.PENDING_LIMIT_MAX_HOURS * 3600:
-                    self._cancel_trade(active, "LIMIT_CANCELLED_TIMEOUT", now, float(bar["close"]))
-                    continue
                 else:
                     survivors.append(active)
                     continue
@@ -451,10 +466,6 @@ class Replay:
                 if sig.get("status") == "closed":
                     self._close_trade(active, str(sig.get("result") or "CLOSED"),
                                       float(sig.get("exit_price") or bar["close"]), now)
-                    continue
-                activated = int(float(sig.get("activated_at") or candle_time))
-                if now - activated >= config.TRACK_MAX_HOURS * 3600:
-                    self._close_trade(active, "TIME_EXIT", float(bar["close"]), now)
                     continue
             survivors.append(active)
         self.active = survivors
@@ -469,22 +480,11 @@ class Replay:
                 "closed_at": None, "result": None, "exit_price": None}
 
     def _select_symbol_universe(self, tickers: dict[str, dict[str, Any]]) -> list[str]:
-        ordered = sorted(tickers, key=lambda s: float(tickers[s].get("turnover_usdt") or 0), reverse=True)
-        cap = max(1, config.MAX_CANDIDATES_PER_SCAN)
-        if len(ordered) <= cap:
-            return ordered
-        head_n = min(max(0, config.ALWAYS_SCAN_TOP_N), cap)
-        head, tail = ordered[:head_n], ordered[head_n:]
-        take = cap - head_n
-        if take <= 0 or not tail:
-            return head
-        cursor = self.scan_cursor % len(tail)
-        rotated = (tail[cursor:] + tail[:cursor])[:take]
-        self.scan_cursor = (cursor + take) % len(tail)
-        return head + rotated
+        """No per-scan universe cap: evaluate every symbol with current data."""
+        return sorted(tickers, key=lambda s: float(tickers[s].get("turnover_usdt") or 0), reverse=True)
 
     def _scan(self, now: int, candle_time: int) -> None:
-        if self.active or now < self.pause_until:
+        if now < self.pause_until:
             return
         self.scan_count += 1
         tickers: dict[str, dict[str, Any]] = {}
@@ -518,13 +518,20 @@ class Replay:
                 self.rejects["already_active"] += 1
                 continue
             def precheck(direction: str, sym: str = symbol) -> str | None:
+                if self.sl_lock_until.get(sym, 0) > now:
+                    return "sl_locked"
                 if self.cooldown_until.get((sym, direction), 0) > now:
                     return "cooldown_suppressed"
                 return None
+            def capture_evaluation(row: dict[str, Any]) -> None:
+                if row.get("accepted"):
+                    self.evaluations.append(row)
+                    self.evaluation_by_id[str(row.get("evaluation_id") or "")] = row
             candidate, reject, _detail = evaluate_symbol(
                 symbol, tickers[symbol], c5, c15, c1h,
                 flow_data={}, oi_change=None, precheck=precheck,
-                market_context=market_context, symbol_intel=None, now=float(now))
+                market_context=market_context, symbol_intel=None, now=float(now),
+                evaluation_callback=capture_evaluation)
             self.evaluated_count += 1
             if candidate is None:
                 self.rejects[str(reject or "unknown_rejection")] += 1
@@ -533,11 +540,7 @@ class Replay:
             candidates.append(candidate)
 
         ranked = rank_entry_options(candidates)
-        selected, _direction_capped = select_ranked_options(
-            ranked, max_signals=config.MAX_SIGNALS_PER_SCAN,
-            max_limits=config.MAX_LIMIT_SIGNALS_PER_SCAN,
-            max_same_direction=config.MAX_OPEN_SAME_DIRECTION,
-            open_by_direction={LONG: 0, SHORT: 0})
+        selected, _ = select_ranked_options(ranked)
         if not selected:
             return
         self.batch_count += 1
@@ -545,12 +548,17 @@ class Replay:
             risk = dict(item["risk"])
             entry_type = str(item.get("entry_type", "MARKET")).upper()
             signal_time = now
+            evaluation = self.evaluation_by_id.get(str(item.get("evaluation_id") or ""))
+            if evaluation is not None:
+                evaluation["selected"] = True
             record = {
+                "evaluation_id": item.get("evaluation_id", ""),
                 "signal_time": _fmt_ts(signal_time), "symbol": item["symbol"],
                 "direction": item["direction"], "entry_type": entry_type,
                 "status": "pending" if entry_type == "LIMIT" else "market_wait",
                 "result": "", "quality": round(float(item.get("quality_score", 0.0)), 4),
                 "trend_pct": round(float(item.get("weighted_score", 0.0)), 4),
+                **{f"vote_{key.replace(':', '_')}": (value or "") for key, value in (item.get("indicator_votes") or {}).items()},
                 "entry": float(risk["entry"]), "sl": float(risk["sl"]),
                 "tp1": float(risk["tp1"]), "tp2": risk.get("tp2", ""), "tp3": risk.get("tp3", ""),
                 "exit_price": "", "entry_time": "", "exit_time": "", "tp_hit": 0,
@@ -579,6 +587,9 @@ class Replay:
         # they are not silently marked as wins or losses.
         for active in self.active:
             active["record"].update({"status": "incomplete", "result": "BACKTEST_END_OPEN"})
+            evaluation = self.evaluation_by_id.get(str(active["record"].get("evaluation_id") or ""))
+            if evaluation is not None:
+                evaluation.update({"trade_status": "incomplete", "trade_result": "BACKTEST_END_OPEN"})
         done = [x for x in self.completed if x.get("status") == "closed"]
         split_ts = self.start_ts + int((self.end_ts - self.start_ts) * (1.0 - config.OOS_FRACTION))
         is_trades = [x for x in done if datetime.fromisoformat(x["exit_time"]).timestamp() < split_ts]
@@ -592,7 +603,8 @@ class Replay:
             "days_requested": round((self.end_ts - self.start_ts) / 86400, 2),
             "scan_cadence_minutes": self.scan_bars * 5,
             "symbols": sorted(self.datasets.keys()),
-            "signals_selected": len(self.all_signals), "completed_trades": len(done),
+            "signals_selected": len(self.all_signals), "signal_vote_rows": len(self.evaluations),
+            "completed_trades": len(done),
             "cancelled_signals": sum(1 for x in self.all_signals if x.get("status") == "cancelled"),
             "incomplete_signals": sum(1 for x in self.all_signals if x.get("status") == "incomplete"),
             "scans": self.scan_count, "symbol_evaluations": self.evaluated_count,
@@ -602,13 +614,16 @@ class Replay:
             "early_htf_max_oppose_pct": config.EARLY_HTF_MAX_OPPOSE_PCT,
             "weighted_direction_min_pct": config.MIN_WEIGHTED_DIRECTION_PCT,
             "direction_mode": "BOTH",
-            "symbol_selection": "liquidity-ranked with rotating remainder (same approach as live bot)",
+            "symbol_selection": "all selected symbols; no per-scan candidate cap",
+            "signal_caps": "no per-scan total, LIMIT, direction, or symbol-count cap; one active setup per symbol",
+            "time_expiry": "removed; no time-based exit for open trades and no time-based expiry for pending LIMIT entries",
+
             "data_source": "MEXC public futures 5m OHLCV historical API",
             "quote_volume_estimated_for_any_symbol": self.quote_volume_estimated,
             "orderbook_spread_historical": "unavailable; spread set to zero in entry cost gate",
             "historical_flow_oi_news": "unavailable; not fabricated, flow/OI/news inputs omitted",
-            "execution_model": "next 5m open for MARKET; conservative OHLC activation for LIMIT; SL wins ambiguous SL/TP bar; max one target per candle; 2h pending/trade expiry",
-            "cost_model": f"2x taker fee ({2*config.TAKER_FEE_PCT:.4f}%) + assumed slippage ({config.ASSUMED_SLIPPAGE_PCT:.4f}%); no historical spread",
+            "execution_model": "next 5m open for MARKET; conservative OHLC activation for LIMIT; SL wins ambiguous SL/TP bar; max one target per candle; no time-based trade exit or pending-limit expiry",
+            "cost_model": f"Maker 0%; Taker {config.TAKER_FEE_PCT:.4f}% on MARKET entry and remaining market exits; assumed round-trip slippage {config.ASSUMED_SLIPPAGE_PCT:.4f}%; no historical spread",
             "metrics": _metric_set(done),
             "in_sample": _metric_set(is_trades), "out_of_sample": _metric_set(oos_trades),
             "oos_split_utc": _fmt_ts(split_ts),
@@ -635,7 +650,7 @@ def main() -> int:
     parser.add_argument("--days", type=int, default=365, help="test window in days (default: 365)")
     parser.add_argument("--symbols", default="", help="comma-separated USDT futures symbols")
     parser.add_argument("--symbols-file", type=Path, default=DEFAULT_SYMBOLS_FILE)
-    parser.add_argument("--max-symbols", type=int, default=15, help="0 = all symbols in the symbols file")
+    parser.add_argument("--max-symbols", type=int, default=0, help="0 = all symbols in the symbols file")
     parser.add_argument("--scan-bars", type=int, default=3,
                         help="evaluate every N completed 5m bars; 3=15m (default), 1=5m exact cadence")
     parser.add_argument("--start", default="", help="UTC start date YYYY-MM-DD (default: --days before end)")
@@ -734,11 +749,18 @@ def main() -> int:
     args.output_dir.mkdir(parents=True, exist_ok=True)
     with (args.output_dir / "summary.json").open("w", encoding="utf-8") as fh:
         json.dump(summary, fh, ensure_ascii=False, indent=2)
-    fields = ["signal_time", "symbol", "direction", "entry_type", "status", "result", "quality",
+    fields = ["evaluation_id", "signal_time", "symbol", "direction", "entry_type", "status", "result", "quality",
               "trend_pct", "entry", "sl", "tp1", "tp2", "tp3", "entry_time", "exit_time",
               "exit_price", "tp_hit", "risk_pct", "gross_r", "cost_r", "net_r"]
+    vote_fields = sorted({key for row in replay.all_signals for key in row if key.startswith("vote_")})
+    fields.extend(vote_fields)
     _write_csv(args.output_dir / "signals.csv", replay.all_signals, fields)
     _write_csv(args.output_dir / "trades.csv", replay.completed, fields)
+    import evaluation_log
+    evaluation_log.write_rows(replay.evaluations, args.output_dir / "indicator_votes.csv")
+    from indicator_audit import write_indicator_audit
+    write_indicator_audit(args.output_dir / "indicator_analysis.csv", replay.completed,
+                          gross_key="gross_r")
     _write_csv(args.output_dir / "rejections.csv",
                [{"reason": k, "count": v} for k, v in sorted(replay.rejects.items())], ["reason", "count"])
     with (args.output_dir / "data_coverage.json").open("w", encoding="utf-8") as fh:
@@ -757,13 +779,15 @@ def main() -> int:
         "", "IMPORTANT LIMITATIONS:",
         "- Historical MEXC futures OHLCV is used; KCEX/MEXC price basis may differ.",
         "- Historical orderbook spread, funding, open interest, flow and news are not backfilled.",
-        "- Spread is zero in the entry-cost gate; configured fees and assumed slippage are deducted in R.",
+        "- KCEX fee model: Maker 0%; Taker fee applies only to modeled market executions; slippage is separate.",
+        "- Resting LIMIT entries and TP exits are assumed Maker; stop/time exits are assumed Taker on remaining size.",
+        "- Indicator_analysis.csv compares each directional vote with realized gross trade outcome; it is not a reverse-strategy counterfactual.",
         "- This is a strategy-pipeline replay, not an exchange matching-engine simulation.",
         "- Open trades at the end of the period are marked incomplete, never counted as closed results.",
     ]
     (args.output_dir / "report_fa.txt").write_text("\n".join(report) + "\n", encoding="utf-8")
     print("\n".join(report))
-    print(f"\nReports saved to: {args.output_dir.resolve()}")
+    print(f"\nReports saved to: {args.output_dir.resolve()} (including indicator_votes.csv and indicator_analysis.csv)")
     return 0
 
 

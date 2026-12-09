@@ -5,8 +5,8 @@
 این اسکریپت همان منطق واقعی ربات را بازپخش می‌کند:
   * سیگنال‌ها از pipeline.evaluate_symbol (همان شورای رأی‌گیری) می‌آیند؛
   * انتخاب سیگنال‌ها با signal_selection (سقف تعداد، سقف هم‌جهت، لیمیت)؛
-  * نتیجه‌ی معامله با tracker.evaluate (TP1/TP2/TP3 ۴۰/۳۰/۳۰، انتقال SL به ورود
-    بعد از TP1، خروج زمانی بعد از TRACK_MAX_HOURS، لغو لیمیت)؛
+  * نتیجه‌ی معامله با tracker.evaluate (TP1/TP2/TP3 ۴۰/۳۰/۳۰ و انتقال SL به ورود
+    بعد از TP1؛ بدون خروج زمانی و بدون انقضای زمانی سفارش لیمیت)؛
   * قفل SL، کول‌داون، توقف بعد از باخت پیاپی مثل ربات زنده.
 
 هیچ نگاه‌به‌آینده‌ای وجود ندارد: در هر لحظه‌ی t فقط کندل‌های «بسته‌شده» تا t دیده می‌شود
@@ -14,10 +14,9 @@
 می‌شود؛ هیچ سفارشی ثبت نمی‌شود.
 
 اجرای نمونه:
-    python backtest.py                       # ۹۰ روز، ۱۵ ارز پرحجم
-    python backtest.py --top 30 --days 90    # ۳۰ ارز
+    python backtest.py                       # ۹۰ روز، همهٔ ارزهای واجد شرایط
+    python backtest.py --top 30 --days 90    # حداکثر ۳۰ ارز
     python backtest.py --symbols ETHUSDT,SOLUSDT,XRPUSDT
-    python backtest.py --mode free           # بدون مکث «دوره‌ای» (آمار بیشتر)
     python backtest.py --offline             # فقط از کش (بدون اینترنت)
     python backtest.py --synthetic           # تست سلامت با داده‌ی مصنوعی
 
@@ -191,7 +190,8 @@ def pick_universe(client: Any, top: int, min_turnover: float) -> list[tuple[str,
         if config.is_excluded_symbol(sym):
             continue
         rows[sym] = max(rows.get(sym, 0.0), float(turnover))
-    return sorted(rows.items(), key=lambda kv: kv[1], reverse=True)[:top]
+    ordered = sorted(rows.items(), key=lambda kv: kv[1], reverse=True)
+    return ordered[:top] if top > 0 else ordered
 
 
 def make_synthetic(symbol: str, start: int, end: int, seed: int) -> list[dict[str, float]]:
@@ -256,6 +256,7 @@ def _slim(cand: dict[str, Any], t: float) -> dict[str, Any]:
         "ticker": {"turnover_usdt": float((cand.get("ticker") or {}).get("turnover_usdt") or 0.0)},
         "support": {k: support.get(k) for k in ("agree_pct", "oppose_pct", "active")},
         "signal_reasons": list(cand.get("signal_reasons") or [])[:6],
+        "indicator_votes": dict(cand.get("indicator_votes") or {}),
         "weighted_score": cand.get("weighted_score"),
         "atr_pct": (cand.get("metrics") or {}).get("atr_pct"),
     }
@@ -321,7 +322,6 @@ def scan_symbol(job: dict[str, Any]) -> dict[str, Any]:
 # شبیه‌سازی معامله (همان tracker.evaluate)
 # ----------------------------------------------------------------------------
 def simulate_trade(item: dict[str, Any], t: float, data: SymbolData,
-                   max_hours: float, limit_hours: float,
                    fee_pct: float, slip_pct: float, data_end: float) -> dict[str, Any] | None:
     risk, direction = item["risk"], item["direction"]
     entry_type = str(item.get("entry_type", "MARKET")).upper()
@@ -347,6 +347,7 @@ def simulate_trade(item: dict[str, Any], t: float, data: SymbolData,
         "quality": float(item.get("quality_score", 0.0)),
         "trend_pct": float((item.get("master_vote") or {}).get("consensus_pct", 0.0)),
         "support_agree": (item.get("support") or {}).get("agree_pct"),
+        **{f"vote_{key.replace(':', '_')}": (value or "") for key, value in (item.get("indicator_votes") or {}).items()},
     }
     i0 = bisect.bisect_left(data.t5, t)
     c5 = data.c5
@@ -354,11 +355,10 @@ def simulate_trade(item: dict[str, Any], t: float, data: SymbolData,
     activated_at = float(t)
     activation_stop = False
     if entry_type == "LIMIT":
-        deadline = t + limit_hours * 3600.0
         activated_at_opt: float | None = None
         cancel_reason = None
         j = i0
-        while j < len(c5) and c5[j]["time"] < deadline:
+        while j < len(c5):
             c = c5[j]
             hi, lo = c["high"], c["low"]
             touched = lo <= entry if direction == LONG else hi >= entry
@@ -373,12 +373,10 @@ def simulate_trade(item: dict[str, Any], t: float, data: SymbolData,
             j += 1
         if activated_at_opt is None:
             if cancel_reason is None:
-                if deadline > data_end:
-                    return {**base, "result": "INCOMPLETE", "status": "incomplete", "tp_hit": 0,
-                            "r_gross": 0.0, "cost_r": 0.0, "r_net": 0.0,
-                            "entry_time": "", "exit_time": data_end, "exit_price": ""}
-                cancel_reason = "LIMIT_CANCELLED_TIMEOUT"
-            end_t = float(c5[j]["time"]) if j < len(c5) else deadline
+                return {**base, "result": "INCOMPLETE", "status": "incomplete", "tp_hit": 0,
+                        "r_gross": 0.0, "cost_r": 0.0, "r_net": 0.0,
+                        "entry_time": "", "exit_time": data_end, "exit_price": ""}
+            end_t = float(c5[j]["time"]) if j < len(c5) else data_end
             return {**base, "result": cancel_reason, "status": "cancelled", "tp_hit": 0,
                     "r_gross": 0.0, "cost_r": 0.0, "r_net": 0.0,
                     "entry_time": "", "exit_time": end_t, "exit_price": ""}
@@ -387,7 +385,7 @@ def simulate_trade(item: dict[str, Any], t: float, data: SymbolData,
     sig["status"] = tracker.OPEN
     sig["activated_at"] = activated_at
     sig["checked_until"] = activated_at
-    window_end = activated_at + max_hours * 3600.0
+    window_end = data_end + STEP5
 
     if activation_stop:
         sig["status"], sig["result"], sig["exit_price"] = tracker.CLOSED, "SL", stop
@@ -397,7 +395,7 @@ def simulate_trade(item: dict[str, Any], t: float, data: SymbolData,
         a = bisect.bisect_left(data.t5, activated_at)
         b = bisect.bisect_left(data.t5, window_end)
         window = c5[a:b]
-        if not window or window_end > data_end + 1:
+        if not window:
             return {**base, "result": "INCOMPLETE", "status": "incomplete", "tp_hit": 0,
                     "r_gross": 0.0, "cost_r": 0.0, "r_net": 0.0,
                     "entry_time": activated_at, "exit_time": data_end, "exit_price": ""}
@@ -407,11 +405,21 @@ def simulate_trade(item: dict[str, Any], t: float, data: SymbolData,
             exit_price = float(sig["exit_price"])
             exit_time = (float(events[-1][2]) + STEP5) if events else window_end
         else:
-            result, exit_price, exit_time = "TIME_EXIT", float(window[-1]["close"]), window_end
+            return {**base, "result": "INCOMPLETE", "status": "incomplete", "tp_hit": int(sig.get("tp_hit", 0)),
+                    "r_gross": 0.0, "cost_r": 0.0, "r_net": 0.0,
+                    "entry_time": activated_at, "exit_time": data_end, "exit_price": ""}
 
     r_gross = tracker.r_multiple(sig, result, exit_price)
     risk_pct = base["risk_pct"]
-    cost_r = (2.0 * fee_pct + slip_pct) / risk_pct if risk_pct > 0 else 0.0
+    # KCEX futures: Maker 0%, Taker config/default 0.01% (per executed notional).
+    # Resting LIMIT entries and TP limit exits are modeled as Maker; MARKET entries,
+    # SL/BE remainder closes are modeled as Taker. Slippage remains a
+    # separate round-trip assumption and is not mislabeled as exchange commission.
+    from execution_costs import estimated_taker_fee_pct
+    fee_paid_pct = estimated_taker_fee_pct(
+        entry_type, result, int(sig.get("tp_hit", 0)), len(targets), fee_pct
+    )
+    cost_r = (fee_paid_pct + slip_pct) / risk_pct if risk_pct > 0 else 0.0
     return {**base, "result": result, "status": "closed", "tp_hit": int(sig.get("tp_hit", 0)),
             "r_gross": r_gross, "cost_r": cost_r, "r_net": r_gross - cost_r,
             "entry_time": activated_at, "exit_time": exit_time, "exit_price": exit_price}
@@ -420,15 +428,12 @@ def simulate_trade(item: dict[str, Any], t: float, data: SymbolData,
 # ----------------------------------------------------------------------------
 # بازپخش ترتیبی (محدودیت‌های مدیریت ریسک ربات)
 # ----------------------------------------------------------------------------
-def replay(cands: list[dict[str, Any]], datas: dict[str, SymbolData], mode: str,
-           max_signals: int, fee_pct: float, slip_pct: float,
-           data_end: float) -> tuple[list[dict[str, Any]], Counter]:
+def replay(cands: list[dict[str, Any]], datas: dict[str, SymbolData],
+           fee_pct: float, slip_pct: float, data_end: float) -> tuple[list[dict[str, Any]], Counter]:
     by_t: dict[float, list[dict[str, Any]]] = defaultdict(list)
     for c in cands:
         by_t[c["t"]].append(c)
 
-    max_hours = float(config.TRACK_MAX_HOURS)
-    limit_hours = float(config.PENDING_LIMIT_MAX_HOURS)
     cooldown_s = max(0, int(config.SIGNAL_COOLDOWN_MINUTES)) * 60.0
     lock_s = float(config.SYMBOL_SL_LOCK_HOURS) * 3600.0
 
@@ -440,7 +445,6 @@ def replay(cands: list[dict[str, Any]], datas: dict[str, SymbolData], mode: str,
     exits_pending: list[dict[str, Any]] = []
     loss_streak = 0
     pause_until = 0.0
-    busy_until = 0.0
 
     def process_exits(now: float) -> None:
         nonlocal loss_streak, pause_until
@@ -462,9 +466,6 @@ def replay(cands: list[dict[str, Any]], datas: dict[str, SymbolData], mode: str,
     for t in sorted(by_t):
         process_exits(t)
         live = [x for x in live if x["exit_time"] > t]
-        if mode == "period" and t < busy_until:
-            notes["scans_skipped_period_active"] += 1
-            continue
         if t < pause_until:
             notes["scans_skipped_loss_pause"] += 1
             continue
@@ -482,19 +483,9 @@ def replay(cands: list[dict[str, Any]], datas: dict[str, SymbolData], mode: str,
         if not usable:
             continue
         ranked = rank_entry_options(usable)
-        open_by_dir = {LONG: 0, SHORT: 0}
-        for x in live:
-            if x["status"] == "closed" and x["direction"] in open_by_dir:
-                open_by_dir[x["direction"]] += 1
-        chosen, capped = select_ranked_options(
-            ranked, max_signals=max_signals, max_limits=config.MAX_LIMIT_SIGNALS_PER_SCAN,
-            max_same_direction=config.MAX_OPEN_SAME_DIRECTION, open_by_direction=open_by_dir,
-        )
-        notes["corr_capped"] += capped
-        batch_end = t
+        chosen, _ = select_ranked_options(ranked)
         for item in chosen:
-            tr = simulate_trade(item, t, datas[item["symbol"]], max_hours, limit_hours,
-                                fee_pct, slip_pct, data_end)
+            tr = simulate_trade(item, t, datas[item["symbol"]], fee_pct, slip_pct, data_end)
             if tr is None:
                 notes["invalid_levels"] += 1
                 continue
@@ -502,9 +493,7 @@ def replay(cands: list[dict[str, Any]], datas: dict[str, SymbolData], mode: str,
             trades.append(tr)
             live.append(tr)
             exits_pending.append(tr)
-            batch_end = max(batch_end, float(tr["exit_time"]))
-        if chosen:
-            busy_until = batch_end
+
     return trades, notes
 
 
@@ -584,8 +573,8 @@ def build_report(args: argparse.Namespace, summary: dict[str, Any], trades: list
     add("═══════════ گزارش بک‌تست ربات KCEX ═══════════")
     add(f"بازه‌ی سیگنال‌دهی: {_fmt_ts(t_start)} تا {_fmt_ts(t_end)} (UTC) | {args.days} روز")
     add(f"ارزها ({len(symbols)}): {', '.join(s[:-4] for s in symbols)}")
-    add(f"گام اسکن: {args.step_min} دقیقه | حالت: {args.mode} | سقف سیگنال هر اسکن: {args.max_signals}")
-    add(f"هزینه‌ها: کارمزد هر سمت {args.fee_pct}% + لغزش {args.slip_pct}% (از R خالص کم می‌شود)")
+    add(f"گام اسکن: {args.step_min} دقیقه | اسکن آزاد و هم‌پوشان | بدون سقف سیگنال در هر اسکن")
+    add(f"هزینه‌ها: Maker=0%؛ Taker={args.fee_pct}% فقط روی حجم اجرای تیکر + لغزش مفروض {args.slip_pct}% (جدا از کارمزد)")
     add(f"تعداد ارزیابی‌ها (ارز×زمان): {evaluated:,}")
     add("")
     add(f"سیگنال صادرشده: {summary['signals']} | معامله‌ی واردشده: {summary['filled']} | "
@@ -665,7 +654,7 @@ def telegram_summary(summary: dict[str, Any], args: argparse.Namespace, n_symbol
         return f"📊 بک‌تست {args.days} روزه: هیچ معامله‌ای ثبت نشد."
     pf = "∞" if math.isinf(summary["profit_factor"]) else f"{summary['profit_factor']:.2f}"
     return "\n".join([
-        f"📊 بک‌تست {args.days} روز اخیر · {n_symbols} ارز · حالت {args.mode}",
+        f"📊 بک‌تست {args.days} روز اخیر · {n_symbols} ارز · اسکن آزاد و بدون سقف سیگنال",
         f"معاملات: {summary['filled']} | نرخ برد: {summary['win_rate_pct']:.1f}%",
         f"TP1: {summary['tp1_reached_pct']:.0f}% | TP3: {summary['tp3_reached_pct']:.0f}% | SL: {summary['sl_pct']:.0f}%",
         f"امید ریاضی: {summary['avg_r_net']:+.3f}R | مجموع: {summary['total_r_net']:+.1f}R | PF: {pf}",
@@ -685,6 +674,8 @@ def write_outputs(out_dir: str, report: str, summary: dict[str, Any], trades: li
     cols = ["signal_time", "symbol", "direction", "entry_type", "status", "result", "tp_hit", "entry", "sl",
             "tp1", "tp2", "tp3", "risk_pct", "r_gross", "cost_r", "r_net", "entry_time", "exit_time",
             "exit_price", "quality", "trend_pct", "support_agree"]
+    vote_cols = sorted({key for trade in trades for key in trade if key.startswith("vote_")})
+    cols.extend(vote_cols)
     with open(os.path.join(out_dir, "trades.csv"), "w", encoding="utf-8", newline="") as fh:
         w = csv.writer(fh)
         w.writerow(cols)
@@ -698,6 +689,8 @@ def write_outputs(out_dir: str, report: str, summary: dict[str, Any], trades: li
                     v = f"{v:.8g}"
                 row.append(v)
             w.writerow(row)
+    from indicator_audit import write_indicator_audit
+    write_indicator_audit(os.path.join(out_dir, "indicator_analysis.csv"), trades, gross_key="r_gross")
     eq = summary.get("equity") or []
     with open(os.path.join(out_dir, "equity.csv"), "w", encoding="utf-8", newline="") as fh:
         w = csv.writer(fh)
@@ -735,14 +728,11 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     p.add_argument("--end", default="", help="پایان بازه به‌صورت YYYY-MM-DD (UTC). پیش‌فرض: ابتدای امروز UTC "
                    "تا نتایج کش‌شده بین اجراها قابل استفاده باشد")
     p.add_argument("--end-now", action="store_true", help="پایان بازه = همین لحظه (کش کاندیدها دوباره‌استفاده نمی‌شود)")
-    p.add_argument("--top", type=int, default=15, help="تعداد ارزهای پرحجم")
+    p.add_argument("--top", type=int, default=0, help="0 = همه‌ی ارزهای واجد شرایط؛ عدد مثبت = محدودیت تعداد")
     p.add_argument("--symbols", default="", help="لیست دستی، مثل ETHUSDT,SOLUSDT")
     p.add_argument("--min-turnover", type=float, default=config.MIN_24H_TURNOVER_USDT)
     p.add_argument("--step-min", type=int, default=15, help="فاصله‌ی اسکن‌ها (دقیقه، مضرب ۵)")
-    p.add_argument("--mode", choices=("period", "free"), default="period",
-                   help="period: مثل ربات (تا تعیین‌تکلیف سیگنال‌ها اسکن جدید نیست)؛ free: بدون مکث")
-    p.add_argument("--max-signals", type=int, default=config.MAX_SIGNALS_PER_SCAN)
-    p.add_argument("--fee-pct", type=float, default=0.04, help="کارمزد هر سمت (درصد)")
+    p.add_argument("--fee-pct", type=float, default=config.TAKER_FEE_PCT, help="کارمزد تیکر هر اجرای تیکر (درصد؛ KCEX پیش‌فرض 0.01؛ میکر 0 است)")
     p.add_argument("--slip-pct", type=float, default=config.ASSUMED_SLIPPAGE_PCT, help="لغزش کل (درصد)")
     p.add_argument("--risk-pct", type=float, default=1.0, help="درصد ریسک هر معامله برای گزارش بازده")
     p.add_argument("--workers", type=int, default=max(1, (os.cpu_count() or 2) - 1))
@@ -759,7 +749,6 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
     step = args.step_min * 60
-    max_h, lim_h = float(config.TRACK_MAX_HOURS), float(config.PENDING_LIMIT_MAX_HOURS)
 
     now = int(time.time()) // STEP5 * STEP5
     if args.end:
@@ -769,7 +758,7 @@ def main(argv: list[str] | None = None) -> int:
     else:
         end = now // 86400 * 86400                      # ابتدای امروز UTC: پایدار در طول روز
     end = min(end, now)
-    t_end = (end - int((max_h + lim_h) * 3600)) // step * step       # جا برای تکمیل معاملات
+    t_end = end // step * step
     t_start = (t_end - args.days * 86400) // step * step + step
     data_start = t_start - WARMUP_DAYS * 86400
     os.makedirs(args.cache_dir, exist_ok=True)
@@ -778,14 +767,14 @@ def main(argv: list[str] | None = None) -> int:
     client = None
     universe: list[tuple[str, float]] = []
     if args.synthetic:
-        universe = [(f"SYN{i}USDT", 80_000_000.0) for i in range(max(1, min(args.top, 8)))]
+        universe = [(f"SYN{i}USDT", 80_000_000.0) for i in range(max(1, min(args.top or 8, 8)))]
     elif args.symbols.strip():
         universe = [(s.strip().upper(), 0.0) for s in args.symbols.split(",") if s.strip()]
     if not args.synthetic:
         if args.offline:
             if not universe:
                 names = sorted(f[:-7] for f in os.listdir(args.cache_dir) if f.endswith("_5m.pkl"))
-                universe = [(n, 0.0) for n in names][: args.top]
+                universe = [(n, 0.0) for n in names[:args.top]] if args.top > 0 else [(n, 0.0) for n in names]
         else:
             from kcex_compat_client import KcexClient
             client = KcexClient()
@@ -872,13 +861,13 @@ def main(argv: list[str] | None = None) -> int:
     # ---- ۳) بازپخش با قوانین ربات و شبیه‌سازی معاملات ----
     datas = {sym: SymbolData(sym, rows, turnover_of.get(sym, 0.0)) for sym, rows in rows_by_symbol.items()}
     data_end = float(end)
-    trades, notes = replay(cands, datas, args.mode, args.max_signals, args.fee_pct, args.slip_pct, data_end)
+    trades, notes = replay(cands, datas, args.fee_pct, args.slip_pct, data_end)
     summary = summarize(trades)
     report = build_report(args, summary, trades, notes, rejects, t_start, t_end,
                           sorted(rows_by_symbol), evaluated)
     write_outputs(args.out, report, summary, trades)
     print("\n" + report)
-    print(f"\nفایل‌ها در: {args.out}  (report.txt, trades.csv, equity.csv, summary.json)")
+    print(f"\nفایل‌ها در: {args.out}  (report.txt, trades.csv, indicator_analysis.csv, equity.csv, summary.json)")
 
     if args.telegram:
         try:

@@ -1,4 +1,4 @@
-"""Deterministic quality ranking and per-batch signal caps."""
+"""Deterministic quality ranking and one active setup per unique symbol."""
 from __future__ import annotations
 
 import math
@@ -43,37 +43,15 @@ def rank_entry_options(signal_candidates: list[dict[str, Any]]) -> list[dict[str
 
 def select_ranked_options(
     ranked_options: list[dict[str, Any]],
-    max_signals: int = 2,
-    max_limits: int = 1,
-    max_same_direction: int = 3,
-    open_by_direction: dict[str, int] | None = None,
 ) -> tuple[list[dict[str, Any]], int]:
-    """Select unique symbols, capped at 2 total and 1 pending limit per period."""
-    total_cap = min(2, max(0, int(max_signals)))
-    limit_cap = min(1, max(0, int(max_limits)))
-    direction_counts = dict(open_by_direction or {})
+    """Select the best entry option for every symbol; there is no scan cap."""
     selected: list[dict[str, Any]] = []
     used_symbols: set[str] = set()
-    limit_count = 0
-    direction_capped = 0
-
     for item in ranked_options:
-        if len(selected) >= total_cap:
-            break
         symbol = str(item.get("symbol") or "")
-        direction = str(item.get("direction") or "")
-        entry_type = str(item.get("entry_type") or "MARKET").upper()
         if not symbol or symbol in used_symbols:
             continue
-        if entry_type == "LIMIT" and limit_count >= limit_cap:
-            continue
-        if direction_counts.get(direction, 0) >= max_same_direction:
-            direction_capped += 1
-            continue
         used_symbols.add(symbol)
-        if entry_type == "LIMIT":
-            limit_count += 1
-        direction_counts[direction] = direction_counts.get(direction, 0) + 1
         selected.append(item)
-
-    return selected, direction_capped
+    # Second return value remains for compatibility with existing stats callers.
+    return selected, 0

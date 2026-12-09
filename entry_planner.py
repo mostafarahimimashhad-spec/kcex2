@@ -122,8 +122,13 @@ def make_early_entry(
     }
 
 
-def trade_cost_ratio(ticker: dict[str, Any], risk: dict[str, float]) -> tuple[float, float]:
-    """Return (round_trip_cost_pct, cost_as_share_of_risk) using spread, fee and slippage."""
+def trade_cost_ratio(ticker: dict[str, Any], risk: dict[str, float],
+                     entry_type: str = "MARKET") -> tuple[float, float]:
+    """Return (observed spread %, estimated cost share of 1R).
+
+    Conservative exit assumption: the remaining position closes as Taker.
+    A resting LIMIT entry is treated as Maker (0%); a MARKET entry is Taker.
+    """
     bid, ask = ticker.get("bid"), ticker.get("ask")
     spread_pct = 0.0
     try:
@@ -131,7 +136,8 @@ def trade_cost_ratio(ticker: dict[str, Any], risk: dict[str, float]) -> tuple[fl
             spread_pct = (float(ask) - float(bid)) / ((float(ask) + float(bid)) / 2.0) * 100.0
     except (TypeError, ValueError):
         spread_pct = 0.0
-    cost_pct = spread_pct + 2.0 * config.TAKER_FEE_PCT + config.ASSUMED_SLIPPAGE_PCT
+    entry_fee_sides = 0.0 if str(entry_type or "MARKET").upper() == "LIMIT" else config.TAKER_FEE_PCT
+    cost_pct = spread_pct + entry_fee_sides + config.TAKER_FEE_PCT + config.ASSUMED_SLIPPAGE_PCT
     risk_pct = float(risk.get("risk_pct", 0.0) or 0.0)
     ratio = cost_pct / risk_pct if risk_pct > 0 else float("inf")
     return spread_pct, ratio
@@ -149,7 +155,7 @@ def make_pullback_limit_entry(
 
     This is a pending advisory setup, not an exchange order. It is eligible only
     when the level is close enough to be realistically retested within the
-    two-hour validity window and far enough from the live price to be a genuine
+    no time-based expiry and far enough from the live price to be a genuine
     pullback rather than an accidental market entry.
     """
     if direction not in (LONG, SHORT) or len(candles_15m) < 20:

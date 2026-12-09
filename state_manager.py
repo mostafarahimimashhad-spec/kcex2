@@ -38,6 +38,7 @@ def load_state() -> dict[str, Any]:
             if not isinstance(state.get("stats"), dict):
                 state["stats"] = {}
             state.setdefault("active_batch_id", None)
+            state.setdefault("completed_batches", [])
             # The pullback "stand-by" stage was removed; drop any leftovers.
             state.pop("pending_setups", None)
             state["schema_version"] = STATE_SCHEMA_VERSION
@@ -49,7 +50,7 @@ def load_state() -> dict[str, Any]:
         pass
     return {
         "open_interest": {}, "signals": {}, "tracked_signals": {}, "stats": {},
-        "active_batch_id": None, "schema_version": STATE_SCHEMA_VERSION,
+        "active_batch_id": None, "completed_batches": [], "schema_version": STATE_SCHEMA_VERSION,
     }
 
 
@@ -118,6 +119,14 @@ def _merge_state(current: dict[str, Any], incoming: dict[str, Any]) -> dict[str,
         oi.update(incoming["open_interest"])
     merged["open_interest"] = oi
     merged["tracked_signals"] = _merge_tracked(current.get("tracked_signals"), incoming.get("tracked_signals"))
+    completed_batches = []
+    for source in (current.get("completed_batches", []), incoming.get("completed_batches", [])):
+        if isinstance(source, list):
+            for batch_id in source:
+                value = str(batch_id)
+                if value and value not in completed_batches:
+                    completed_batches.append(value)
+    merged["completed_batches"] = completed_batches[-2000:]
     merged["stats"] = _merge_stats(current.get("stats"), incoming.get("stats"))
     locks: dict[str, float] = {}
     for source in (current.get("sl_lock"), incoming.get("sl_lock")):

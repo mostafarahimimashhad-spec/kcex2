@@ -68,11 +68,6 @@ REQUEST_DELAY_SECONDS = env_float("REQUEST_DELAY_SECONDS", 0.15)
 TELEGRAM_SEND_DELAY_SECONDS = env_float("TELEGRAM_SEND_DELAY_SECONDS", 0.35)
 # Status report to Telegram when no signal was sent for this many hours (0 = off).
 HEARTBEAT_HOURS = env_float("HEARTBEAT_HOURS", 3.0)
-# A signal period is limited to two choices. Discovery remains paused until
-# every signal in the current period has reached a terminal state.
-_raw_max_signals = env_int("MAX_SIGNALS_PER_SCAN", 2)
-MAX_SIGNALS_PER_SCAN = min(2, max(1, _raw_max_signals if _raw_max_signals > 0 else 2))
-MAX_LIMIT_SIGNALS_PER_SCAN = min(1, max(0, env_int("MAX_LIMIT_SIGNALS_PER_SCAN", 1)))
 SIGNAL_COOLDOWN_MINUTES = env_int("SIGNAL_COOLDOWN_MINUTES", 90)
 # The workflow wakes every 5m; new market discovery runs at most every 4 minutes.
 SCAN_INTERVAL_SECONDS = max(240, env_int("SCAN_INTERVAL_SECONDS", 240))
@@ -202,8 +197,6 @@ STRUCTURE_GATE_RELAXED = env_bool("STRUCTURE_GATE_RELAXED", True)
 
 # ---- Open-signal tracking (SL / TP notifications) ----
 TRACKING_ENABLED = env_bool("TRACKING_ENABLED", True)
-TRACK_MAX_HOURS = env_float("TRACK_MAX_HOURS", 2.0)
-PENDING_LIMIT_MAX_HOURS = env_float("PENDING_LIMIT_MAX_HOURS", 2.0)
 TRACK_MOVE_SL_TO_BE_AFTER_TP1 = True  # protect the remaining 60% after TP1
 TRACK_CLOSED_KEEP_HOURS = env_float("TRACK_CLOSED_KEEP_HOURS", 72.0)
 MAX_TRACKED_SIGNALS = env_int("MAX_TRACKED_SIGNALS", 100)
@@ -212,9 +205,7 @@ MAX_TRACKED_SIGNALS = env_int("MAX_TRACKED_SIGNALS", 100)
 FETCH_WORKERS = max(1, env_int("FETCH_WORKERS", 3))
 HTTP_RETRIES = max(1, env_int("HTTP_RETRIES", 4))
 MAX_REQUESTS_PER_SECOND = env_float("MAX_REQUESTS_PER_SECOND", 6.0)
-SCAN_TIME_BUDGET_SECONDS = env_int("SCAN_TIME_BUDGET_SECONDS", 480)
-ALWAYS_SCAN_TOP_N = env_int("ALWAYS_SCAN_TOP_N", 80)
-MAX_CANDIDATES_PER_SCAN = env_int("MAX_CANDIDATES_PER_SCAN", 180)
+SCAN_TIME_BUDGET_SECONDS = env_int("SCAN_TIME_BUDGET_SECONDS", 1200)
 
 # ---- BTC contextual filter: affects ranking, not directional eligibility ----
 BTC_FILTER_ENABLED = env_bool("BTC_FILTER_ENABLED", True)
@@ -233,7 +224,6 @@ TAKER_FEE_PCT = env_float("TAKER_FEE_PCT", 0.01)
 ASSUMED_SLIPPAGE_PCT = env_float("ASSUMED_SLIPPAGE_PCT", 0.03)
 MAX_COST_RISK_RATIO = env_float("MAX_COST_RISK_RATIO", 0.15)
 # Correlation cap: open trades in one direction behave like one big BTC bet.
-MAX_OPEN_SAME_DIRECTION = env_int("MAX_OPEN_SAME_DIRECTION", 4)
 # Loss protection.
 SYMBOL_SL_LOCK_HOURS = env_float("SYMBOL_SL_LOCK_HOURS", 1.5)
 LOSS_STREAK_PAUSE_COUNT = env_int("LOSS_STREAK_PAUSE_COUNT", 4)

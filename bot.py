@@ -25,6 +25,7 @@ from telegram_sender import TelegramRateLimitError, send_message
 from tracker import add_tracked, check_tracked, live_signals, target_allocations, target_prices
 from news_intelligence import get_market_intelligence, score_symbol_intelligence
 import signal_log
+import evaluation_log
 from concurrent.futures import ThreadPoolExecutor, TimeoutError as FutureTimeout
 
 
@@ -179,7 +180,8 @@ def build_signal_message(
         atr_pct if isinstance(atr_pct, (int, float)) and math.isfinite(float(atr_pct)) else 99.0,
     )
     is_limit = str(entry_type).upper() == "LIMIT"
-    entry_line = (f"⏳ ورود لیمیت: <code>{fmt_price(entry)}</code> (تا {config.PENDING_LIMIT_MAX_HOURS:g} ساعت)"
+    limit_validity = "بدون انقضای زمانی"
+    entry_line = (f"⏳ ورود لیمیت: <code>{fmt_price(entry)}</code> ({limit_validity})"
                   if is_limit else f"⚡ ورود: <code>{fmt_price(entry)}</code>")
     support = support or {}
     if int(support.get("active", 0) or 0) >= config.MIN_SUPPORT_ACTIVE:
@@ -263,22 +265,8 @@ def send_with_retry(text: str) -> None:
 
 
 def select_candidates(candidates: list[tuple], state: dict[str, Any]) -> list[tuple]:
-    """Prioritize liquid contracts; rotate through the remaining eligible market each run."""
-    cap = max(1, config.MAX_CANDIDATES_PER_SCAN)
-    if len(candidates) <= cap:
-        return candidates
-    head_n = min(max(0, config.ALWAYS_SCAN_TOP_N), cap)
-    head, tail = candidates[:head_n], candidates[head_n:]
-    take = cap - head_n
-    if take <= 0 or not tail:
-        return head
-    try:
-        cursor = int(state.get("scan_cursor", 0) or 0) % len(tail)
-    except (TypeError, ValueError):
-        cursor = 0
-    rotated = (tail[cursor:] + tail[:cursor])[:take]
-    state["scan_cursor"] = (cursor + take) % len(tail)
-    return head + rotated
+    """Return every eligible pair; no per-scan symbol cap remains."""
+    return candidates
 
 
 def fetch_bundle(client: KcexClient, external_client: Any, symbol: str, api_symbol: str,
@@ -468,22 +456,8 @@ def run_scan(client: KcexClient) -> tuple[int, int, int]:
         except Exception as exc:
             print(f"TRACKING ERROR | {type(exc).__name__}: {exc}")
 
-    unresolved = live_signals(state)
-    if unresolved:
-        batches = sorted({str(sig.get("batch_id") or "legacy") for sig in unresolved.values()})
-        pending = sum(1 for sig in unresolved.values() if sig.get("status") == "pending")
-        active = len(unresolved) - pending
-        print(
-            f"SIGNAL PERIOD ACTIVE | unresolved={len(unresolved)} open={active} pending={pending} "
-            f"batches={','.join(batches)}; new signal discovery paused"
-        )
-        save_state(state)
-        return 0, 0, 0
-
-    # Clear stale pointers only after the actual tracked records are all terminal.
-    if state.get("active_batch_id"):
-        state["last_completed_batch_id"] = str(state["active_batch_id"])
-        state["active_batch_id"] = None
+    # Open signals remain tracked, but they no longer pause discovery. The
+    # precheck below prevents opening a duplicate position on the same symbol.
 
     if trading_paused(state):
         print("SIGNALS PAUSED | loss-streak circuit breaker active; tracking only")
@@ -563,6 +537,12 @@ def run_scan(client: KcexClient) -> tuple[int, int, int]:
     )
 
     signal_candidates: list[dict[str, Any]] = []
+    evaluation_records: list[dict[str, Any]] = []
+    def capture_evaluation(row: dict[str, Any]) -> None:
+        # Keep every pipeline-approved signal with its complete indicator ballot.
+        # Rejection counts remain available in the scan diagnostics.
+        if row.get("accepted"):
+            evaluation_records.append(row)
     executor = ThreadPoolExecutor(max_workers=config.FETCH_WORKERS)
     futures = {}
     for _priority, _turnover, _abs_change, symbol, ticker, contract in candidates:
@@ -614,7 +594,7 @@ def run_scan(client: KcexClient) -> tuple[int, int, int]:
             candidate, reject, detail = evaluate_symbol(
                 symbol, ticker, candles_5m, candles_15m, candles_1h, flow_data, oi_change,
                 precheck=precheck, market_context=market_context,
-                symbol_intel=symbol_intel,
+                symbol_intel=symbol_intel, evaluation_callback=capture_evaluation,
             )
             if candidate is None:
                 stats[reject] = stats.get(reject, 0) + 1
@@ -635,26 +615,15 @@ def run_scan(client: KcexClient) -> tuple[int, int, int]:
     executor.shutdown(wait=False, cancel_futures=True)
 
     ranked_options = rank_entry_options(signal_candidates)
-    # At most two ideas per signal period, with no new discovery until both
-    # have resolved; keep at most one pending limit entry.
-    open_by_direction = {LONG: 0, SHORT: 0}
-    for open_sig in live_signals(state).values():
-        if open_sig.get("direction") in open_by_direction:
-            open_by_direction[open_sig["direction"]] += 1
-    signals_to_send, direction_capped = select_ranked_options(
-        ranked_options,
-        max_signals=config.MAX_SIGNALS_PER_SCAN,
-        max_limits=config.MAX_LIMIT_SIGNALS_PER_SCAN,
-        max_same_direction=config.MAX_OPEN_SAME_DIRECTION,
-        open_by_direction=open_by_direction,
-    )
-    stats["corr_capped"] += direction_capped
-    limit_count = sum(1 for x in signals_to_send if x.get("entry_type") == "LIMIT")
-    if len(ranked_options) > len(signals_to_send):
-        print(
-            f"TOP-N | selected={len(signals_to_send)} max_total={config.MAX_SIGNALS_PER_SCAN} "
-            f"limit_selected={limit_count} held_back={len(ranked_options) - len(signals_to_send)}"
-        )
+    # The selector has no total, direction, or LIMIT count cap.
+    signals_to_send, _ = select_ranked_options(ranked_options)
+
+    selected_evaluation_ids = {str(item.get("evaluation_id") or "") for item in signals_to_send}
+    for row in evaluation_records:
+        row["selected"] = str(row.get("evaluation_id") or "") in selected_evaluation_ids
+    # With all caps disabled, every approved unique-symbol candidate should be
+    # selected. Persist the ballot as its own easy-to-analyze CSV as well.
+    evaluation_log.append_rows(evaluation_records)
 
     sent = 0
     batch_id = f"B{int(started * 1000)}"
@@ -666,9 +635,8 @@ def run_scan(client: KcexClient) -> tuple[int, int, int]:
             signal_reasons=item.get("signal_reasons"),
         )
         try:
-            # Signals are grouped into a period. A pending LIMIT is monitored
-            # until fill/cancel; active trades are tracked through the available
-            # TP ladder (TP1 required; TP2/TP3 optional), SL or time exit.
+            # Each scan has its own batch id. Existing positions continue to be
+            # monitored while fresh, different symbols remain eligible.
             if getattr(client, "using_fallback", False):
                 message += f"\nℹ️ منبع داده: {config.FALLBACK_NAME}"
             send_with_retry(message)
@@ -685,6 +653,8 @@ def run_scan(client: KcexClient) -> tuple[int, int, int]:
                     rk = item["risk"]
                     signal_log.add_open({
                         "id": track_id, "symbol": symbol, "group": signal_log.symbol_group(symbol),
+                        "evaluation_id": item.get("evaluation_id", ""),
+                        "indicator_votes": item.get("indicator_votes", {}),
                         "direction": direction, "entry_type": item.get("entry_type", "MARKET"),
                         "batch_id": batch_id, "entry": rk["entry"], "sl": rk["sl"],
                         "tp1": rk.get("tp1", ""), "tp2": rk.get("tp2", ""), "tp3": rk.get("tp3", ""),
