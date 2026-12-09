@@ -113,8 +113,8 @@
       "tp_hit": 0,
       "created_at": 1796812694.9243512,
       "activated_at": 1796816381.1843536,
-      "checked_until": 1796817614.2610226,
-      "rev": 1796817614.2610226,
+      "checked_until": 1796818792.4686391,
+      "rev": 1796818792.4686391,
       "closed_at": null,
       "result": null,
       "exit_price": null,
@@ -152,8 +152,8 @@
   },
   "active_batch_id": "B1796812642037",
   "schema_version": 4,
-  "last_scan_at": 1796817527.045336,
-  "updated_at": 1796817614,
+  "last_scan_at": 1796818777.917299,
+  "updated_at": 1796818792,
   "sl_lock": {
     "CRCLSTOCKUSDT": 1796771348.6921434,
     "AVGOSTOCKUSDT": 1796821782.5725527
