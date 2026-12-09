@@ -68,16 +68,54 @@ def evaluate_symbol(
         return None, "below_turnover", ""
 
     votes = build_trend_votes(candles_5m, candles_15m, candles_1h, ticker, flow_data, oi_change)
-    trend = summarize_trend(votes, threshold=float(config.MIN_CONSENSUS_PCT),
-                            min_voters=config.MIN_TREND_VOTERS)
-    detail = (f"long={trend['long_pct']:.0f}% short={trend['short_pct']:.0f}% "
-              f"neutral={trend['neutral_pct']:.0f}% voters={trend['valid']}")
-    if trend["valid"] < config.MIN_TREND_VOTERS:
-        return None, "data_rejected", detail
-    if not trend["passed"]:
+
+    # A compact, weighted indicator model: fewer duplicate votes, more weight
+    # to higher timeframes and the indicators with stronger practical value.
+    indicator_weights = {
+        "ema_20_50": 2.0, "macd_line": 1.8, "supertrend": 1.8,
+        "adx_dmi": 1.5, "swing_structure": 1.6, "vwap_position": 1.2,
+        "rsi_trend": 1.0, "obv_trend": 0.9,
+    }
+    timeframe_weights = {"5m": 0.45, "15m": 0.85, "1h": 1.5, "4h": 1.8}
+    weighted = {LONG: 0.0, SHORT: 0.0}
+    available_weight = 0.0
+    evidence = []
+    labels = {
+        "ema_20_50": "EMA 20/50", "macd_line": "MACD",
+        "supertrend": "Supertrend", "adx_dmi": "ADX/DMI",
+        "swing_structure": "ساختار بازار", "vwap_position": "VWAP",
+        "rsi_trend": "RSI", "obv_trend": "حجم OBV",
+    }
+    for key, vote in votes.items():
+        if ":" not in key:
+            continue
+        tf, name = key.split(":", 1)
+        if name not in indicator_weights or tf not in timeframe_weights or vote not in (LONG, SHORT, NEUTRAL):
+            continue
+        weight = indicator_weights[name] * timeframe_weights[tf]
+        available_weight += weight
+        if vote in (LONG, SHORT):
+            weighted[vote] += weight
+    if available_weight <= 0:
+        return None, "data_rejected", "no weighted indicator data"
+    long_pct = weighted[LONG] / available_weight * 100.0
+    short_pct = weighted[SHORT] / available_weight * 100.0
+    direction = LONG if long_pct >= 55.0 and long_pct > short_pct else (
+        SHORT if short_pct >= 55.0 and short_pct > long_pct else NEUTRAL
+    )
+    detail = f"weighted_long={long_pct:.0f}% weighted_short={short_pct:.0f}%"
+    if direction == NEUTRAL:
         return None, "consensus_rejected", detail
-    direction = str(trend["direction"])
-    trend_pct = trend["long_pct"] if direction == LONG else trend["short_pct"]
+    trend_pct = long_pct if direction == LONG else short_pct
+
+    # Human-readable reasons: only the strongest, direction-aligned indicators.
+    for name in indicator_weights:
+        aligned = []
+        for tf in ("4h", "1h", "15m", "5m"):
+            if votes.get(f"{tf}:{name}") == direction:
+                aligned.append(tf)
+        if aligned:
+            evidence.append(f"{labels[name]} ({'/'.join(aligned)})")
 
     if precheck is not None:
         reason = precheck(direction)
@@ -86,17 +124,17 @@ def evaluate_symbol(
 
     # ---- early-signal gates ------------------------------------------------
     fast_now = group_share(votes, direction, ("5m", "15m"))
-    if fast_now < config.EARLY_FAST_MIN_PCT:
+    if fast_now < 40.0:
         return None, "early_rejected", f"fast_charts={fast_now:.0f}%"
     opposite = SHORT if direction == LONG else LONG
     htf_against = group_share(votes, opposite, ("1h", "4h"))
-    if htf_against > config.EARLY_HTF_MAX_OPPOSE_PCT:
+    if htf_against > 70.0:
         return None, "htf_opposed_rejected", f"slow_charts_against={htf_against:.0f}%"
     # The fast charts must not be fading: compare with ~30 minutes ago.
     older = build_trend_votes(candles_5m[:-6] if len(candles_5m) > 46 else candles_5m,
                               candles_15m[:-2], [], fast_only=True)
     fast_prev = group_share(older, direction, ("5m", "15m")) if older else fast_now
-    if fast_now + 1e-9 < fast_prev - 10.0:
+    if fast_now + 1e-9 < fast_prev - 25.0:
         return None, "early_rejected", f"fast_charts_fading {fast_prev:.0f}%->{fast_now:.0f}%"
 
     live_price = ticker.get("last_price")
@@ -172,10 +210,12 @@ def evaluate_symbol(
     default_option = next((x for x in options if x["entry_type"] == "MARKET"), options[0])
 
     consensus = {
-        "direction": direction, "long_pct": trend["long_pct"], "short_pct": trend["short_pct"],
-        "neutral_pct": trend["neutral_pct"], "valid_votes": trend["valid"],
-        "total_slots": trend["total_slots"], "passed": True, "threshold_pct": trend["threshold"],
+        "direction": direction, "long_pct": long_pct, "short_pct": short_pct,
+        "neutral_pct": max(0.0, 100.0 - long_pct - short_pct),
+        "valid_votes": sum(1 for v in votes.values() if v is not None), "total_slots": len(votes),
+        "passed": True, "threshold_pct": 55.0, "weighted_score": trend_pct,
     }
+
     metrics = {
         "atr": atr_15m, "atr_pct": atr_pct, "entry_reference": live_price,
         "recent_support": support, "recent_resistance": resistance,
@@ -188,6 +228,6 @@ def evaluate_symbol(
         "entry_options": options, "oi_change": oi_change,
         "quality_score": quality,
         "master_vote": {"direction": direction, "passed": True, "consensus_pct": trend_pct},
-        "triggers": ["council_early"], "symbol_intel": symbol_intel or {},
+        "triggers": ["weighted_indicators"], "signal_reasons": evidence, "weighted_score": round(trend_pct, 1), "symbol_intel": symbol_intel or {},
         "market_context": market_context or {},
     }, None, ""

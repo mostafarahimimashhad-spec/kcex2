@@ -164,6 +164,7 @@ def build_signal_message(
     risk: dict[str, float],
     support: dict[str, Any] | None = None,
     entry_type: str = "MARKET",
+    signal_reasons: list[str] | None = None,
 ) -> str:
     """Short Telegram card: levels + trend consensus % + supporting % only."""
     direction = str(consensus.get("direction", NEUTRAL))
@@ -195,6 +196,8 @@ def build_signal_message(
         f"{emoji} <b>{direction} · {symbol}</b>",
         f"🗳 اجماع روند: <b>{trend_pct:.0f}%</b> (از {int(consensus.get('valid_votes', 0))} رأی‌دهنده)",
         support_line,
+        f"📊 امتیاز اندیکاتورها: <b>{float(consensus.get('weighted_score', trend_pct)):.0f}%</b>",
+        "🔎 دلایل سیگنال: " + ("، ".join((signal_reasons or [])[:6]) if signal_reasons else "هم‌جهتی اندیکاتورها"),
         "",
         entry_line,
         f"⛔ حد ضرر: <code>{fmt_price(float(risk['sl']))}</code> ({signed_pct(sl_pct)})",
@@ -655,6 +658,7 @@ def run_scan(client: KcexClient) -> tuple[int, int, int]:
         message = build_signal_message(
             symbol, item["ticker"], item["consensus"], item["metrics"], item["risk"],
             support=item.get("support"), entry_type=item.get("entry_type", "MARKET"),
+            signal_reasons=item.get("signal_reasons"),
         )
         try:
             # Signals are grouped into a period. A pending LIMIT is monitored
