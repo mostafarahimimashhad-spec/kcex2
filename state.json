@@ -22,45 +22,45 @@
     "SUIUSDT": 1796754640.1479836
   },
   "open_interest": {
-    "BTCUSDT": 855018542.0,
-    "ETHUSDT": 49788473.0,
-    "ZECUSDT": 12088167.0,
-    "SOXLUSDT": 55994995.0,
-    "SOLUSDT": 25605307.0,
-    "SKHYNIXSTOCKUSDT": 7749140.0,
-    "XAUUSDT": 104619494.0,
-    "SILVERUSDT": 173696040.0,
-    "MUSTOCKUSDT": 14284445.0,
-    "NVIDIAUSDT": 23716175.0,
-    "XRPUSDT": 83509517.0,
-    "SNDKSTOCKUSDT": 64098538.0,
-    "XAUTUSDT": 64727922.0,
-    "ZETAUSDT": 3478125.0,
-    "SOXSUSDT": 121387.0,
-    "USOILUSDT": 35677600.0,
-    "ANTHROPICUSDT": 540709659.0,
-    "UKOILUSDT": 47925157.0,
-    "SKHYSTOCKUSDT": 6716773.0,
-    "TESLAUSDT": 3436937.0,
-    "SPCXSTOCKUSDT": 8404599.0,
-    "NEARUSDT": 7094661.0,
-    "SNXXUSDT": 1362669.0,
-    "INTCSTOCKUSDT": 17886050.0,
-    "STRKUSDT": 127931594.0,
-    "CRCLSTOCKUSDT": 22987643.0,
-    "WLDUSDT": 50066261.0,
-    "SAMSUNGSTOCKUSDT": 1802570.0,
-    "SPYUSDT": 19746720.0,
-    "KORUUSDT": 134398250.0,
-    "HYPEUSDT": 6807703.0,
-    "PEPEUSDT": 955668.0,
-    "DOGEUSDT": 3617845.0,
-    "LINKUSDT": 22764336.0,
+    "BTCUSDT": 858613189.0,
+    "ETHUSDT": 49978460.0,
+    "ZECUSDT": 12767839.0,
+    "SOXLUSDT": 52488849.0,
+    "SOLUSDT": 25171839.0,
+    "SKHYNIXSTOCKUSDT": 64572207.0,
+    "XAUUSDT": 105070063.0,
+    "SILVERUSDT": 174313804.0,
+    "MUSTOCKUSDT": 14077000.0,
+    "NVIDIAUSDT": 23925825.0,
+    "XRPUSDT": 82378268.0,
+    "SNDKSTOCKUSDT": 56939988.0,
+    "XAUTUSDT": 64828715.0,
+    "ZETAUSDT": 4394453.0,
+    "SOXSUSDT": 115276.0,
+    "USOILUSDT": 35567791.0,
+    "ANTHROPICUSDT": 572200622.0,
+    "UKOILUSDT": 48317395.0,
+    "SKHYSTOCKUSDT": 5122019.0,
+    "TESLAUSDT": 3032169.0,
+    "SPCXSTOCKUSDT": 8454586.0,
+    "NEARUSDT": 7135324.0,
+    "SNXXUSDT": 1500947.0,
+    "INTCSTOCKUSDT": 15631357.0,
+    "STRKUSDT": 143467002.0,
+    "CRCLSTOCKUSDT": 28747271.0,
+    "WLDUSDT": 46428928.0,
+    "SAMSUNGSTOCKUSDT": 1899156.0,
+    "SPYUSDT": 19016431.0,
+    "KORUUSDT": 146061265.0,
+    "HYPEUSDT": 6797217.0,
+    "PEPEUSDT": 934465.0,
+    "DOGEUSDT": 3604958.0,
+    "LINKUSDT": 21565929.0,
     "BLESSUSDT": 88388972.0,
     "EWYUSDT": 1346436.0,
-    "GOOGLSTOCKUSDT": 2318729.0,
+    "GOOGLSTOCKUSDT": 2325148.0,
     "AVGOSTOCKUSDT": 1085301.0,
-    "ENAUSDT": 13457542.0
+    "ENAUSDT": 14170191.0
   },
   "tracked_signals": {
     "CRCLSTOCKUSDT:LONG:1796759469709": {
@@ -92,14 +92,14 @@
   },
   "active_batch_id": null,
   "schema_version": 4,
-  "last_scan_at": 1796773333.7443147,
-  "updated_at": 1796773780,
+  "last_scan_at": 1796777064.0100627,
+  "updated_at": 1796777503,
   "sl_lock": {
     "CRCLSTOCKUSDT": 1796771348.6921434
   },
   "pause_until": 0.0,
   "news_intelligence": {
-    "fetched_at": 1796773350.1658256,
+    "fetched_at": 1796777078.931858,
     "items": [
       {
         "source": "CoinDesk",
@@ -109,6 +109,15 @@
         "summary": "",
         "url": "https://www.coindesk.com/business/2026/12/08/wall-street-heavyweight-broadridge-tokenizes-its-own-stock-as-it-builds-out-blockchain-business",
         "published_at": 1796773216.0
+      },
+      {
+        "source": "Cointelegraph",
+        "category": "news",
+        "trust": 0.72,
+        "title": "GameStop empties Bitcoin holdings less than 18 months after first buy",
+        "summary": "GameStop CEO Ryan Cohen previously described Bitcoin as a hedge against inflation and global money printing.",
+        "url": "https://cointelegraph.com/news/gamestop-empties-bitcoin-holdings-less-than-18-months-after-first-buy?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
+        "published_at": 1796772903.0
       },
       {
         "source": "CoinDesk",
@@ -768,15 +777,6 @@
         "published_at": 1796663855.0
       },
       {
-        "source": "Cointelegraph",
-        "category": "news",
-        "trust": 0.72,
-        "title": "NYSE parent ICE to allow USDC as collateral for crypto futures",
-        "summary": "The rule change takes effect Dec. 21 and could enable near-real-time margin calls outside traditional banking hours, including overnight and eventually on weekends.",
-        "url": "https://cointelegraph.com/news/nyse-parent-ice-usdc-as-collateral-crypto-futures?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
-        "published_at": 1796662349.0
-      },
-      {
         "source": "Decrypt",
         "category": "news",
         "trust": 0.7,
@@ -874,31 +874,22 @@
         "summary": "The AI firms say their discoveries don't affect post-quantum standards, as Bitcoin holders lock in a record $9 billion in losses in two days.",
         "url": "https://decrypt.co/384652/ai-found-cryptography-weaknesses-not-an-immediate-threat-say-anthropic-and-openai",
         "published_at": 1796557078.0
-      },
-      {
-        "source": "Ethereum Blog",
-        "category": "official",
-        "trust": 0.95,
-        "title": "A security warning about the BN254 curve",
-        "summary": "This is a security warning about BN254, a curve relied upon by Tornado Cash and other SNARK-based systems across Ethereum and other networks. BN254 should now be treated as insecure, including against classical, non-quantum attackers. Ethereum L1 is not at risk. ETH and tokens held in ordinary wallets are...",
-        "url": "https://blog.ethereum.org/en/2026/12/06/bn254-security-warning",
-        "published_at": 1796515200.0
       }
     ],
     "fear_greed": {
-      "value": 7,
+      "value": 5,
       "classification": "Extreme Fear",
-      "timestamp": 1796688000
+      "timestamp": 1796774400
     },
     "source_errors": [
-      "Reddit CryptoCurrency:HTTPError",
-      "Reddit Bitcoin:HTTPError",
+      "Coinbase Blog:HTTPError",
       "Solana News:HTTPError",
+      "Reddit CryptoCurrency:HTTPError",
       "Reddit Ethereum:HTTPError",
-      "Coinbase Blog:HTTPError"
+      "Reddit Bitcoin:HTTPError"
     ],
     "feed_count": 9,
-    "headline_count": 87
+    "headline_count": 86
   },
   "last_signal_or_heartbeat_at": 1796769996.2024496,
   "loss_streak": 1,
