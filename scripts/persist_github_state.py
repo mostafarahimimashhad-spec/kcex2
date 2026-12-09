@@ -16,7 +16,7 @@ import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-DEFAULT_FILES = ["state.json", "signals_log.csv"]
+DEFAULT_FILES = ["state.json", "signals_log.csv", "indicator_votes.csv"]
 
 
 def run(args: list[str], check: bool = False) -> subprocess.CompletedProcess[str]:
