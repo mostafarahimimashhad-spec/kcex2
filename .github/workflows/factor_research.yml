@@ -6,6 +6,7 @@ on:
       - main
     paths:
       - "factor_research.py"
+      - "backtest_365d.py"
       - "factor_research_symbols.txt"
       - "requirements.txt"
       - ".github/workflows/factor_research.yml"
