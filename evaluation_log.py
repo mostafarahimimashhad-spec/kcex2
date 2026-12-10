@@ -26,7 +26,7 @@ BASE_FIELDS = [
     "evaluation_id", "evaluation_time_utc", "symbol", "turnover_usdt", "price",
     "accepted", "selected", "direction", "rejection_reason", "detail",
     "weighted_long_pct", "weighted_short_pct", "trend_pct", "quality_score",
-    "selected_entry_type",
+    "trade_status", "trade_result", "gross_r", "net_r",
 ]
 FIELDS = BASE_FIELDS + VOTE_FIELDS
 

@@ -111,7 +111,7 @@ def evaluate_symbol(
             "weighted_short_pct": weighted_short_pct if weighted_short_pct is not None else "",
             "trend_pct": trend_pct_value if trend_pct_value is not None else "",
             "quality_score": quality_value if quality_value is not None else "",
-            "selected_entry_type": "",
+            "trade_status": "", "trade_result": "", "gross_r": "", "net_r": "",
             "indicator_votes": dict(votes),
         }
         if evaluation_callback is not None:

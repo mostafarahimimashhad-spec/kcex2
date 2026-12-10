@@ -539,7 +539,8 @@ def run_scan(client: KcexClient) -> tuple[int, int, int]:
     signal_candidates: list[dict[str, Any]] = []
     evaluation_records: list[dict[str, Any]] = []
     def capture_evaluation(row: dict[str, Any]) -> None:
-        # Keep the complete ballot for every pipeline-approved candidate.
+        # Keep every pipeline-approved signal with its complete indicator ballot.
+        # Rejection counts remain available in the scan diagnostics.
         if row.get("accepted"):
             evaluation_records.append(row)
     executor = ThreadPoolExecutor(max_workers=config.FETCH_WORKERS)
@@ -618,12 +619,8 @@ def run_scan(client: KcexClient) -> tuple[int, int, int]:
     signals_to_send, _ = select_ranked_options(ranked_options)
 
     selected_evaluation_ids = {str(item.get("evaluation_id") or "") for item in signals_to_send}
-    selected_by_id = {str(item.get("evaluation_id") or ""): item for item in signals_to_send}
     for row in evaluation_records:
-        selected_item = selected_by_id.get(str(row.get("evaluation_id") or ""))
-        row["selected"] = selected_item is not None
-        if selected_item is not None:
-            row["selected_entry_type"] = str(selected_item.get("entry_type", "MARKET")).upper()
+        row["selected"] = str(row.get("evaluation_id") or "") in selected_evaluation_ids
     # With all caps disabled, every approved unique-symbol candidate should be
     # selected. Persist the ballot as its own easy-to-analyze CSV as well.
     evaluation_log.append_rows(evaluation_records)

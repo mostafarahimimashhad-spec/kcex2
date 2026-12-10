@@ -289,14 +289,12 @@ def _write_csv(path: Path, rows: list[dict[str, Any]], fieldnames: list[str]) ->
 
 class Replay:
     def __init__(self, datasets: dict[str, CandleSeries], start_ts: int, end_ts: int,
-                 scan_bars: int = 3, quote_volume_estimated: bool = False,
-                 indicator_only: bool = False):
+                 scan_bars: int = 3, quote_volume_estimated: bool = False):
         self.datasets = datasets
         self.start_ts = start_ts
         self.end_ts = end_ts
         self.scan_bars = max(1, int(scan_bars))
         self.quote_volume_estimated = quote_volume_estimated
-        self.indicator_only = bool(indicator_only)
         self.aggregates = {s: {"15m": aggregate_ohlcv(d, 3), "1h": aggregate_ohlcv(d, 12)}
                            for s, d in datasets.items()}
         self.prefix = {s: d.quote_prefix() for s, d in datasets.items()}
@@ -383,6 +381,9 @@ class Replay:
                        "risk_pct": round(risk_pct, 6)})
         self.completed.append(record.copy())
         evaluation = self.evaluation_by_id.get(str(record.get("evaluation_id") or ""))
+        if evaluation is not None:
+            evaluation.update({"trade_status": "closed", "trade_result": result,
+                               "gross_r": round(gross_r, 6), "net_r": round(gross_r - cost_r, 6)})
         symbol, direction = record["symbol"], record["direction"]
         self.cooldown_until[(symbol, direction)] = now + config.SIGNAL_COOLDOWN_MINUTES * 60
         if result == "SL":
@@ -400,6 +401,8 @@ class Replay:
                                  "exit_time": _fmt_ts(now), "exit_price": price,
                                  "gross_r": "", "cost_r": "", "net_r": ""})
         evaluation = self.evaluation_by_id.get(str(active["record"].get("evaluation_id") or ""))
+        if evaluation is not None:
+            evaluation.update({"trade_status": "cancelled", "trade_result": reason})
 
     def _advance(self, now: int, candle_time: int) -> None:
         survivors = []
@@ -481,7 +484,7 @@ class Replay:
         return sorted(tickers, key=lambda s: float(tickers[s].get("turnover_usdt") or 0), reverse=True)
 
     def _scan(self, now: int, candle_time: int) -> None:
-        if not self.indicator_only and now < self.pause_until:
+        if now < self.pause_until:
             return
         self.scan_count += 1
         tickers: dict[str, dict[str, Any]] = {}
@@ -505,19 +508,19 @@ class Replay:
         for symbol in self._select_symbol_universe(tickers):
             if symbol not in windows:
                 continue
-            if not self.indicator_only and self.sl_lock_until.get(symbol, 0) > now:
+            if self.sl_lock_until.get(symbol, 0) > now:
                 self.rejects["sl_locked"] += 1
                 continue
             win = windows[symbol]
             c5, c15, c1h, _ = win
             direction_active = [x for x in self.active if x["record"]["symbol"] == symbol]
-            if not self.indicator_only and direction_active:
+            if direction_active:
                 self.rejects["already_active"] += 1
                 continue
             def precheck(direction: str, sym: str = symbol) -> str | None:
-                if not self.indicator_only and self.sl_lock_until.get(sym, 0) > now:
+                if self.sl_lock_until.get(sym, 0) > now:
                     return "sl_locked"
-                if not self.indicator_only and self.cooldown_until.get((sym, direction), 0) > now:
+                if self.cooldown_until.get((sym, direction), 0) > now:
                     return "cooldown_suppressed"
                 return None
             def capture_evaluation(row: dict[str, Any]) -> None:
@@ -537,15 +540,7 @@ class Replay:
             candidates.append(candidate)
 
         ranked = rank_entry_options(candidates)
-        if self.indicator_only:
-            # Follow the same per-symbol option selection as the live bot first;
-            # then keep only the options the selector actually chose as LIMIT.
-            # This excludes a merely-eligible LIMIT alternative when MARKET won.
-            selected = select_indicator_only_limits(ranked)
-            # No positions, fills, order lifecycle, exits, cooldowns, stops,
-            # targets, fees, or PnL are simulated in this mode.
-        else:
-            selected, _ = select_ranked_options(ranked)
+        selected, _ = select_ranked_options(ranked)
         if not selected:
             return
         self.batch_count += 1
@@ -556,11 +551,6 @@ class Replay:
             evaluation = self.evaluation_by_id.get(str(item.get("evaluation_id") or ""))
             if evaluation is not None:
                 evaluation["selected"] = True
-                evaluation["selected_entry_type"] = entry_type
-            if self.indicator_only:
-                self.all_signals.append({"evaluation_id": item.get("evaluation_id", ""),
-                                         "symbol": item["symbol"], "status": "not_simulated"})
-                continue
             record = {
                 "evaluation_id": item.get("evaluation_id", ""),
                 "signal_time": _fmt_ts(signal_time), "symbol": item["symbol"],
@@ -590,8 +580,7 @@ class Replay:
             now = candle_time + BAR_SECONDS
             if now < self.start_ts or now > self.end_ts:
                 continue
-            if not self.indicator_only:
-                self._advance(now, candle_time)
+            self._advance(now, candle_time)
             if ((now - scan_anchor) // BAR_SECONDS) % self.scan_bars == 0:
                 self._scan(now, candle_time)
         # Open positions at the end of the downloaded interval remain incomplete;
@@ -599,6 +588,8 @@ class Replay:
         for active in self.active:
             active["record"].update({"status": "incomplete", "result": "BACKTEST_END_OPEN"})
             evaluation = self.evaluation_by_id.get(str(active["record"].get("evaluation_id") or ""))
+            if evaluation is not None:
+                evaluation.update({"trade_status": "incomplete", "trade_result": "BACKTEST_END_OPEN"})
         done = [x for x in self.completed if x.get("status") == "closed"]
         split_ts = self.start_ts + int((self.end_ts - self.start_ts) * (1.0 - config.OOS_FRACTION))
         is_trades = [x for x in done if datetime.fromisoformat(x["exit_time"]).timestamp() < split_ts]
@@ -642,158 +633,6 @@ class Replay:
         return summary
 
 
-
-def select_indicator_only_limits(ranked_options: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Return only LIMIT entries the normal per-symbol selector actually picks."""
-    selected, _ = select_ranked_options(ranked_options)
-    return [item for item in selected
-            if str(item.get("entry_type", "")).upper() == "LIMIT"]
-
-
-def build_vote_accuracy(replay: Replay) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
-    """Compare each selected LIMIT's indicator vote with price direction.
-
-    Only the real per-symbol selector's chosen LIMIT is included. Every such
-    row is retained regardless of whether an order would later fill or cancel.
-    Future prices use the last fully closed 5m candle at or before the exact
-    horizon, avoiding the former one-candle look-ahead.
-    """
-    from datetime import datetime
-
-    vote_key_by_column = {
-        f"vote_{str(key).replace(':', '_')}": str(key)
-        for row in replay.evaluations
-        for key in (row.get("indicator_votes") or {})
-    }
-    vote_columns = sorted(vote_key_by_column)
-    horizons = {"1h": 3600, "4h": 14400, "24h": 86400}
-
-    # Build counters instead of retaining every individual vote sample in RAM.
-    stats: dict[tuple[str, str], dict[str, Any]] = {}
-    distributions: dict[str, Counter[str]] = {col: Counter() for col in vote_columns}
-    for col in vote_columns:
-        for horizon in horizons:
-            stats[(col, horizon)] = {
-                "samples": 0, "correct": 0, "long_samples": 0,
-                "short_samples": 0, "symbols": set(),
-            }
-
-    status_by_id = {
-        str(signal.get("evaluation_id", "")): str(signal.get("status", ""))
-        for signal in replay.all_signals
-    }
-    snapshots: list[dict[str, Any]] = []
-
-    def encode_vote(value: Any) -> int | None:
-        text = str(value or "").upper()
-        if text == "LONG":
-            return 1
-        if text == "SHORT":
-            return -1
-        if text == "NEUTRAL":
-            return 0
-        return None
-
-    for row in replay.evaluations:
-        if not row.get("selected") or str(row.get("selected_entry_type", "")).upper() != "LIMIT":
-            continue
-        symbol = str(row.get("symbol", ""))
-        raw = replay.datasets.get(symbol)
-        snap = {
-            "evaluation_id": row.get("evaluation_id", ""),
-            "evaluation_time_utc": row.get("evaluation_time_utc", ""),
-            "symbol": symbol,
-            "bot_direction": row.get("direction", ""),
-            "order_status": status_by_id.get(str(row.get("evaluation_id", "")), "not_simulated"),
-            "signal_price": row.get("price", ""),
-        }
-        try:
-            ts = int(datetime.fromisoformat(str(row["evaluation_time_utc"])).timestamp())
-            base = float(row.get("price"))
-            if base <= 0:
-                raise ValueError("non-positive signal price")
-        except (KeyError, TypeError, ValueError):
-            ts = None
-            base = 0.0
-
-        vote_map = row.get("indicator_votes") or {}
-        votes: dict[str, int | None] = {}
-        for col in vote_columns:
-            key = vote_key_by_column[col]
-            val = encode_vote(vote_map.get(key))
-            votes[col] = val
-            if val is None:
-                distributions[col]["missing"] += 1
-                snap[col] = ""
-            elif val == 1:
-                distributions[col]["long"] += 1
-                snap[col] = 1
-            elif val == -1:
-                distributions[col]["short"] += 1
-                snap[col] = -1
-            else:
-                distributions[col]["neutral"] += 1
-                snap[col] = 0
-
-        for horizon, seconds in horizons.items():
-            direction_label = "UNAVAILABLE"
-            actual = 0
-            if raw is not None and ts is not None:
-                target_close = ts + seconds
-                # CandleSeries.times contains candle OPEN timestamps. Select
-                # only a candle whose CLOSE timestamp is <= target_close.
-                last_allowed_open = target_close - BAR_SECONDS
-                j = bisect.bisect_right(raw.times, last_allowed_open) - 1
-                if j >= 0:
-                    close_time = int(raw.times[j]) + BAR_SECONDS
-                    if 0 <= target_close - close_time <= BAR_SECONDS * 2:
-                        future = float(raw.closes[j])
-                        move = future / base - 1.0
-                        if abs(move) < 1e-8:
-                            direction_label = "FLAT"
-                        else:
-                            actual = 1 if move > 0 else -1
-                            direction_label = "UP" if actual > 0 else "DOWN"
-            snap[f"market_direction_{horizon}"] = direction_label
-            if actual:
-                for col, vote in votes.items():
-                    if vote not in (-1, 1):
-                        continue
-                    item = stats[(col, horizon)]
-                    item["samples"] += 1
-                    item["correct"] += int(vote == actual)
-                    item["long_samples"] += int(vote == 1)
-                    item["short_samples"] += int(vote == -1)
-                    item["symbols"].add(symbol)
-        snapshots.append(snap)
-
-    limit_rows = len(snapshots)
-    report: list[dict[str, Any]] = []
-    for (col, horizon), item in sorted(stats.items()):
-        n = item["samples"]
-        dist = distributions[col]
-        report.append({
-            "indicator_vote": col.removeprefix("vote_"),
-            "horizon": horizon,
-            "limit_rows": limit_rows,
-            "samples": n,
-            "correct_direction": item["correct"],
-            "wrong_direction": n - item["correct"],
-            "directional_accuracy_pct": round(item["correct"] / n * 100.0, 2) if n else "",
-            "long_votes": dist["long"],
-            "short_votes": dist["short"],
-            "neutral_votes": dist["neutral"],
-            "missing_votes": dist["missing"],
-            "symbols": len(item["symbols"]),
-        })
-    report.sort(key=lambda x: (
-        x["horizon"],
-        -(x["directional_accuracy_pct"] if isinstance(x["directional_accuracy_pct"], (int, float)) else -1),
-        -x["samples"],
-    ))
-    return report, snapshots
-
-
 def _read_symbols(args: argparse.Namespace) -> list[str]:
     if args.symbols:
         symbols = [x.strip().upper() for x in args.symbols.split(",") if x.strip()]
@@ -819,7 +658,6 @@ def main() -> int:
     parser.add_argument("--cache-dir", type=Path, default=Path("backtest_cache"))
     parser.add_argument("--output-dir", type=Path, default=Path("backtest_365d_results"))
     parser.add_argument("--refresh", action="store_true", help="redownload historical OHLCV even when cached")
-    parser.add_argument("--indicator-only", action="store_true", help="export approved LIMIT indicator votes and directional accuracy only; omit all PnL/trade reports")
     parser.add_argument("--request-delay", type=float, default=0.11)
     parser.add_argument("--min-coverage", type=float, default=98.0,
                         help="minimum fraction of expected 5m bars inside the requested test window (default: 98)")
@@ -848,10 +686,7 @@ def main() -> int:
     quote_volume_estimated = False
     for number, symbol in enumerate(symbols, 1):
         try:
-            # Extra forward candles are solely for measuring the 24h horizon
-            # of signals near the end of the requested replay period.
-            future_data_end = end_ts + 24 * 3600
-            series, info = fetch_mexc_5m(symbol, data_start, future_data_end, args.cache_dir,
+            series, info = fetch_mexc_5m(symbol, data_start, end_ts, args.cache_dir,
                                          session, refresh=args.refresh, request_delay=args.request_delay)
             datasets[symbol] = series
             quote_volume_estimated = quote_volume_estimated or bool(info.get("quote_volume_estimated"))
@@ -909,37 +744,9 @@ def main() -> int:
         print("No symbols meet the test-window history requirement. Check core-window coverage and available contracts.", file=sys.stderr)
         return 2
     replay = Replay(datasets, start_ts, end_ts, scan_bars=args.scan_bars,
-                    quote_volume_estimated=quote_volume_estimated,
-                    indicator_only=args.indicator_only)
+                    quote_volume_estimated=quote_volume_estimated)
     summary = replay.run()
     args.output_dir.mkdir(parents=True, exist_ok=True)
-    if args.indicator_only:
-        vote_accuracy, limit_vote_snapshots = build_vote_accuracy(replay)
-        vote_fields = sorted({f"vote_{str(k).replace(':', '_')}" for row in replay.evaluations
-                              for k in (row.get("indicator_votes") or {})})
-        _write_csv(args.output_dir / "approved_limit_indicator_votes.csv", limit_vote_snapshots,
-                   ["evaluation_id", "evaluation_time_utc", "symbol", "bot_direction", "order_status", "signal_price"] + vote_fields +
-                   [f"market_direction_{h}" for h in ("1h", "4h", "24h")])
-        _write_csv(args.output_dir / "indicator_direction_accuracy.csv", vote_accuracy,
-                   ["indicator_vote", "horizon", "limit_rows", "samples", "correct_direction", "wrong_direction", "directional_accuracy_pct", "long_votes", "short_votes", "neutral_votes", "missing_votes", "symbols"])
-        summary_out = {"mode": "indicator-only; no PnL/trade-performance outputs",
-                       "data_source": "MEXC public futures 5m OHLCV",
-                       "scans": summary["scans"], "symbol_evaluations": summary["symbol_evaluations"],
-                       "approved_limit_vote_rows": len(limit_vote_snapshots),
-                       "horizons": ["1h", "4h", "24h"],
-                       "symbols_requested": len(symbols), "symbols_with_eligible_history": len(datasets),
-                       "symbols_excluded_or_unavailable": {k: v.get("exclusion_reason", v.get("error", "not loaded"))
-                                                            for k, v in coverage.items()
-                                                            if k not in datasets},
-                       "future_data_buffer_hours": 24,
-                       "accuracy_definition": "indicator LONG/SHORT vote compared with the sign of the price change from signal-time close to the last fully closed 5m candle at or before the exact 1h/4h/24h horizon; neutral/missing/flat/unavailable samples excluded",
-                       "limit_selection": "same highest-ranked per-symbol entry option selected by the live selector, retained only when that option is LIMIT",
-                       "limit_order_status_is_descriptive_only": True,
-                       "no_entry_fill_price_stop_target_fee_r_or_pnl_used_for_accuracy": True}
-        with (args.output_dir / "indicator_only_summary.json").open("w", encoding="utf-8") as fh:
-            json.dump(summary_out, fh, ensure_ascii=False, indent=2)
-        print(f"Indicator-only files saved to: {args.output_dir.resolve()}")
-        return 0
     with (args.output_dir / "summary.json").open("w", encoding="utf-8") as fh:
         json.dump(summary, fh, ensure_ascii=False, indent=2)
     fields = ["evaluation_id", "signal_time", "symbol", "direction", "entry_type", "status", "result", "quality",
@@ -951,13 +758,6 @@ def main() -> int:
     _write_csv(args.output_dir / "trades.csv", replay.completed, fields)
     import evaluation_log
     evaluation_log.write_rows(replay.evaluations, args.output_dir / "indicator_votes.csv")
-    vote_accuracy, limit_vote_snapshots = build_vote_accuracy(replay)
-    _write_csv(args.output_dir / "approved_limit_indicator_votes.csv", limit_vote_snapshots,
-               ["evaluation_id", "evaluation_time_utc", "symbol", "bot_direction", "order_status", "signal_price"] +
-               [f"vote_{str(k).replace(':', '_')}" for k in sorted({key for row in replay.evaluations for key in (row.get("indicator_votes") or {})})] +
-               [f"market_direction_{h}" for h in ("1h", "4h", "24h")])
-    _write_csv(args.output_dir / "indicator_direction_accuracy.csv", vote_accuracy,
-               ["indicator_vote", "horizon", "samples", "correct_direction", "wrong_direction", "directional_accuracy_pct", "long_votes", "short_votes", "neutral_votes", "symbols"])
     from indicator_audit import write_indicator_audit
     write_indicator_audit(args.output_dir / "indicator_analysis.csv", replay.completed,
                           gross_key="gross_r")
