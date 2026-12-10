@@ -8,7 +8,6 @@ sys.path.insert(0, str(ROOT))
 from factor_research import (
     evaluate_accuracy,
     make_factor_rows,
-    parse_klines,
 )
 
 
@@ -31,14 +30,6 @@ def candles(n=130, start=1_700_000_000_000, trend=0.1):
 
 
 class FactorResearchTests(unittest.TestCase):
-    def test_parse_binance_kline_retains_taker_buy_quote(self):
-        row = [1700000000000, "10", "11", "9", "10.5", "100", 1700000899999,
-               "1000", 80, "60", "650", "0"]
-        parsed = parse_klines([row])
-        self.assertEqual(len(parsed), 1)
-        self.assertEqual(parsed[0]["taker_buy_quote"], 650.0)
-        self.assertEqual(parsed[0]["quote_volume"], 1000.0)
-
     def test_cvd_vote_is_based_on_exchange_taker_buy_quote_volume(self):
         rows = candles(5)
         for row in rows:
@@ -46,6 +37,14 @@ class FactorResearchTests(unittest.TestCase):
         votes = make_factor_rows("BTCUSDT", rows, [], [], [], {})
         self.assertEqual(votes[-1]["vote_order_flow_cvd"], "LONG")
         self.assertGreater(votes[-1]["value_order_flow_cvd"], 0.05)
+
+    def test_cvd_stays_blank_when_source_has_no_taker_buy_volume(self):
+        rows = candles(8)
+        for row in rows:
+            row.pop("taker_buy_quote", None)
+        votes = make_factor_rows("BTCUSDT", rows, [], [], [], {})
+        self.assertEqual(votes[-1]["vote_order_flow_cvd"], "")
+        self.assertIsNone(votes[-1]["value_order_flow_cvd"])
 
     def test_missing_historical_feeds_stay_blank_not_neutral(self):
         rows = make_factor_rows("BTCUSDT", candles(), [], [], [], {})
