@@ -28,65 +28,66 @@
   },
   "open_interest": {
     "BTCUSDT": 855500723.0,
-    "ETHUSDT": 56291452.0,
-    "ZECUSDT": 11880120.0,
-    "SOXLUSDT": 39794825.0,
-    "SOLUSDT": 40238065.0,
-    "SKHYNIXSTOCKUSDT": 18000535.0,
-    "XAUUSDT": 96572840.0,
-    "SILVERUSDT": 196018613.0,
-    "MUSTOCKUSDT": 6941501.0,
-    "NVIDIAUSDT": 26955810.0,
-    "XRPUSDT": 84242466.0,
-    "SNDKSTOCKUSDT": 76099877.0,
-    "XAUTUSDT": 51001930.0,
+    "ETHUSDT": 55203204.0,
+    "ZECUSDT": 11165014.0,
+    "SOXLUSDT": 67174597.0,
+    "SOLUSDT": 31284169.0,
+    "SKHYNIXSTOCKUSDT": 42233653.0,
+    "XAUUSDT": 109121607.0,
+    "SILVERUSDT": 199209885.0,
+    "MUSTOCKUSDT": 2541231.0,
+    "NVIDIAUSDT": 28018039.0,
+    "XRPUSDT": 84606116.0,
+    "SNDKSTOCKUSDT": 74970931.0,
+    "XAUTUSDT": 48198339.0,
     "ZETAUSDT": 8894592.0,
-    "SOXSUSDT": 183792.0,
-    "USOILUSDT": 35307692.0,
-    "ANTHROPICUSDT": 462623161.0,
-    "UKOILUSDT": 63935375.0,
-    "SKHYSTOCKUSDT": 5270748.0,
-    "TESLAUSDT": 2018695.0,
-    "SPCXSTOCKUSDT": 8885240.0,
-    "NEARUSDT": 8225637.0,
-    "SNXXUSDT": 1630426.0,
-    "INTCSTOCKUSDT": 15541967.0,
-    "STRKUSDT": 150625468.0,
-    "CRCLSTOCKUSDT": 19276621.0,
-    "WLDUSDT": 57090957.0,
-    "SAMSUNGSTOCKUSDT": 1919680.0,
-    "SPYUSDT": 13815564.0,
-    "KORUUSDT": 344048726.0,
-    "HYPEUSDT": 6653185.0,
-    "PEPEUSDT": 606431.0,
-    "DOGEUSDT": 4220307.0,
-    "LINKUSDT": 20400632.0,
+    "SOXSUSDT": 136101.0,
+    "USOILUSDT": 35109788.0,
+    "ANTHROPICUSDT": 455105917.0,
+    "UKOILUSDT": 63782201.0,
+    "SKHYSTOCKUSDT": 4484361.0,
+    "TESLAUSDT": 2072280.0,
+    "SPCXSTOCKUSDT": 9351384.0,
+    "NEARUSDT": 7936957.0,
+    "SNXXUSDT": 1500884.0,
+    "INTCSTOCKUSDT": 21169120.0,
+    "STRKUSDT": 146228817.0,
+    "CRCLSTOCKUSDT": 23371243.0,
+    "WLDUSDT": 50636243.0,
+    "SAMSUNGSTOCKUSDT": 2316335.0,
+    "SPYUSDT": 17416931.0,
+    "KORUUSDT": 220110954.0,
+    "HYPEUSDT": 6596674.0,
+    "PEPEUSDT": 629146.0,
+    "DOGEUSDT": 4217045.0,
+    "LINKUSDT": 21128947.0,
     "BLESSUSDT": 88388972.0,
-    "EWYUSDT": 1684809.0,
-    "GOOGLSTOCKUSDT": 2822673.0,
-    "AVGOSTOCKUSDT": 1835827.0,
-    "ENAUSDT": 15129366.0,
+    "EWYUSDT": 2780071.0,
+    "GOOGLSTOCKUSDT": 3303678.0,
+    "AVGOSTOCKUSDT": 1596980.0,
+    "ENAUSDT": 14803075.0,
     "RIVERUSDT": 37168110.0,
     "ARBUSDT": 57223264.0,
-    "MSTRSTOCKUSDT": 10051727.0,
-    "SUIUSDT": 77124397.0,
-    "MUUUSDT": 677787411.0,
-    "QQQSTOCKUSDT": 1487696.0,
-    "NBISSTOCKUSDT": 6349273.0,
-    "TAOUSDT": 22550353.0,
-    "EDENUSDT": 30149028.0,
-    "XLMUSDT": 5673556.0,
-    "NAS100USDT": 74325153.0,
+    "MSTRSTOCKUSDT": 12662153.0,
+    "SUIUSDT": 78764147.0,
+    "MUUUSDT": 723110990.0,
+    "QQQSTOCKUSDT": 2038925.0,
+    "NBISSTOCKUSDT": 6518911.0,
+    "TAOUSDT": 23050342.0,
+    "EDENUSDT": 27581750.0,
+    "XLMUSDT": 6184297.0,
+    "NAS100USDT": 70286342.0,
     "ADAUSDT": 164697246.0,
-    "AAVEUSDT": 6748707.0,
-    "ALUMINUMUSDT": 2309083.0,
-    "TSMSTOCKUSDT": 585963.0,
-    "DRAMUSDT": 5641412.0,
-    "UVXYUSDT": 1075151.0,
-    "INJUSDT": 2007887.0,
-    "QNTUSDT": 3821797.0,
-    "SPX500USDT": 42893025.0,
-    "BNBUSDT": 5740182.0
+    "AAVEUSDT": 9668309.0,
+    "ALUMINUMUSDT": 4380180.0,
+    "TSMSTOCKUSDT": 663320.0,
+    "DRAMUSDT": 5615673.0,
+    "UVXYUSDT": 1220898.0,
+    "INJUSDT": 1803410.0,
+    "QNTUSDT": 3796639.0,
+    "SPX500USDT": 41754118.0,
+    "BNBUSDT": 5843810.0,
+    "AMDSTOCKUSDT": 1830451.0
   },
   "tracked_signals": {
     "CRCLSTOCKUSDT:LONG:1796759469709": {
@@ -229,8 +230,8 @@
   },
   "active_batch_id": null,
   "schema_version": 4,
-  "last_scan_at": 1796904837.2818453,
-  "updated_at": 1796904892,
+  "last_scan_at": 1796912162.4281914,
+  "updated_at": 1796912219,
   "sl_lock": {
     "CRCLSTOCKUSDT": 1796771348.6921434,
     "AVGOSTOCKUSDT": 1796821782.5725527,
@@ -238,8 +239,71 @@
   },
   "pause_until": 0.0,
   "news_intelligence": {
-    "fetched_at": 1796904851.8601,
+    "fetched_at": 1796912176.1184695,
     "items": [
+      {
+        "source": "Decrypt",
+        "category": "news",
+        "trust": 0.7,
+        "title": "Another $24M of Irish Drug Dealer's 'Lost' Bitcoin Moves to Coinbase",
+        "summary": "Another 500 BTC wallet linked to Clifton Collins sent its coins to Coinbase on Wednesday, the sixth to move this year, Arkham data shows.",
+        "url": "https://decrypt.co/384944/another-24m-of-irish-drug-dealers-lost-bitcoin-moves-to-coinbase",
+        "published_at": 1796911340.0
+      },
+      {
+        "source": "CoinDesk",
+        "category": "news",
+        "trust": 0.78,
+        "title": "Nasdaq's tokenized stock market gets 2027 launch target with BNY, Kraken parent on board",
+        "summary": "",
+        "url": "https://www.coindesk.com/tokenization/2026/12/10/nasdaq-s-tokenized-stock-market-gets-2027-launch-target-with-bny-kraken-parent-on-board",
+        "published_at": 1796910911.0
+      },
+      {
+        "source": "Decrypt",
+        "category": "news",
+        "trust": 0.7,
+        "title": "OG Bitcoin Miner Wakes After 15 Years to Move $27M in BTC",
+        "summary": "An early miner's wallet sent 568 BTC to a new address, as long-dormant coins continue to stir amid converns over Bitcoin's cryptography.",
+        "url": "https://decrypt.co/384935/og-bitcoin-miner-wakes-after-15-years-to-move-27m-in-btc",
+        "published_at": 1796909660.0
+      },
+      {
+        "source": "Cointelegraph",
+        "category": "news",
+        "trust": 0.72,
+        "title": "Here’s what happened in crypto today",
+        "summary": "Need to know what happened in crypto today? Here is the latest news on daily trends and events impacting Bitcoin price, blockchain, DeFi, Web3 and crypto regulation.",
+        "url": "https://cointelegraph.com/news/what-happened-in-crypto-today?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
+        "published_at": 1796909436.0
+      },
+      {
+        "source": "Cointelegraph",
+        "category": "news",
+        "trust": 0.72,
+        "title": "Ethereum Foundation sets first Kernel funding review for Q2 2027",
+        "summary": "The Ethereum Kernel identifies what it takes to keep the network running, how much that work costs and what funders should pay for first.",
+        "url": "https://cointelegraph.com/news/ethereum-foundation-framework-funding-critical-infrastructure?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
+        "published_at": 1796908833.0
+      },
+      {
+        "source": "Cointelegraph",
+        "category": "news",
+        "trust": 0.72,
+        "title": "Dolomite’s USD1 pool has less than a cent available for withdrawals",
+        "summary": "World Liberty Financial repaid about 88% of its USD1 debt, but lenders withdrew funds within seconds of each repayment, according to Bitquery.",
+        "url": "https://cointelegraph.com/news/dolomite-no-bad-debt-usd1-withdrawal-crunch?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
+        "published_at": 1796906990.0
+      },
+      {
+        "source": "CoinDesk",
+        "category": "news",
+        "trust": 0.78,
+        "title": "Bitcoin traders still have their seat belts on",
+        "summary": "",
+        "url": "https://www.coindesk.com/daybook-us/2026/12/10/bitcoin-traders-still-have-their-seat-belts-on",
+        "published_at": 1796905345.0
+      },
       {
         "source": "Cointelegraph",
         "category": "news",
@@ -295,6 +359,15 @@
         "published_at": 1796901470.0
       },
       {
+        "source": "CoinDesk",
+        "category": "news",
+        "trust": 0.78,
+        "title": "U.S. CPI fell in November, but core inflation pressures remained well above Fed's 2% target",
+        "summary": "",
+        "url": "https://www.coindesk.com/markets/2026/12/10/u-s-cpi-fell-in-november-but-core-inflation-pressures-remained-well-above-fed-s-2-target",
+        "published_at": 1796901085.0
+      },
+      {
         "source": "Cointelegraph",
         "category": "news",
         "trust": 0.72,
@@ -343,7 +416,7 @@
         "source": "CoinDesk",
         "category": "news",
         "trust": 0.78,
-        "title": "Live updates: U.S. spot bitcoin ETFs attract $803 million over three days",
+        "title": "Live updates: Bitcoin adds to losses following in line CPI report",
         "summary": "",
         "url": "https://www.coindesk.com/business/2026/12/10/live-updates-bitcoin-slips-under-usd48-000-as-traders-brace-for-cpi-after-fed-hike",
         "published_at": 1796896359.0
@@ -365,15 +438,6 @@
         "summary": "",
         "url": "https://www.coindesk.com/tech/2026/12/10/this-usd137-desktop-bitcoin-miner-offers-a-one-in-25-400-annual-shot-at-usd150-000",
         "published_at": 1796882634.0
-      },
-      {
-        "source": "Cointelegraph",
-        "category": "news",
-        "trust": 0.72,
-        "title": "Here’s what happened in crypto today",
-        "summary": "Need to know what happened in crypto today? Here is the latest news on daily trends and events impacting Bitcoin price, blockchain, DeFi, Web3 and crypto regulation.",
-        "url": "https://cointelegraph.com/news/what-happened-in-crypto-today?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
-        "published_at": 1796882400.0
       },
       {
         "source": "CoinDesk",
@@ -763,24 +827,6 @@
         "published_at": 1796821188.0
       },
       {
-        "source": "CoinDesk",
-        "category": "news",
-        "trust": 0.78,
-        "title": "The Economist asks if bitcoin is dead. Its record says otherwise",
-        "summary": "",
-        "url": "https://www.coindesk.com/daybook-us/2026/12/09/the-economist-asks-if-bitcoin-is-dead-its-record-says-otherwise",
-        "published_at": 1796819159.0
-      },
-      {
-        "source": "CoinDesk",
-        "category": "news",
-        "trust": 0.78,
-        "title": "Polymarket's $1 billion raise stalls as Kalshi widens lead and regulatory risks mount",
-        "summary": "",
-        "url": "https://www.coindesk.com/business/2026/12/09/polymarket-s-usd1-billion-raise-stalls-as-kalshi-widens-lead-and-regulatory-risks-mount",
-        "published_at": 1796819069.0
-      },
-      {
         "source": "Decrypt",
         "category": "news",
         "trust": 0.7,
@@ -788,15 +834,6 @@
         "summary": "FATF President Giles Thomson said the watchdog has launched a \"short, sharp review\" of countries yet to implement its crypto standard.",
         "url": "https://decrypt.co/384859/binance-hack-pushed-crypto-up-the-agenda-says-global-watchdog-fatf",
         "published_at": 1796817960.0
-      },
-      {
-        "source": "CoinDesk",
-        "category": "news",
-        "trust": 0.78,
-        "title": "With U.S. rate increase priced in, crypto markets brace for Fed’s 2027 outlook",
-        "summary": "",
-        "url": "https://www.coindesk.com/markets/2026/12/09/with-u-s-rate-increase-priced-in-crypto-markets-brace-for-fed-s-2027-outlook",
-        "published_at": 1796817249.0
       },
       {
         "source": "Cointelegraph",
@@ -860,24 +897,6 @@
         "summary": "Developers are testing whether the network can handle larger quantum-resistant validator signatures without slowing down block finalization.",
         "url": "https://cointelegraph.com/news/ethereums-post-quantum-testnet-hums-along-for-18-hours-and-counting?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
         "published_at": 1796795047.0
-      },
-      {
-        "source": "Cointelegraph",
-        "category": "news",
-        "trust": 0.72,
-        "title": "Megaport confirms 5 Latitude.sh servers breached amid crypto theft claims",
-        "summary": "Megaport acquired Latitude.sh, a major infrastructure provider for Solana validators, in November 2025 in a deal worth up to $300 million.",
-        "url": "https://cointelegraph.com/news/megaport-confirms-5-latitudesh-servers-compromised-amid-crypto-theft-reports?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
-        "published_at": 1796786441.0
-      },
-      {
-        "source": "Cointelegraph",
-        "category": "news",
-        "trust": 0.72,
-        "title": "Anthropic restricts frontier AI models from code-breaking research",
-        "summary": "The restrictions also apply to vetted cybersecurity professionals and come days after Anthropic and OpenAI pledged to strengthen safeguards across their commercial and internal models.",
-        "url": "https://cointelegraph.com/news/claudes-frontier-ai-models-now-restricted-from-code-breaking-research?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
-        "published_at": 1796779651.0
       },
       {
         "source": "Ethereum Blog",
@@ -1067,24 +1086,6 @@
         "summary": "The Bitcoin Security Consortium pledged to fund, review and test developers' plan to add post-quantum signatures, while respecting Bitcoin's open development process.",
         "url": "https://decrypt.co/384739/blackrock-coinbase-galaxy-bitcoin-quantum-defense-plan",
         "published_at": 1796665564.0
-      },
-      {
-        "source": "Decrypt",
-        "category": "news",
-        "trust": 0.7,
-        "title": "Bitcoin Bounces as Crypto Market Fear Hits All-Time High: Is the Worst Over?",
-        "summary": "Bitcoin recovered from a near-three-year low as AI developers downplayed cryptographic risks, but record market fear and a looming Federal Reserve rate hike threaten to derail the cryptocurrency's tentative rebound.",
-        "url": "https://decrypt.co/384686/bitcoin-price-bounces-crypto-market-fear-all-time-high",
-        "published_at": 1796661962.0
-      },
-      {
-        "source": "Decrypt",
-        "category": "news",
-        "trust": 0.7,
-        "title": "'Fire, Ready, Aim': Tom Lee Buys the Ethereum Dip Through the Quantum Crash",
-        "summary": "Bitmine Chairman Tom Lee dismissed the quantum- and AI-driven crash as a \"fire, ready, aim\" reaction, citing Anthropic and OpenAI's assurance that their findings don't affect post-quantum standards.",
-        "url": "https://decrypt.co/384712/fire-ready-aim-tom-lee-buys-ethereum-dip-quantum-crash",
-        "published_at": 1796660706.0
       }
     ],
     "fear_greed": {
@@ -1093,8 +1094,8 @@
       "timestamp": 1796860800
     },
     "source_errors": [
-      "Coinbase Blog:HTTPError",
       "Solana News:HTTPError",
+      "Coinbase Blog:HTTPError",
       "Reddit Ethereum:HTTPError",
       "Reddit CryptoCurrency:HTTPError",
       "Reddit Bitcoin:HTTPError"
@@ -1102,7 +1103,7 @@
     "feed_count": 9,
     "headline_count": 94
   },
-  "last_signal_or_heartbeat_at": 1796899120.0810056,
+  "last_signal_or_heartbeat_at": 1796912218.7405972,
   "loss_streak": 0,
   "last_completed_batch_id": "B1796846171027",
   "completed_batches": [
