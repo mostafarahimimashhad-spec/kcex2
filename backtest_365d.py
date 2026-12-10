@@ -633,6 +633,75 @@ class Replay:
         return summary
 
 
+
+def select_indicator_only_limits(ranked_options: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Keep the best ranked option per symbol, then retain selected LIMITs."""
+    selected: list[dict[str, Any]] = []
+    used_symbols: set[str] = set()
+    for item in ranked_options:
+        symbol = str(item.get("symbol") or "")
+        if not symbol or symbol in used_symbols:
+            continue
+        used_symbols.add(symbol)
+        if str(item.get("entry_type") or "MARKET").upper() == "LIMIT":
+            selected.append(item)
+    return selected
+
+
+def build_vote_accuracy(replay: "Replay") -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """Score indicator votes against the last fully closed candle at each TF horizon."""
+    horizons = {"5m": 300, "15m": 900, "1h": 3600, "4h": 14400}
+    counts: dict[str, dict[str, int]] = {}
+    snapshots: list[dict[str, Any]] = []
+    statuses = {str(r.get("evaluation_id") or ""): str(r.get("status") or "") for r in replay.all_signals}
+    for evaluation in replay.evaluations:
+        symbol = str(evaluation.get("symbol") or "")
+        series = replay.datasets.get(symbol)
+        try:
+            evaluated_at = datetime.fromisoformat(str(evaluation.get("evaluation_time_utc") or "").replace("Z", "+00:00")).timestamp()
+        except (TypeError, ValueError):
+            continue
+        snapshot = {"evaluation_id": evaluation.get("evaluation_id", ""), "evaluation_time_utc": evaluation.get("evaluation_time_utc", ""), "symbol": symbol, "direction": evaluation.get("direction", ""), "order_status": statuses.get(str(evaluation.get("evaluation_id") or ""), "")}
+        for vote_key, vote in (evaluation.get("indicator_votes") or {}).items():
+            if ":" not in str(vote_key):
+                continue
+            timeframe, indicator = str(vote_key).split(":", 1)
+            if timeframe not in horizons:
+                continue
+            snapshot[f"vote_{timeframe}_{indicator}"] = (1 if str(vote).upper() == "LONG" else -1 if str(vote).upper() == "SHORT" else 0 if str(vote).upper() == "NEUTRAL" else "")
+            key = f"{timeframe}_{indicator}"
+            bucket = counts.setdefault(key, {"correct": 0, "directional_votes": 0, "neutral_votes": 0, "missing_votes": 0})
+            vote_text = str(vote).upper() if vote is not None else ""
+            if vote_text in ("", "NONE", "MISSING"):
+                bucket["missing_votes"] += 1
+                continue
+            if vote_text not in ("LONG", "SHORT"):
+                bucket["neutral_votes"] += 1
+                continue
+            if series is None:
+                bucket["missing_votes"] += 1
+                continue
+            target = evaluated_at + horizons[timeframe]
+            idx = bisect.bisect_right(series.times, target - BAR_SECONDS) - 1
+            if idx < 0 or int(series.times[idx]) + BAR_SECONDS > target:
+                bucket["missing_votes"] += 1
+                continue
+            start_price = float(evaluation.get("price") or 0)
+            end_price = float(series.closes[idx])
+            if start_price <= 0 or end_price == start_price:
+                bucket["missing_votes"] += 1
+                continue
+            realized = "LONG" if end_price > start_price else "SHORT"
+            bucket["directional_votes"] += 1
+            if vote_text == realized:
+                bucket["correct"] += 1
+        snapshots.append(snapshot)
+    report = []
+    for key, bucket in sorted(counts.items()):
+        total = bucket["directional_votes"]
+        report.append({"indicator_vote": key, "horizon": key.split("_", 1)[0], "directional_votes": total, "correct_votes": bucket["correct"], "directional_accuracy_pct": round(bucket["correct"] / total * 100.0, 4) if total else None, "neutral_votes": bucket["neutral_votes"], "missing_votes": bucket["missing_votes"]})
+    return report, snapshots
+
 def _read_symbols(args: argparse.Namespace) -> list[str]:
     if args.symbols:
         symbols = [x.strip().upper() for x in args.symbols.split(",") if x.strip()]
