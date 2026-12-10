@@ -1,0 +1,2 @@
+timestamp,symbol,risk_level,direction,headline,source
+# timestamp is UTC Unix seconds; symbol may be ALL; risk_level low|medium|high|critical; direction LONG|SHORT|NEUTRAL
