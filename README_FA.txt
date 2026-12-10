@@ -49,17 +49,3 @@ python -m unittest discover -s tests -v
 
 
 ثبت رأی‌ها: فایل `indicator_votes.csv` در اجرای زنده و خروجی بک‌تست، تمام سیگنال‌های پذیرفته‌شده را با ستون‌های `vote_<timeframe>_<indicator>` ثبت می‌کند؛ علت‌های رد در `rejections.csv` به‌صورت تجمیعی می‌آیند و رأی فاقد داده خالی است. راهنمای جزئیات در `UNLIMITED_SCAN_AND_VOTES_FA.txt` آمده است.
-
-پژوهش مستقل تمام ارزیابی‌ها (نسخه جدید)
----------------------------------------
-در بک‌تست ۳۶۵روزه، علاوه بر indicator_votes.csv که ارزیابی‌های پذیرفته‌شده را نگه می‌دارد، فایل all_evaluations.csv.gz تمام ارزیابی‌های واجد شرایط (پذیرفته و ردشده) را با رأی عددی اندیکاتورها ذخیره می‌کند. counterfactual_results.csv.gz برای هر ارزیابی یک مسیر فرضی LONG و یک مسیر فرضی SHORT با SL=1.5 ATR و TPهای 1/2/3 ATR شبیه‌سازی می‌کند.
-
-تحلیل نرخ پایه، دقت جهت، پایداری دو نیمه، اثر فیلترها و شرایط بازار در این فایل‌هاست:
-- indicator_edge_analysis.csv
-- indicator_stability.csv
-- indicator_symbol_analysis.csv
-- filter_effectiveness.csv
-- context_feature_analysis.csv
-- indicator_vote_counts.csv
-
-راهنمای کامل روش و محدودیت‌ها: COUNTERFACTUAL_AUDIT_GUIDE_FA.md
