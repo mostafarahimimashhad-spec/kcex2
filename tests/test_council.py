@@ -102,7 +102,7 @@ class PipelineTests(unittest.TestCase):
         return {"symbol": "TESTUSDT", "last_price": c15[-1]["close"],
                 "turnover_usdt": turnover, "change_pct": 3.0, "bid": None, "ask": None}
 
-    def test_bitcoin_is_never_evaluated(self):
+    def test_bitcoin_is_audited_but_never_becomes_a_trade_candidate(self):
         c5, c15, c1h = market(0.0025)
         cand, reason, _ = evaluate_symbol("BTCUSDT", self._ticker(c15), c5, c15, c1h, {}, None)
         self.assertIsNone(cand)
@@ -125,6 +125,22 @@ class PipelineTests(unittest.TestCase):
             "TESTUSDT", self._ticker(c15, minimum), c5, c15, c1h, {}, None,
         )
         self.assertNotEqual(reason, "below_turnover", detail)
+
+    def test_evaluation_callback_includes_votes_and_context_even_when_rejected(self):
+        c5, c15, c1h = market(0.0025, seed=3)
+        captured = []
+        evaluate_symbol(
+            "TESTUSDT", self._ticker(c15), c5, c15, c1h, {}, None,
+            evaluation_callback=captured.append,
+        )
+        self.assertEqual(len(captured), 1)
+        row = captured[0]
+        self.assertIn("indicator_votes", row)
+        self.assertGreater(len(row["indicator_votes"]), 0)
+        self.assertGreater(float(row["atr_15m"]), 0.0)
+        self.assertIn("volume_ratio_20", row)
+        self.assertIn("support_distance_atr", row)
+        self.assertIn("rejection_reason", row)
 
     def test_candidate_carries_both_council_parts(self):
         c5, c15, c1h = market(0.0005, seed=1)

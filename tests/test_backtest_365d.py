@@ -92,6 +92,54 @@ class Backtest365Tests(unittest.TestCase):
         self.assertEqual(opened["status"], "open")
         self.assertEqual(replay.completed, [])
 
+    def test_replay_streams_rejected_evaluations_to_counterfactual_audit(self):
+        import tempfile
+        from datetime import datetime, timezone
+        from unittest.mock import patch
+        from counterfactual_audit import CounterfactualAudit
+
+        start = 1_700_000_000
+        start -= start % 300
+        rows = []
+        for i in range(17 * 288):
+            price = 100.0 + i * 0.0001
+            rows.append({"time": float(start + i * 300), "open": price,
+                         "high": price + 0.1, "low": price - 0.1,
+                         "close": price, "volume": 1000.0,
+                         "quote_volume": 100000.0})
+        series = CandleSeries.from_rows(rows)
+        test_start = start + 15 * 86400
+        test_end = test_start + 86400
+
+        def rejected(*args, **kwargs):
+            callback = kwargs.get("evaluation_callback")
+            now = float(kwargs.get("now") or test_start)
+            if callback:
+                callback({
+                    "evaluation_id": f"ETHUSDT:{int(now * 1000)}",
+                    "evaluation_time_utc": datetime.fromtimestamp(now, timezone.utc).isoformat(timespec="seconds"),
+                    "symbol": "ETHUSDT", "turnover_usdt": 28_800_000.0,
+                    "price": 101.0, "accepted": False, "selected": False,
+                    "direction": "", "rejection_reason": "consensus_rejected", "detail": "",
+                    "weighted_long_pct": 48.0, "weighted_short_pct": 47.0,
+                    "quality_score": "", "atr_15m": 0.2, "atr_pct": 0.2,
+                    "indicator_votes": {"5m:ema_20_50": "LONG"},
+                })
+            return None, "consensus_rejected", ""
+
+        with tempfile.TemporaryDirectory() as temp_dir:
+            audit = CounterfactualAudit(temp_dir, {"ETHUSDT": series}, test_start, test_end)
+            replay = Replay({"ETHUSDT": series}, test_start, test_end, scan_bars=3, audit=audit)
+            with patch("backtest_365d.evaluate_symbol", side_effect=rejected):
+                summary = replay.run()
+            audit_summary = audit.finalize()
+            summary.update(audit_summary)
+            self.assertGreater(summary["all_eligible_evaluations"], 0)
+            self.assertEqual(summary["all_eligible_evaluations"], summary["symbol_evaluations"])
+            self.assertEqual(summary["counterfactual_direction_rows"], 2 * summary["all_eligible_evaluations"])
+            self.assertTrue((Path(temp_dir) / "all_evaluations.csv.gz").exists())
+            self.assertTrue((Path(temp_dir) / "counterfactual_results.csv.gz").exists())
+
     def test_replay_runs_scans_using_completed_ohlcv_windows(self):
         start = 1_700_000_000
         start -= start % 300
