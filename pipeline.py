@@ -1,6 +1,6 @@
 """Council pipeline: trend voters pick the direction, supporting components inform.
 
-Flow per coin (Bitcoin is never evaluated):
+Flow per coin (excluded symbols still receive research votes, but cannot become trade candidates):
   1. 24h turnover >= MIN_24H_TURNOVER_USDT (default 10M USDT)
   2. Eight weighted core indicators across timeframes -> LONG/SHORT needs the configured weighted share
   3. soft early-signal gates: fast charts lean the same way, higher timeframes are not strongly opposed,
@@ -84,6 +84,8 @@ def evaluate_symbol(
     weighted_short_pct: float | None = None
     trend_pct_value: float | None = None
     quality_value: float | None = None
+    atr_15m_value: float | None = None
+    atr_pct_value: float | None = None
 
     def finish(candidate: dict[str, Any] | None, rejection: str | None, detail: str,
                direction_value: str = "") -> Result:
@@ -96,6 +98,34 @@ def evaluate_symbol(
             turnover_local = float(ticker.get("turnover_usdt"))
         except (TypeError, ValueError):
             turnover_local = None
+        # Context fields are collected for every eligible evaluation, including
+        # consensus/gate rejections. Never infer unavailable inputs.
+        try:
+            last_volume = float(candles_15m[-1].get("volume", 0.0)) if candles_15m else None
+        except (TypeError, ValueError):
+            last_volume = None
+        prior_volumes = []
+        for candle in candles_15m[-21:-1]:
+            try:
+                value = float(candle.get("volume", 0.0))
+                if math.isfinite(value) and value >= 0:
+                    prior_volumes.append(value)
+            except (TypeError, ValueError):
+                continue
+        avg_volume = sum(prior_volumes) / len(prior_volumes) if prior_volumes else None
+        volume_ratio = (last_volume / avg_volume if avg_volume and avg_volume > 0 else None)
+        support_level = resistance_level = support_distance = resistance_distance = None
+        reference_price = price_value if price_value is not None else price_value_local
+        if reference_price is not None and reference_price > 0 and candles_15m:
+            try:
+                support_level, resistance_level = _nearest_levels(candles_15m[:-1], reference_price)
+                if atr_15m_value and atr_15m_value > 0:
+                    support_distance = (reference_price - support_level) / atr_15m_value if support_level > 0 else None
+                    resistance_distance = (resistance_level - reference_price) / atr_15m_value if math.isfinite(resistance_level) else None
+            except (TypeError, ValueError, ZeroDivisionError):
+                support_level = resistance_level = support_distance = resistance_distance = None
+        valid_votes = [v for v in votes.values() if v in (LONG, SHORT, NEUTRAL)]
+        market_ctx = market_context or {}
         row = {
             "evaluation_id": evaluation_id,
             "evaluation_time_utc": datetime.fromtimestamp(
@@ -111,6 +141,26 @@ def evaluate_symbol(
             "weighted_short_pct": weighted_short_pct if weighted_short_pct is not None else "",
             "trend_pct": trend_pct_value if trend_pct_value is not None else "",
             "quality_score": quality_value if quality_value is not None else "",
+            "valid_indicator_votes": len(valid_votes),
+            "long_vote_count": valid_votes.count(LONG),
+            "short_vote_count": valid_votes.count(SHORT),
+            "neutral_vote_count": valid_votes.count(NEUTRAL),
+            "missing_vote_count": max(0, len(votes) - len(valid_votes)),
+            "total_vote_slots": len(votes),
+            "atr_15m": atr_15m_value if atr_15m_value is not None else "",
+            "atr_pct": atr_pct_value if atr_pct_value is not None else "",
+            "support_level": support_level if support_level and support_level > 0 else "",
+            "resistance_level": resistance_level if resistance_level and math.isfinite(resistance_level) else "",
+            "support_distance_atr": support_distance if support_distance is not None else "",
+            "resistance_distance_atr": resistance_distance if resistance_distance is not None else "",
+            "last_15m_volume": last_volume if last_volume is not None else "",
+            "avg_15m_volume_20": avg_volume if avg_volume is not None else "",
+            "volume_ratio_20": volume_ratio if volume_ratio is not None else "",
+            "symbol_change_pct": ticker.get("change_pct", ""),
+            "market_median_change": market_ctx.get("median_change", ""),
+            "market_breadth_pct": market_ctx.get("breadth_pct", ""),
+            "utc_hour": datetime.fromtimestamp(evaluation_time, tz=timezone.utc).hour,
+            "utc_weekday": datetime.fromtimestamp(evaluation_time, tz=timezone.utc).weekday(),
             "trade_status": "", "trade_result": "", "gross_r": "", "net_r": "",
             "indicator_votes": dict(votes),
         }
@@ -123,8 +173,7 @@ def evaluate_symbol(
             candidate["evaluation_id"] = evaluation_id
         return candidate, rejection, detail
 
-    if config.is_excluded_symbol(symbol):
-        return finish(None, "excluded_symbol", "")
+    excluded_from_trading = config.is_excluded_symbol(symbol)
     try:
         turnover_value = float(ticker.get("turnover_usdt"))
     except (TypeError, ValueError):
@@ -133,6 +182,15 @@ def evaluate_symbol(
         return finish(None, "below_turnover", "")
 
     votes = build_trend_votes(candles_5m, candles_15m, candles_1h, ticker, flow_data, oi_change)
+    try:
+        price_value = float(ticker.get("last_price"))
+    except (TypeError, ValueError):
+        price_value = float(candles_15m[-1]["close"]) if candles_15m else None
+    atr_15m_value = atr(candles_15m)
+    if price_value and math.isfinite(price_value) and atr_15m_value and atr_15m_value > 0:
+        atr_pct_value = atr_15m_value / price_value * 100.0
+    if excluded_from_trading:
+        return finish(None, "excluded_symbol", "symbol excluded from trading universe")
 
     # A compact, weighted indicator model: fewer duplicate votes, more weight
     # to higher timeframes and the indicators with stronger practical value.
@@ -214,10 +272,11 @@ def evaluate_symbol(
     if live_price <= 0 or not math.isfinite(live_price):
         return finish(None, "invalid_price", "", direction)
 
-    atr_15m = atr(candles_15m)
+    atr_15m = atr_15m_value
     if atr_15m is None or not math.isfinite(atr_15m) or atr_15m <= 0:
         return finish(None, "volatility_rejected", "15m ATR unavailable", direction)
     atr_pct = atr_15m / live_price * 100.0
+    atr_pct_value = atr_pct
     if atr_pct > config.MAX_ATR_PCT:
         return finish(None, "volatility_rejected", f"atr={atr_pct:.1f}%", direction)
 
