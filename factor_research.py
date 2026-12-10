@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Independent historical research for the non-classical KCEX market factors.
 
-Uses Binance USD-M public futures data as an external reference feed. This is a
-research/audit tool only: it does not change the live strategy or place orders.
-Missing historical feeds remain blank (None); they are never synthesized.
+Uses MEXC public futures historical OHLCV as an external reference feed.
+This is a research/audit tool only: it does not change the live strategy or
+place orders. Historical feeds unavailable from MEXC remain blank; they are
+never synthesized.
 """
 from __future__ import annotations
 
@@ -22,7 +23,6 @@ from typing import Any
 
 import requests
 
-BASE_URL = "https://fapi.binance.com"
 BAR_MS = 15 * 60 * 1000
 BAR_SECONDS = BAR_MS // 1000
 DEFAULT_SYMBOLS = ("BTCUSDT", "ETHUSDT", "BNBUSDT", "SOLUSDT", "XRPUSDT",
@@ -50,69 +50,6 @@ def _utc(ts: int | float | None) -> str:
     return datetime.fromtimestamp(float(ts), timezone.utc).isoformat(timespec="seconds")
 
 
-def parse_klines(payload: Any) -> list[dict[str, float]]:
-    """Parse Binance USD-M kline tuples, retaining exchange taker-buy data."""
-    if not isinstance(payload, list):
-        raise ValueError(f"Unexpected Binance kline payload: {str(payload)[:180]}")
-    rows: list[dict[str, float]] = []
-    for item in payload:
-        if not isinstance(item, (list, tuple)) or len(item) < 11:
-            continue
-        try:
-            ts = int(item[0])
-            o, h, low, c = (float(item[j]) for j in (1, 2, 3, 4))
-            volume = float(item[5])
-            quote = float(item[7])
-            trades = float(item[8])
-            taker_buy_quote = float(item[10])
-            if ts > 0 and min(o, h, low, c) > 0 and h >= low and quote >= 0:
-                rows.append({"time_ms": float(ts), "open": o, "high": h, "low": low,
-                             "close": c, "volume": volume, "quote_volume": quote,
-                             "trades": trades, "taker_buy_quote": taker_buy_quote})
-        except (TypeError, ValueError, IndexError):
-            continue
-    return rows
-
-
-def _request_json(session: requests.Session, path: str, params: dict[str, Any],
-                  timeout: int = 25, retries: int = 6) -> Any:
-    last_error: Exception | None = None
-    url = BASE_URL + path
-    for attempt in range(retries):
-        try:
-            response = session.get(url, params=params, timeout=timeout)
-            if response.status_code in (418, 429):
-                pause = _num(response.headers.get("Retry-After")) or min(30.0, 2.0 ** (attempt + 1))
-                time.sleep(max(1.0, pause))
-                continue
-            response.raise_for_status()
-            payload = response.json()
-            if isinstance(payload, dict) and payload.get("code") not in (None, 0):
-                raise RuntimeError(f"Binance API {payload.get('code')}: {payload.get('msg', '')}")
-            return payload
-        except (requests.RequestException, ValueError, RuntimeError) as exc:
-            last_error = exc
-            if attempt + 1 < retries:
-                time.sleep(min(20.0, 0.7 * (2 ** attempt)))
-    raise RuntimeError(f"{path} request failed: {last_error}")
-
-
-def _read_csv(path: Path) -> list[dict[str, float]]:
-    rows: list[dict[str, float]] = []
-    if not path.exists():
-        return rows
-    with path.open("r", newline="", encoding="utf-8") as fh:
-        for row in csv.DictReader(fh):
-            parsed: dict[str, float] = {}
-            for k, v in row.items():
-                n = _num(v)
-                if n is not None:
-                    parsed[k] = n
-            if parsed:
-                rows.append(parsed)
-    return rows
-
-
 def _write_csv(path: Path, rows: list[dict[str, Any]], fields: list[str]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("w", newline="", encoding="utf-8-sig") as fh:
@@ -122,88 +59,39 @@ def _write_csv(path: Path, rows: list[dict[str, Any]], fields: list[str]) -> Non
             writer.writerow({k: "" if row.get(k) is None else row.get(k, "") for k in fields})
 
 
-def fetch_klines(symbol: str, start_ms: int, end_ms: int, cache_dir: Path,
-                 session: requests.Session, refresh: bool = False,
-                 request_delay: float = 0.08) -> tuple[list[dict[str, float]], dict[str, Any]]:
-    cache = cache_dir / f"{symbol}_15m_{start_ms}_{end_ms}.csv"
-    if cache.exists() and not refresh:
-        return _read_csv(cache), {"cache": True, "requests": 0, "path": str(cache)}
-    rows_by_time: dict[int, dict[str, float]] = {}
-    cursor = start_ms - start_ms % BAR_MS
-    calls = 0
-    while cursor < end_ms:
-        payload = _request_json(session, "/fapi/v1/klines", {
-            "symbol": symbol, "interval": "15m", "startTime": cursor,
-            "endTime": end_ms - 1, "limit": 1500,
-        })
-        parsed = parse_klines(payload)
-        calls += 1
-        if not parsed:
-            break
-        for row in parsed:
-            ts = int(row["time_ms"])
-            if start_ms <= ts and ts + BAR_MS <= end_ms:
-                rows_by_time[ts] = row
-        last_ts = max(int(r["time_ms"]) for r in parsed)
-        next_cursor = last_ts + BAR_MS
-        if next_cursor <= cursor:
-            break
-        cursor = next_cursor
-        if len(parsed) < 1500:
-            break
-        if request_delay:
-            time.sleep(request_delay)
-    rows = [rows_by_time[k] for k in sorted(rows_by_time)]
-    cache_dir.mkdir(parents=True, exist_ok=True)
-    _write_csv(cache, rows, ["time_ms", "open", "high", "low", "close", "volume",
-                             "quote_volume", "trades", "taker_buy_quote"])
-    return rows, {"cache": False, "requests": calls, "path": str(cache)}
+def fetch_mexc_15m(symbol: str, start_ms: int, end_ms: int, cache_dir: Path,
+                   session: requests.Session, refresh: bool = False,
+                   request_delay: float = 0.11) -> tuple[list[dict[str, float]], dict[str, Any]]:
+    """Fetch MEXC 5m futures candles and aggregate only complete 15m bars."""
+    # Reuse the repository's already-tested MEXC downloader and UTC-aligned
+    # aggregator so the research job has the same public-data source as the
+    # existing 365-day backtest.
+    from backtest_365d import aggregate_ohlcv, fetch_mexc_5m
 
-
-def fetch_time_series(symbol: str, endpoint: str, params: dict[str, Any],
-                      time_key: str, start_ms: int, end_ms: int, limit: int,
-                      cache_dir: Path, session: requests.Session, refresh: bool = False,
-                      request_delay: float = 0.06) -> tuple[list[dict[str, float]], dict[str, Any]]:
-    safe_name = endpoint.strip("/").replace("/", "_")
-    cache = cache_dir / f"{symbol}_{safe_name}_{start_ms}_{end_ms}.csv"
-    if cache.exists() and not refresh:
-        return _read_csv(cache), {"cache": True, "requests": 0, "path": str(cache)}
-    result: dict[int, dict[str, float]] = {}
-    cursor = start_ms
-    calls = 0
-    while cursor <= end_ms:
-        query = dict(params)
-        query.update({"symbol": symbol, "startTime": cursor, "endTime": end_ms, "limit": limit})
-        payload = _request_json(session, endpoint, query)
-        calls += 1
-        if not isinstance(payload, list) or not payload:
-            break
-        max_ts = cursor
-        for item in payload:
-            if not isinstance(item, dict):
-                continue
-            ts = _num(item.get(time_key))
-            if ts is None:
-                continue
-            ts_i = int(ts)
-            max_ts = max(max_ts, ts_i)
-            values = {k: v for k, v in item.items() if _num(v) is not None}
-            parsed = {k: float(_num(v)) for k, v in values.items() if _num(v) is not None}
-            parsed[time_key] = float(ts_i)
-            result[ts_i] = parsed
-        if max_ts < cursor or len(payload) < limit:
-            break
-        cursor = max_ts + 1
-        if request_delay:
-            time.sleep(request_delay)
-    rows = [result[k] for k in sorted(result)]
-    fields = sorted({key for row in rows for key in row})
-    if rows:
-        _write_csv(cache, rows, fields)
-    else:
-        cache_dir.mkdir(parents=True, exist_ok=True)
-        _write_csv(cache, [], [time_key])
-    return rows, {"cache": False, "requests": calls, "path": str(cache)}
+    series_5m, info = fetch_mexc_5m(
+        symbol, start_ms // 1000, end_ms // 1000, cache_dir, session,
+        refresh=refresh, request_delay=request_delay,
+    )
+    series_15m = aggregate_ohlcv(series_5m, 3)
+    rows = [
+        {
+            "time_ms": float(row["time"] * 1000),
+            "open": float(row["open"]), "high": float(row["high"]),
+            "low": float(row["low"]), "close": float(row["close"]),
+            "volume": float(row.get("volume", 0.0)),
+            "quote_volume": float(row.get("quote_volume", 0.0)),
+            # MEXC historical OHLCV does not provide taker-buy quote volume.
+            # Do not estimate CVD from candle direction or total volume.
+        }
+        for row in series_15m.rows()
+        if start_ms <= int(row["time"] * 1000)
+        and int(row["time"] * 1000) + BAR_MS <= end_ms
+    ]
+    info = dict(info)
+    info.update({"source": "MEXC public futures 5m aggregated to 15m",
+                 "bars_5m": len(series_5m), "bars_15m": len(rows),
+                 "taker_buy_quote_available": False})
+    return rows, info
 
 
 def _ema(values: list[float], period: int) -> list[float | None]:
@@ -246,7 +134,10 @@ def make_factor_rows(symbol: str, candles: list[dict[str, float]],
     highs = [float(r["high"]) for r in candles]
     lows = [float(r["low"]) for r in candles]
     quote = [max(0.0, float(r.get("quote_volume", 0))) for r in candles]
-    taker_buy = [max(0.0, float(r.get("taker_buy_quote", 0))) for r in candles]
+    has_taker_buy = all("taker_buy_quote" in r and _num(r.get("taker_buy_quote")) is not None
+                        for r in candles)
+    taker_buy = ([max(0.0, float(r["taker_buy_quote"])) for r in candles]
+                 if has_taker_buy else [])
     times = [int(r["time_ms"]) for r in candles]
     ema50 = _ema(closes, 50)
     funding_sorted = sorted(funding_rows, key=lambda x: int(x.get("fundingTime", 0)))
@@ -265,9 +156,10 @@ def make_factor_rows(symbol: str, candles: list[dict[str, float]],
             "timestamp_utc": _utc(ts_ms / 1000), "timestamp_ms": ts_ms,
             "symbol": symbol, "close": close,
         }
-        # Taker CVD proxy: Binance kline taker-buy quote volume minus taker-sell.
+        # CVD is calculated only when the source supplies taker-buy volume.
+        # MEXC historical OHLCV does not, so this vote correctly remains blank.
         cvd_total = _rolling_sum(quote, i, 4)
-        cvd_buy = _rolling_sum(taker_buy, i, 4)
+        cvd_buy = _rolling_sum(taker_buy, i, 4) if has_taker_buy else None
         cvd_ratio = ((2.0 * cvd_buy - cvd_total) / cvd_total
                      if cvd_total and cvd_buy is not None and cvd_total > 0 else None)
         row["value_order_flow_cvd"] = cvd_ratio
@@ -476,7 +368,6 @@ def _load_symbols(args: argparse.Namespace) -> list[str]:
 def run(args: argparse.Namespace) -> int:
     end_ms = (int(time.time() * 1000) // BAR_MS) * BAR_MS
     start_ms = end_ms - args.days * 24 * 60 * 60 * 1000
-    derivatives_start_ms = max(start_ms, end_ms - 30 * 24 * 60 * 60 * 1000)
     symbols = _load_symbols(args)
     if not symbols:
         print("No symbols selected.", file=sys.stderr)
@@ -489,41 +380,23 @@ def run(args: argparse.Namespace) -> int:
     aux: dict[str, dict[str, list[dict[str, float]]]] = {}
     coverage: dict[str, Any] = {}
 
-    print(f"Factor research source: Binance USD-M public futures | {args.days} days | 15m bars")
+    print(f"Factor research source: MEXC public futures OHLCV | {args.days} days | 15m bars")
     print(f"Requested symbols: {', '.join(symbols)}")
     data_start_ms = start_ms - 100 * BAR_MS  # pre-roll for EMA/regime/structure and as-of joins
     for index, symbol in enumerate(symbols, 1):
         try:
-            candles, kinfo = fetch_klines(symbol, data_start_ms, end_ms, cache_dir, session,
-                                          refresh=args.refresh, request_delay=args.request_delay)
+            candles, kinfo = fetch_mexc_15m(symbol, data_start_ms, end_ms, cache_dir, session,
+                                            refresh=args.refresh, request_delay=args.request_delay)
             if not candles:
                 raise RuntimeError("no 15m candles returned")
             datasets[symbol] = candles
             row_aux: dict[str, list[dict[str, float]]] = {"funding": [], "oi": [], "ratio": []}
-            errors: dict[str, str] = {}
-            try:
-                row_aux["funding"], finfo = fetch_time_series(
-                    symbol, "/fapi/v1/fundingRate", {}, "fundingTime", data_start_ms, end_ms,
-                    1000, cache_dir, session, refresh=args.refresh, request_delay=args.request_delay)
-            except Exception as exc:
-                finfo = {"error": f"{type(exc).__name__}: {exc}"}
-                errors["funding"] = finfo["error"]
-            try:
-                row_aux["oi"], oiinfo = fetch_time_series(
-                    symbol, "/futures/data/openInterestHist", {"period": "1h"}, "timestamp",
-                    derivatives_start_ms, end_ms, 500, cache_dir, session,
-                    refresh=args.refresh, request_delay=args.request_delay)
-            except Exception as exc:
-                oiinfo = {"error": f"{type(exc).__name__}: {exc}"}
-                errors["open_interest"] = oiinfo["error"]
-            try:
-                row_aux["ratio"], lsinfo = fetch_time_series(
-                    symbol, "/futures/data/globalLongShortAccountRatio", {"period": "1h"}, "timestamp",
-                    derivatives_start_ms, end_ms, 500, cache_dir, session,
-                    refresh=args.refresh, request_delay=args.request_delay)
-            except Exception as exc:
-                lsinfo = {"error": f"{type(exc).__name__}: {exc}"}
-                errors["long_short_ratio"] = lsinfo["error"]
+            # Do not call other exchange-only historical derivatives endpoints here.
+            # MEXC OHLCV does not contain settled funding, historical OI, or
+            # global long/short account-ratio series. Keep these factors blank.
+            finfo = {"available": False, "reason": "not supplied by this MEXC historical OHLCV feed"}
+            oiinfo = {"available": False, "reason": "not supplied by this MEXC historical OHLCV feed"}
+            lsinfo = {"available": False, "reason": "not supplied by this MEXC historical OHLCV feed"}
             aux[symbol] = row_aux
             expected = max(1, args.days * 24 * 4)
             core_bars = sum(1 for c in candles if start_ms <= int(c["time_ms"]) < end_ms)
@@ -540,7 +413,6 @@ def run(args: argparse.Namespace) -> int:
                 "long_short_ratio_1h_records": len(row_aux["ratio"]),
                 "kline_download": kinfo, "funding_download": finfo,
                 "open_interest_download": oiinfo, "long_short_download": lsinfo,
-                "errors": errors,
             }
             print(f"[{index}/{len(symbols)}] {symbol}: {len(candles):,} bars | "
                   f"funding={len(row_aux['funding'])} | OI={len(row_aux['oi'])} | L/S={len(row_aux['ratio'])}")
@@ -573,12 +445,12 @@ def run(args: argparse.Namespace) -> int:
     if args.days != 30:
         periods.append(("30d", max(start_ms, end_ms - 30 * 24 * 60 * 60 * 1000)))
     factor_meta = {
-        "order_flow_cvd": "۱۵دقیقه؛ پروکسی CVD از حجم خرید تیکر در کندل منهای فروش است، نه تیک‌دیتای کامل.",
+        "order_flow_cvd": "در تاریخچه OHLCV منبع MEXC حجم خرید تیکر موجود نیست؛ رأی خالی می‌ماند و تخمین زده نمی‌شود.",
         "orderbook_imbalance": "داده تاریخی L2/دیپث آرشیو نشده؛ رأی خالی می‌ماند.",
         "liquidity_walls": "دیوارهای نقدینگی تاریخی از دفتر سفارش لحظه‌ای قابل بازسازی نیست؛ رأی خالی می‌ماند.",
-        "open_interest": "تغییر ارزش Open Interest طی ۳ ساعت؛ منبع Binance فقط حدود یک ماه تاریخچه می‌دهد.",
-        "funding_rate": "فاندینگ تسویه‌شده؛ جهت مخالف در آستانه ±0.03٪.",
-        "long_short_ratio": "نسبت حساب‌های لانگ/شورت؛ سیگنال خلاف ازدحام بالای 1.15 یا زیر 0.85؛ تاریخچه حدود ۳۰ روز.",
+        "open_interest": "تاریخچه OI از فید OHLCV انتخاب‌شده در دسترس نیست؛ رأی خالی می‌ماند.",
+        "funding_rate": "تاریخچه فاندینگ تسویه‌شده از فید OHLCV انتخاب‌شده در دسترس نیست؛ رأی خالی می‌ماند.",
+        "long_short_ratio": "تاریخچه نسبت حساب‌های لانگ/شورت از فید OHLCV انتخاب‌شده در دسترس نیست؛ رأی خالی می‌ماند.",
         "liquidations": "تاریخچه عمومی سفارش‌های اجباری فقط پنجره کوتاه دارد؛ برای ۳۰/۳۶۵ روز رأی خالی است.",
         "market_structure": "شکست محدوده ۲۰ کندل قبلی و جاروب/بازپس‌گیری سقف یا کف.",
         "market_regime": "روند/رنج/نوسان بالا با بازده ۲۴ساعته، EMA50 و دامنه کندل‌ها.",
@@ -593,7 +465,7 @@ def run(args: argparse.Namespace) -> int:
         accuracy = evaluate_accuracy(subset, label)
         _write_csv(period_dir / "factor_accuracy.csv", accuracy, list(accuracy[0].keys()) if accuracy else [])
         meta = {
-            "source": "Binance USD-M public futures API (external reference, not KCEX-native)",
+            "source": "MEXC public futures historical OHLCV (external reference, not KCEX-native)",
             "period": label, "start_utc": _utc(period_start / 1000),
             "end_utc": _utc(end_ms / 1000), "bar_interval": "15m",
             "symbols_downloaded": sorted(datasets), "factor_definitions_fa": factor_meta,
@@ -616,10 +488,10 @@ def run(args: argparse.Namespace) -> int:
             "- این دقت جهت‌گیری است، نه نرخ برد معامله و نه سودآوری استراتژی.",
             "",
             "محدودیت پوشش داده:",
-            "- CVD از taker-buy quote volume داخل کندل Binance ساخته می‌شود؛ پروکسی است، نه جریان سفارش کامل.",
-            "- Open Interest و Long/Short در API عمومی فقط حدود ۳۰ روز قابل بازیابی‌اند؛ در بخش قدیمی‌تر سال خالی‌اند.",
+            "- منبع کندل MEXC است؛ داده taker-buy برای CVD در این فید وجود ندارد و رأی CVD خالی می‌ماند.",
+            "- Funding، Open Interest و Long/Short تاریخی از این فید OHLCV در دسترس نیستند و رأی آن‌ها خالی می‌ماند.",
             "- دفتر سفارش تاریخی/دیوار نقدینگی، لیکوییدیشن‌های قدیمی‌تر و آرشیو تاریخی خبر در داده این پروژه وجود ندارد؛ جعل نمی‌شوند.",
-            "- منبع کندل و مشتقات Binance است؛ قیمت و ساختار بازار KCEX/MEXC را دقیقاً نمایندگی نمی‌کند.",
+            "- منبع کندل MEXC است؛ قیمت و ساختار بازار KCEX را دقیقاً نمایندگی نمی‌کند.",
             "- نتیجه مثبت گذشته تضمین‌کننده عملکرد آینده نیست.",
             "",
             "فایل‌ها:", "- factor_votes_*.csv.gz: رأی تمام عوامل در هر کندل و بازده‌های آینده.",

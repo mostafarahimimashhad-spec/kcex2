@@ -633,7 +633,6 @@ class Replay:
         return summary
 
 
-
 def select_indicator_only_limits(ranked_options: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Keep the best ranked option per symbol, then retain selected LIMITs."""
     selected: list[dict[str, Any]] = []
