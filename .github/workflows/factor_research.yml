@@ -1,0 +1,70 @@
+name: KCEX New Factor Research
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "factor_research.py"
+      - "factor_research_symbols.txt"
+      - "requirements.txt"
+      - ".github/workflows/factor_research.yml"
+
+  workflow_dispatch:
+    inputs:
+      days:
+        description: "Historical OHLCV/funding period"
+        required: true
+        default: "365"
+        type: choice
+        options:
+          - "365"
+          - "180"
+          - "90"
+      max_symbols:
+        description: "Maximum symbols (0 = all)"
+        required: true
+        default: "0"
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: kcex-new-factor-research
+  cancel-in-progress: false
+
+jobs:
+  research:
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    env:
+      RESEARCH_DAYS: ${{ github.event.inputs.days || '365' }}
+      RESEARCH_MAX_SYMBOLS: ${{ github.event.inputs.max_symbols || '0' }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+      - name: Setup Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+      - name: Run unit tests
+        run: python -m unittest discover -s tests -v
+      - name: Run new-factor research
+        run: |
+          python factor_research.py \
+            --days "$RESEARCH_DAYS" \
+            --max-symbols "$RESEARCH_MAX_SYMBOLS"
+      - name: Upload factor research results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: kcex-new-factor-research-${{ env.RESEARCH_DAYS }}d
+          path: factor_research_results/
+          if-no-files-found: warn
+          retention-days: 30
