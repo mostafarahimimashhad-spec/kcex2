@@ -28,64 +28,65 @@
   },
   "open_interest": {
     "BTCUSDT": 855500723.0,
-    "ETHUSDT": 55459684.0,
-    "ZECUSDT": 11432365.0,
-    "SOXLUSDT": 37817297.0,
-    "SOLUSDT": 39461835.0,
-    "SKHYNIXSTOCKUSDT": 69827807.0,
-    "XAUUSDT": 97261031.0,
-    "SILVERUSDT": 216495755.0,
-    "MUSTOCKUSDT": 6870094.0,
-    "NVIDIAUSDT": 26140751.0,
-    "XRPUSDT": 82541515.0,
-    "SNDKSTOCKUSDT": 136886841.0,
-    "XAUTUSDT": 55200978.0,
+    "ETHUSDT": 56291452.0,
+    "ZECUSDT": 11880120.0,
+    "SOXLUSDT": 39794825.0,
+    "SOLUSDT": 40238065.0,
+    "SKHYNIXSTOCKUSDT": 18000535.0,
+    "XAUUSDT": 96572840.0,
+    "SILVERUSDT": 196018613.0,
+    "MUSTOCKUSDT": 6941501.0,
+    "NVIDIAUSDT": 26955810.0,
+    "XRPUSDT": 84242466.0,
+    "SNDKSTOCKUSDT": 76099877.0,
+    "XAUTUSDT": 51001930.0,
     "ZETAUSDT": 8894592.0,
-    "SOXSUSDT": 130039.0,
-    "USOILUSDT": 35648186.0,
-    "ANTHROPICUSDT": 458373818.0,
-    "UKOILUSDT": 52059672.0,
-    "SKHYSTOCKUSDT": 5827101.0,
-    "TESLAUSDT": 2054374.0,
-    "SPCXSTOCKUSDT": 8883161.0,
-    "NEARUSDT": 8740613.0,
-    "SNXXUSDT": 1693384.0,
-    "INTCSTOCKUSDT": 15204966.0,
-    "STRKUSDT": 133271418.0,
-    "CRCLSTOCKUSDT": 24666068.0,
-    "WLDUSDT": 45825892.0,
-    "SAMSUNGSTOCKUSDT": 2240063.0,
+    "SOXSUSDT": 183792.0,
+    "USOILUSDT": 35307692.0,
+    "ANTHROPICUSDT": 462623161.0,
+    "UKOILUSDT": 63935375.0,
+    "SKHYSTOCKUSDT": 5270748.0,
+    "TESLAUSDT": 2018695.0,
+    "SPCXSTOCKUSDT": 8885240.0,
+    "NEARUSDT": 8225637.0,
+    "SNXXUSDT": 1630426.0,
+    "INTCSTOCKUSDT": 15541967.0,
+    "STRKUSDT": 150625468.0,
+    "CRCLSTOCKUSDT": 19276621.0,
+    "WLDUSDT": 57090957.0,
+    "SAMSUNGSTOCKUSDT": 1919680.0,
     "SPYUSDT": 13815564.0,
-    "KORUUSDT": 190577884.0,
-    "HYPEUSDT": 6526380.0,
-    "PEPEUSDT": 628838.0,
-    "DOGEUSDT": 4586407.0,
-    "LINKUSDT": 21655172.0,
+    "KORUUSDT": 344048726.0,
+    "HYPEUSDT": 6653185.0,
+    "PEPEUSDT": 606431.0,
+    "DOGEUSDT": 4220307.0,
+    "LINKUSDT": 20400632.0,
     "BLESSUSDT": 88388972.0,
-    "EWYUSDT": 1479100.0,
-    "GOOGLSTOCKUSDT": 2837548.0,
-    "AVGOSTOCKUSDT": 1304926.0,
-    "ENAUSDT": 15648920.0,
+    "EWYUSDT": 1684809.0,
+    "GOOGLSTOCKUSDT": 2822673.0,
+    "AVGOSTOCKUSDT": 1835827.0,
+    "ENAUSDT": 15129366.0,
     "RIVERUSDT": 37168110.0,
     "ARBUSDT": 57223264.0,
-    "MSTRSTOCKUSDT": 12716431.0,
-    "SUIUSDT": 75025916.0,
-    "MUUUSDT": 539463554.0,
-    "QQQSTOCKUSDT": 1879836.0,
-    "NBISSTOCKUSDT": 6351569.0,
-    "TAOUSDT": 22643614.0,
-    "EDENUSDT": 25306883.0,
-    "XLMUSDT": 5561080.0,
-    "NAS100USDT": 76720868.0,
+    "MSTRSTOCKUSDT": 10051727.0,
+    "SUIUSDT": 77124397.0,
+    "MUUUSDT": 677787411.0,
+    "QQQSTOCKUSDT": 1487696.0,
+    "NBISSTOCKUSDT": 6349273.0,
+    "TAOUSDT": 22550353.0,
+    "EDENUSDT": 30149028.0,
+    "XLMUSDT": 5673556.0,
+    "NAS100USDT": 74325153.0,
     "ADAUSDT": 164697246.0,
     "AAVEUSDT": 6748707.0,
-    "ALUMINUMUSDT": 6033580.0,
-    "TSMSTOCKUSDT": 586908.0,
-    "DRAMUSDT": 7076678.0,
-    "UVXYUSDT": 1360513.0,
-    "INJUSDT": 2074177.0,
-    "QNTUSDT": 3665263.0,
-    "SPX500USDT": 43396234.0
+    "ALUMINUMUSDT": 2309083.0,
+    "TSMSTOCKUSDT": 585963.0,
+    "DRAMUSDT": 5641412.0,
+    "UVXYUSDT": 1075151.0,
+    "INJUSDT": 2007887.0,
+    "QNTUSDT": 3821797.0,
+    "SPX500USDT": 42893025.0,
+    "BNBUSDT": 5740182.0
   },
   "tracked_signals": {
     "CRCLSTOCKUSDT:LONG:1796759469709": {
@@ -228,8 +229,8 @@
   },
   "active_batch_id": null,
   "schema_version": 4,
-  "last_scan_at": 1796899446.0488145,
-  "updated_at": 1796899499,
+  "last_scan_at": 1796904837.2818453,
+  "updated_at": 1796904892,
   "sl_lock": {
     "CRCLSTOCKUSDT": 1796771348.6921434,
     "AVGOSTOCKUSDT": 1796821782.5725527,
@@ -237,8 +238,89 @@
   },
   "pause_until": 0.0,
   "news_intelligence": {
-    "fetched_at": 1796899070.6005304,
+    "fetched_at": 1796904851.8601,
     "items": [
+      {
+        "source": "Cointelegraph",
+        "category": "news",
+        "trust": 0.72,
+        "title": "US bill targets anonymous access to foreign AI hacking tools",
+        "summary": "The bipartisan bill would require platforms such as GitHub and Hugging Face to identify users accessing certain AI tools developed by foreign adversaries.",
+        "url": "https://cointelegraph.com/news/us-bipartisan-trace-act-targets-anonymous-access-ai-hacking-tools?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
+        "published_at": 1796904400.0
+      },
+      {
+        "source": "CoinDesk",
+        "category": "news",
+        "trust": 0.78,
+        "title": "Dormant bitcoin address moves $28 million after 15 years",
+        "summary": "",
+        "url": "https://www.coindesk.com/markets/2026/12/10/dormant-bitcoin-address-moves-usd28-million-after-15-years",
+        "published_at": 1796903301.0
+      },
+      {
+        "source": "Decrypt",
+        "category": "news",
+        "trust": 0.7,
+        "title": "EU Strikes Deal to Create Digital Euro, Ban 'No Cash' Signs",
+        "summary": "EU lawmakers and member states have agreed on rules for a central bank digital currency, with the ECB expected to run a pilot in 2027.",
+        "url": "https://decrypt.co/384930/eu-strikes-deal-to-create-digital-euro-ban-no-cash-signs",
+        "published_at": 1796902917.0
+      },
+      {
+        "source": "Cointelegraph",
+        "category": "news",
+        "trust": 0.72,
+        "title": "Bitcoin loses $50K as ‘all hawkish’ Fed meeting weighs on stock futures",
+        "summary": "Bitcoin faced renewed selling pressure near its realized price and risks a record streak of 10 consecutive weekly losses if it closes below $46,400.",
+        "url": "https://cointelegraph.com/markets/bitcoin-loses-50k-all-hawkish-fed-meeting-stock-futures?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
+        "published_at": 1796902456.0
+      },
+      {
+        "source": "CoinDesk",
+        "category": "news",
+        "trust": 0.78,
+        "title": "Optimism developer OP Labs lays off roughly half its workforce, engineer says",
+        "summary": "",
+        "url": "https://www.coindesk.com/business/2026/12/10/optimism-developer-op-labs-lays-off-roughly-half-its-workforce-engineer-says",
+        "published_at": 1796902216.0
+      },
+      {
+        "source": "CoinDesk",
+        "category": "news",
+        "trust": 0.78,
+        "title": "Nvidia cuts Jensen Huang’s salary to $1 and warns of ‘material’ export-control fines",
+        "summary": "",
+        "url": "https://www.coindesk.com/markets/2026/12/10/nvidia-cuts-jensen-huang-s-salary-to-usd1-and-warns-of-material-export-control-fines",
+        "published_at": 1796901470.0
+      },
+      {
+        "source": "Cointelegraph",
+        "category": "news",
+        "trust": 0.72,
+        "title": "Wall Street’s longer trading hours won’t erase crypto’s edge: Analysts",
+        "summary": "Bitwise and CoinShares analysts say longer US stock trading hours cannot match crypto’s settlement speeds, weekend access and onchain liquidity.",
+        "url": "https://cointelegraph.com/news/wall-street-overnight-trading-vs-crypto?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
+        "published_at": 1796901075.0
+      },
+      {
+        "source": "CoinDesk",
+        "category": "news",
+        "trust": 0.78,
+        "title": "Coinbase, PayPal among crypto firms pledging to publish quantum security roadmaps",
+        "summary": "",
+        "url": "https://www.coindesk.com/business/2026/12/10/coinbase-paypal-among-crypto-firms-pledging-to-publish-quantum-security-roadmaps",
+        "published_at": 1796900206.0
+      },
+      {
+        "source": "Decrypt",
+        "category": "news",
+        "trust": 0.7,
+        "title": "Nvidia Cuts Jensen Huang's Pay to $1, Warns of Possible 'Material' Fines Over Taiwan Deliveries",
+        "summary": "Nvidia's delayed quarterly filing reveals a grand jury subpoena over Megaspeed and a review of chip deliveries to a Taiwanese customer.",
+        "url": "https://decrypt.co/384927/nvidia-cuts-jensen-huangs-pay-to-1-warns-of-material-fines-over-taiwan-deliveries",
+        "published_at": 1796899166.0
+      },
       {
         "source": "Cointelegraph",
         "category": "news",
@@ -261,7 +343,7 @@
         "source": "CoinDesk",
         "category": "news",
         "trust": 0.78,
-        "title": "Live updates: Bitcoin slips under $48,000 as traders brace for CPI after Fed hike",
+        "title": "Live updates: U.S. spot bitcoin ETFs attract $803 million over three days",
         "summary": "",
         "url": "https://www.coindesk.com/business/2026/12/10/live-updates-bitcoin-slips-under-usd48-000-as-traders-brace-for-cpi-after-fed-hike",
         "published_at": 1796896359.0
@@ -306,7 +388,7 @@
         "source": "CoinDesk",
         "category": "news",
         "trust": 0.78,
-        "title": "Bitcoin falls back to $49,000 ahead of U.S. CPI inflation report",
+        "title": "Bitcoin falls below $48,000 ahead of U.S. CPI inflation report",
         "summary": "",
         "url": "https://www.coindesk.com/markets/2026/12/10/bitcoin-falls-back-to-usd49-000-ahead-of-u-s-cpi-inflation-report",
         "published_at": 1796878137.0
@@ -717,15 +799,6 @@
         "published_at": 1796817249.0
       },
       {
-        "source": "CoinDesk",
-        "category": "news",
-        "trust": 0.78,
-        "title": "Bitcoin institutions unlikely to lead quantum-related coin freeze, says privacy expert",
-        "summary": "",
-        "url": "https://www.coindesk.com/markets/2026/12/09/bitcoin-institutions-unlikely-to-lead-quantum-related-coin-freeze-says-privacy-expert",
-        "published_at": 1796814562.0
-      },
-      {
         "source": "Cointelegraph",
         "category": "news",
         "trust": 0.72,
@@ -742,24 +815,6 @@
         "summary": "Hyperliquid generated a record $39 million in weekly fees despite a broader crypto market sell-off that dragged its native HYPE token down nearly 10% over seven days.",
         "url": "https://cointelegraph.com/news/hyperliquid-fees-record-hype-price-decline?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
         "published_at": 1796813463.0
-      },
-      {
-        "source": "CoinDesk",
-        "category": "news",
-        "trust": 0.78,
-        "title": "Bitcoin 'implied volatility' cools after a panic spike to 170%",
-        "summary": "",
-        "url": "https://www.coindesk.com/markets/2026/12/09/bitcoin-implied-volatility-retreats-from-a-panic-spike-to-170",
-        "published_at": 1796811675.0
-      },
-      {
-        "source": "CoinDesk",
-        "category": "news",
-        "trust": 0.78,
-        "title": "Fed is about to make a big mistake, experts say",
-        "summary": "",
-        "url": "https://www.coindesk.com/markets/2026/12/09/fed-is-about-to-make-a-big-mistake-experts-say-bitcoin-tops-usd48-000",
-        "published_at": 1796811549.0
       },
       {
         "source": "Cointelegraph",
@@ -798,15 +853,6 @@
         "published_at": 1796804400.0
       },
       {
-        "source": "CoinDesk",
-        "category": "news",
-        "trust": 0.78,
-        "title": "XRP Ledger catches a flaw that could have charged borrowers twice before lending launch",
-        "summary": "",
-        "url": "https://www.coindesk.com/tech/2026/12/09/xrp-ledger-catches-a-flaw-that-could-have-charged-borrowers-twice-before-lending-launch",
-        "published_at": 1796803661.0
-      },
-      {
         "source": "Cointelegraph",
         "category": "news",
         "trust": 0.72,
@@ -843,15 +889,6 @@
         "published_at": 1796774400.0
       },
       {
-        "source": "Cointelegraph",
-        "category": "news",
-        "trust": 0.72,
-        "title": "GameStop empties Bitcoin holdings less than 18 months after first buy",
-        "summary": "GameStop CEO Ryan Cohen previously described Bitcoin as a hedge against inflation and global money printing.",
-        "url": "https://cointelegraph.com/news/gamestop-empties-bitcoin-holdings-less-than-18-months-after-first-buy?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
-        "published_at": 1796772903.0
-      },
-      {
         "source": "Decrypt",
         "category": "news",
         "trust": 0.7,
@@ -859,15 +896,6 @@
         "summary": "Matthew Prince reignited the debate over Bitcoin’s cryptographic security, drawing criticism from industry figures over his vague warnings and prompting a Community Note questioning the evidence behind his latest claim.",
         "url": "https://decrypt.co/384853/cloudflare-ceo-bitcoin-quantum-warning-backlash",
         "published_at": 1796766363.0
-      },
-      {
-        "source": "Cointelegraph",
-        "category": "news",
-        "trust": 0.72,
-        "title": "Nexo eyes 2 crypto exchange deals before year-end as funding tightens",
-        "summary": "The crypto lender is looking to buy businesses with established users and infrastructure as Bitcoin’s downturn squeezes the industry.",
-        "url": "https://cointelegraph.com/news/nexo-two-crypto-exchange-deals-year-end-2026-funding-tightens?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
-        "published_at": 1796764753.0
       },
       {
         "source": "Decrypt",
@@ -886,15 +914,6 @@
         "summary": "Google’s latest image model introduces editable layers, precise color and typography controls, and more as the AI image generation race shifts toward professional design and editing.",
         "url": "https://decrypt.co/384843/google-launches-nano-banana-3-openai-photoshop",
         "published_at": 1796759163.0
-      },
-      {
-        "source": "Cointelegraph",
-        "category": "news",
-        "trust": 0.72,
-        "title": "Tether plans stake in Ethena Labs to widen its DeFi reach",
-        "summary": "Ethena will launch a USDT lending business in early 2027 and expand its use of Tether’s gold-backed token in strategies supporting USDe.",
-        "url": "https://cointelegraph.com/news/tether-invest-ethena-labs-widen-defi-stablecoin?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
-        "published_at": 1796758584.0
       },
       {
         "source": "Decrypt",
@@ -1066,24 +1085,6 @@
         "summary": "Bitmine Chairman Tom Lee dismissed the quantum- and AI-driven crash as a \"fire, ready, aim\" reaction, citing Anthropic and OpenAI's assurance that their findings don't affect post-quantum standards.",
         "url": "https://decrypt.co/384712/fire-ready-aim-tom-lee-buys-ethereum-dip-quantum-crash",
         "published_at": 1796660706.0
-      },
-      {
-        "source": "Decrypt",
-        "category": "news",
-        "trust": 0.7,
-        "title": "Morning Minute: The NSA Wants Clearances for AI Cryptography Research",
-        "summary": "Crypto prices fell off a cliff on Friday, largely due to the “cryptography is cracked” rumor mill. Now the NSA is stepping in...",
-        "url": "https://decrypt.co/384674/morning-minute-the-nsa-wants-clearances-for-ai-cryptography-research",
-        "published_at": 1796654222.0
-      },
-      {
-        "source": "Decrypt",
-        "category": "news",
-        "trust": 0.7,
-        "title": "Strategy Buys $24M in Bitcoin, Says the 'Fear Is Louder Than the Threat'",
-        "summary": "Michael Saylor's firm also repurchased $293 million of its STRC preferred stock, as rival Bitcoin treasury firms take a more defensive stance.",
-        "url": "https://decrypt.co/384675/strategy-buys-24m-in-bitcoin-says-the-fear-is-louder-than-the-threat",
-        "published_at": 1796651501.0
       }
     ],
     "fear_greed": {
@@ -1094,8 +1095,8 @@
     "source_errors": [
       "Coinbase Blog:HTTPError",
       "Solana News:HTTPError",
-      "Reddit CryptoCurrency:HTTPError",
       "Reddit Ethereum:HTTPError",
+      "Reddit CryptoCurrency:HTTPError",
       "Reddit Bitcoin:HTTPError"
     ],
     "feed_count": 9,
