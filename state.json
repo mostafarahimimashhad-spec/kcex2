@@ -36,16 +36,16 @@
   },
   "open_interest": {
     "BTCUSDT": 855500723.0,
-    "ETHUSDT": 64603014.0,
-    "ZECUSDT": 12328330.0,
-    "SOXLUSDT": 44831640.0,
-    "SOLUSDT": 39145512.0,
+    "ETHUSDT": 65790396.0,
+    "ZECUSDT": 13092653.0,
+    "SOXLUSDT": 46002747.0,
+    "SOLUSDT": 38489395.0,
     "SKHYNIXSTOCKUSDT": 6256978.0,
-    "XAUUSDT": 107096122.0,
+    "XAUUSDT": 107094050.0,
     "SILVERUSDT": 190547301.0,
-    "MUSTOCKUSDT": 4903493.0,
-    "NVIDIAUSDT": 33616275.0,
-    "XRPUSDT": 91738318.0,
+    "MUSTOCKUSDT": 4891320.0,
+    "NVIDIAUSDT": 33463514.0,
+    "XRPUSDT": 92510383.0,
     "SNDKSTOCKUSDT": 49961786.0,
     "XAUTUSDT": 43974595.0,
     "ZETAUSDT": 8894592.0,
@@ -56,32 +56,32 @@
     "SKHYSTOCKUSDT": 5600560.0,
     "TESLAUSDT": 2120720.0,
     "SPCXSTOCKUSDT": 7885815.0,
-    "NEARUSDT": 11380355.0,
+    "NEARUSDT": 11179133.0,
     "SNXXUSDT": 1906177.0,
     "INTCSTOCKUSDT": 14395962.0,
     "STRKUSDT": 161642425.0,
-    "CRCLSTOCKUSDT": 20254276.0,
-    "WLDUSDT": 174470289.0,
+    "CRCLSTOCKUSDT": 21174930.0,
+    "WLDUSDT": 175220584.0,
     "SAMSUNGSTOCKUSDT": 1694105.0,
     "SPYUSDT": 20164368.0,
     "KORUUSDT": 172990314.0,
-    "HYPEUSDT": 7281358.0,
-    "PEPEUSDT": 854056.0,
-    "DOGEUSDT": 3871812.0,
-    "LINKUSDT": 24757264.0,
+    "HYPEUSDT": 6933395.0,
+    "PEPEUSDT": 847595.0,
+    "DOGEUSDT": 3905412.0,
+    "LINKUSDT": 24741836.0,
     "BLESSUSDT": 88388972.0,
     "EWYUSDT": 1485386.0,
     "GOOGLSTOCKUSDT": 2948358.0,
     "AVGOSTOCKUSDT": 1299032.0,
     "ENAUSDT": 15449413.0,
-    "RIVERUSDT": 36382150.0,
+    "RIVERUSDT": 34824034.0,
     "ARBUSDT": 57223264.0,
     "MSTRSTOCKUSDT": 10440934.0,
-    "SUIUSDT": 78697570.0,
+    "SUIUSDT": 79265459.0,
     "MUUUSDT": 357898324.0,
     "QQQSTOCKUSDT": 2879723.0,
     "NBISSTOCKUSDT": 6781579.0,
-    "TAOUSDT": 23176307.0,
+    "TAOUSDT": 22888306.0,
     "EDENUSDT": 15668030.0,
     "XLMUSDT": 6137719.0,
     "NAS100USDT": 72656822.0,
@@ -92,19 +92,19 @@
     "DRAMUSDT": 7555184.0,
     "UVXYUSDT": 1134455.0,
     "INJUSDT": 1834259.0,
-    "QNTUSDT": 5624514.0,
+    "QNTUSDT": 5770156.0,
     "SPX500USDT": 37688952.0,
     "BNBUSDT": 5623415.0,
     "AMDSTOCKUSDT": 1222025.0,
     "MRNASTOCKUSDT": 55479403.0,
-    "BTWUSDT": 22512.0,
+    "BTWUSDT": 22456.0,
     "US30USDT": 21147896.0,
     "TQQQUSDT": 2946209.0,
-    "EVAAUSDT": 133510818.0,
-    "POWERUSDT": 68123195.0,
+    "EVAAUSDT": 145327140.0,
+    "POWERUSDT": 68104232.0,
     "ATUSDT": 14583632.0,
     "LTCUSDT": 56147931.0,
-    "UNIUSDT": 32394887.0
+    "UNIUSDT": 32440513.0
   },
   "tracked_signals": {
     "CRCLSTOCKUSDT:LONG:1796759469709": {
@@ -453,8 +453,8 @@
   },
   "active_batch_id": null,
   "schema_version": 4,
-  "last_scan_at": 1797183136.6938896,
-  "updated_at": 1797183172,
+  "last_scan_at": 1797186591.0129428,
+  "updated_at": 1797186625,
   "sl_lock": {
     "CRCLSTOCKUSDT": 1796771348.6921434,
     "AVGOSTOCKUSDT": 1796821782.5725527,
@@ -462,8 +462,26 @@
   },
   "pause_until": 0.0,
   "news_intelligence": {
-    "fetched_at": 1797183152.129552,
+    "fetched_at": 1797186606.0772402,
     "items": [
+      {
+        "source": "CoinDesk",
+        "category": "news",
+        "trust": 0.78,
+        "title": "Blockchain-based bank N3XT bets on full-reserve banking as AI threatens to speed up bank runs",
+        "summary": "",
+        "url": "https://www.coindesk.com/business/2026/12/13/blockchain-based-bank-n3xt-bets-on-full-reserve-banking-as-ai-threatens-to-speed-up-bank-runs",
+        "published_at": 1797184569.0
+      },
+      {
+        "source": "CoinDesk",
+        "category": "news",
+        "trust": 0.78,
+        "title": "Bitcoin’s security scare raises a question for Wall Street’s tokenized stocks",
+        "summary": "",
+        "url": "https://www.coindesk.com/tokenization/2026/12/13/bitcoin-s-security-scare-raises-a-question-for-wall-street-s-tokenized-stocks",
+        "published_at": 1797183131.0
+      },
       {
         "source": "CoinDesk",
         "category": "news",
@@ -915,15 +933,6 @@
         "published_at": 1796965754.0
       },
       {
-        "source": "CoinDesk",
-        "category": "news",
-        "trust": 0.78,
-        "title": "Bitcoin users warned to move funds from older Ledger wallets after reports of stolen coins",
-        "summary": "",
-        "url": "https://www.coindesk.com/tech/2026/12/11/bitcoin-users-warned-to-move-funds-from-older-ledger-wallets-after-reports-of-stolen-coins",
-        "published_at": 1796965726.0
-      },
-      {
         "source": "Cointelegraph",
         "category": "news",
         "trust": 0.72,
@@ -958,15 +967,6 @@
         "summary": "Satflow co-founder Robert Clarke said he has helped several users over the past few days whose Taproot addresses were emptied.",
         "url": "https://cointelegraph.com/news/outdated-ledger-users-warned-of-possible-bitcoin-taproot-security-flaw?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
         "published_at": 1796947907.0
-      },
-      {
-        "source": "CoinDesk",
-        "category": "news",
-        "trust": 0.78,
-        "title": "Bessent's U.S. financial-stability council boosts AI, sees government itself as top threat",
-        "summary": "",
-        "url": "https://www.coindesk.com/policy/2026/12/10/bessent-s-u-s-financial-stability-council-boosts-ai-sees-government-itself-as-top-threat",
-        "published_at": 1796945381.0
       },
       {
         "source": "Cointelegraph",
@@ -1057,24 +1057,6 @@
         "summary": "The retiring \"Bitcoin Senator\" Cynthia Lummis wants to stop a single asset manager from deciding which coins ETF holders keep if a quantum-driven fork splits Bitcoin—but she's nearly out of time to pass it.",
         "url": "https://decrypt.co/384971/bitcoin-senator-final-crypto-bill-quantum-fork-threat",
         "published_at": 1796927764.0
-      },
-      {
-        "source": "Cointelegraph",
-        "category": "news",
-        "trust": 0.72,
-        "title": "Nasdaq steps up tokenization push with plans for 2027 stock trading venue",
-        "summary": "The proposed venue would allow publicly traded companies to control whether and how their shares are tokenized while preserving investors’ shareholder rights.",
-        "url": "https://cointelegraph.com/news/nasdaq-tokenization-plans-q2-2027-stock-trading-venue?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
-        "published_at": 1796925401.0
-      },
-      {
-        "source": "Decrypt",
-        "category": "news",
-        "trust": 0.7,
-        "title": "Bitcoin Falls Below $48,000 as Sticky US Inflation Rattles Global Markets",
-        "summary": "Bitcoin, stocks, and other risk assets fell Thursday as November's inflation figures reinforced expectations that the Federal Reserve will continue raising interest rates in 2027, despite some relief at the pump.",
-        "url": "https://decrypt.co/384952/bitcoin-price-below-48000-sticky-us-inflation",
-        "published_at": 1796924790.0
       }
     ],
     "fear_greed": {
@@ -1083,14 +1065,14 @@
       "timestamp": 1797120000
     },
     "source_errors": [
-      "Coinbase Blog:HTTPError",
-      "Solana News:HTTPError",
-      "Reddit Bitcoin:HTTPError",
       "Reddit CryptoCurrency:HTTPError",
-      "Reddit Ethereum:HTTPError"
+      "Coinbase Blog:HTTPError",
+      "Reddit Bitcoin:HTTPError",
+      "Reddit Ethereum:HTTPError",
+      "Solana News:HTTPError"
     ],
     "feed_count": 9,
-    "headline_count": 68
+    "headline_count": 66
   },
   "last_signal_or_heartbeat_at": 1797183171.9049816,
   "loss_streak": 0,
