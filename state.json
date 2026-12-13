@@ -36,16 +36,16 @@
   },
   "open_interest": {
     "BTCUSDT": 855500723.0,
-    "ETHUSDT": 62508754.0,
-    "ZECUSDT": 13464465.0,
-    "SOXLUSDT": 51895949.0,
-    "SOLUSDT": 39278281.0,
+    "ETHUSDT": 62811098.0,
+    "ZECUSDT": 13234109.0,
+    "SOXLUSDT": 50563933.0,
+    "SOLUSDT": 38321150.0,
     "SKHYNIXSTOCKUSDT": 6256978.0,
-    "XAUUSDT": 119143983.0,
-    "SILVERUSDT": 190547301.0,
-    "MUSTOCKUSDT": 4935399.0,
-    "NVIDIAUSDT": 33817819.0,
-    "XRPUSDT": 88441276.0,
+    "XAUUSDT": 113930131.0,
+    "SILVERUSDT": 190847202.0,
+    "MUSTOCKUSDT": 4958534.0,
+    "NVIDIAUSDT": 34250559.0,
+    "XRPUSDT": 85506869.0,
     "SNDKSTOCKUSDT": 49961786.0,
     "XAUTUSDT": 43974595.0,
     "ZETAUSDT": 8894592.0,
@@ -56,32 +56,32 @@
     "SKHYSTOCKUSDT": 5600560.0,
     "TESLAUSDT": 2120720.0,
     "SPCXSTOCKUSDT": 7885815.0,
-    "NEARUSDT": 11461457.0,
+    "NEARUSDT": 11610326.0,
     "SNXXUSDT": 1906177.0,
     "INTCSTOCKUSDT": 14395962.0,
     "STRKUSDT": 161642425.0,
-    "CRCLSTOCKUSDT": 21656894.0,
-    "WLDUSDT": 175355222.0,
+    "CRCLSTOCKUSDT": 21810369.0,
+    "WLDUSDT": 175417417.0,
     "SAMSUNGSTOCKUSDT": 1694105.0,
     "SPYUSDT": 20164368.0,
     "KORUUSDT": 172990314.0,
-    "HYPEUSDT": 6647284.0,
-    "PEPEUSDT": 808577.0,
-    "DOGEUSDT": 3941413.0,
-    "LINKUSDT": 25232718.0,
+    "HYPEUSDT": 6558230.0,
+    "PEPEUSDT": 823410.0,
+    "DOGEUSDT": 3818920.0,
+    "LINKUSDT": 25114341.0,
     "BLESSUSDT": 88388972.0,
     "EWYUSDT": 1485386.0,
     "GOOGLSTOCKUSDT": 2948358.0,
     "AVGOSTOCKUSDT": 1299032.0,
     "ENAUSDT": 15449413.0,
-    "RIVERUSDT": 32000787.0,
+    "RIVERUSDT": 32969111.0,
     "ARBUSDT": 57223264.0,
     "MSTRSTOCKUSDT": 10440934.0,
-    "SUIUSDT": 80035613.0,
+    "SUIUSDT": 78232322.0,
     "MUUUSDT": 357898324.0,
     "QQQSTOCKUSDT": 2879723.0,
     "NBISSTOCKUSDT": 6781579.0,
-    "TAOUSDT": 23195620.0,
+    "TAOUSDT": 22782263.0,
     "EDENUSDT": 15668030.0,
     "XLMUSDT": 6137719.0,
     "NAS100USDT": 72656822.0,
@@ -92,19 +92,19 @@
     "DRAMUSDT": 7555184.0,
     "UVXYUSDT": 1134455.0,
     "INJUSDT": 1834259.0,
-    "QNTUSDT": 5965638.0,
+    "QNTUSDT": 6002899.0,
     "SPX500USDT": 37688952.0,
     "BNBUSDT": 5623415.0,
     "AMDSTOCKUSDT": 1222025.0,
     "MRNASTOCKUSDT": 55479403.0,
-    "BTWUSDT": 23765.0,
+    "BTWUSDT": 23751.0,
     "US30USDT": 21147896.0,
     "TQQQUSDT": 2946209.0,
-    "EVAAUSDT": 133792169.0,
-    "POWERUSDT": 68220523.0,
+    "EVAAUSDT": 133624939.0,
+    "POWERUSDT": 68492998.0,
     "ATUSDT": 14583632.0,
     "LTCUSDT": 56147931.0,
-    "UNIUSDT": 34717067.0
+    "UNIUSDT": 34427603.0
   },
   "tracked_signals": {
     "CRCLSTOCKUSDT:LONG:1796759469709": {
@@ -453,8 +453,8 @@
   },
   "active_batch_id": null,
   "schema_version": 4,
-  "last_scan_at": 1797194674.5484948,
-  "updated_at": 1797194709,
+  "last_scan_at": 1797198533.4705672,
+  "updated_at": 1797198574,
   "sl_lock": {
     "CRCLSTOCKUSDT": 1796771348.6921434,
     "AVGOSTOCKUSDT": 1796821782.5725527,
@@ -462,7 +462,7 @@
   },
   "pause_until": 0.0,
   "news_intelligence": {
-    "fetched_at": 1797194689.5147324,
+    "fetched_at": 1797198554.6501358,
     "items": [
       {
         "source": "CoinDesk",
@@ -508,15 +508,6 @@
         "summary": "",
         "url": "https://www.coindesk.com/tech/2026/12/13/ethereum-s-25-day-staking-wait-has-flipped-from-getting-in-to-getting-out",
         "published_at": 1797175782.0
-      },
-      {
-        "source": "Decrypt",
-        "category": "news",
-        "trust": 0.7,
-        "title": "What Are Hash-Based Signatures? Crypto's Back-to-Basics Quantum Fix",
-        "summary": "Hash-based signatures rely only on hash functions to resist quantum attacks. Zcash, Ethereum and Bitcoin developers all want to use them.",
-        "url": "https://decrypt.co/resources/what-are-hash-based-signatures-cryptos-back-to-basics-quantum-fix",
-        "published_at": 1797174063.0
       },
       {
         "source": "Cointelegraph",
@@ -589,15 +580,6 @@
         "summary": "",
         "url": "https://www.coindesk.com/business/2026/12/12/australian-crypto-app-bamboo-freezes-withdrawals-leaving-usd18-5-million-of-customer-funds-in-limbo",
         "published_at": 1797094548.0
-      },
-      {
-        "source": "Decrypt",
-        "category": "news",
-        "trust": 0.7,
-        "title": "How AI Is Hunting Bugs in Crypto Code and Cryptography",
-        "summary": "AI models are finding bugs in crypto code and cryptography, a boon for auditors that could also help attackers find weaknesses first.",
-        "url": "https://decrypt.co/resources/how-ai-is-hunting-bugs-in-crypto-code-and-cryptography",
-        "published_at": 1797087663.0
       },
       {
         "source": "CoinDesk",
@@ -735,15 +717,6 @@
         "published_at": 1797002673.0
       },
       {
-        "source": "Decrypt",
-        "category": "news",
-        "trust": 0.7,
-        "title": "Bitcoin Slides Under $46K as Dollar Strength and Fed Rate Hikes Weigh on Crypto",
-        "summary": "Bitcoin fell further Friday as the dollar neared resistance, with CoinShares saying quantum fears may have deepened the crypto selloff.",
-        "url": "https://decrypt.co/385009/bitcoin-slides-under-46k-as-dollar-strength-and-fed-rate-hikes-weigh-on-crypto",
-        "published_at": 1797001417.0
-      },
-      {
         "source": "CoinDesk",
         "category": "news",
         "trust": 0.78,
@@ -751,24 +724,6 @@
         "summary": "",
         "url": "https://www.coindesk.com/opinion/2026/12/11/reports-of-bitcoin-s-death-have-always-been-greatly-exaggerated",
         "published_at": 1797000341.0
-      },
-      {
-        "source": "Decrypt",
-        "category": "news",
-        "trust": 0.7,
-        "title": "'I Don't Think He Should Be CEO': Lawmakers Rebuke Jensen Huang After Classified Hearing",
-        "summary": "Lawmakers said they left Huang's closed-door hearing more concerned, as Nvidia pledged to keep ownership of AI systems it supplies overseas.",
-        "url": "https://decrypt.co/385006/i-dont-think-he-should-be-ceo-lawmakers-rebuke-jensen-huang-after-classified-hearing",
-        "published_at": 1796997750.0
-      },
-      {
-        "source": "Decrypt",
-        "category": "news",
-        "trust": 0.7,
-        "title": "Morning Minute: Crypto’s Race to Post-Quantum Accelerates",
-        "summary": "Coinbase shared new details on its post-quantum plans, and Ethereum devs are sacrificing roadmap features to push post-quantum faster.",
-        "url": "https://decrypt.co/385003/morning-minute-cryptos-race-to-post-quantum-accelerates",
-        "published_at": 1796996024.0
       },
       {
         "source": "Cointelegraph",
@@ -789,15 +744,6 @@
         "published_at": 1796992891.0
       },
       {
-        "source": "Decrypt",
-        "category": "news",
-        "trust": 0.7,
-        "title": "Zcash Activates Quantum-Resistant Signatures on Testnet as Mainnet Upgrade Nears",
-        "summary": "Zcash's NU8 upgrade brings hash-based Bonsai addresses and freezes new deposits into its older Sapling pool, with no mainnet date yet set.",
-        "url": "https://decrypt.co/385001/zcash-activates-quantum-resistant-signatures-on-testnet-as-mainnet-upgrade-nears",
-        "published_at": 1796992669.0
-      },
-      {
         "source": "CoinDesk",
         "category": "news",
         "trust": 0.78,
@@ -814,15 +760,6 @@
         "summary": "Ledger faces questions over its November security update after publicly acknowledging a Bitcoin Taproot vulnerability following reports of stolen funds.",
         "url": "https://cointelegraph.com/news/ledger-bitcoin-taproot-flaw-patched-november?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
         "published_at": 1796989928.0
-      },
-      {
-        "source": "Decrypt",
-        "category": "news",
-        "trust": 0.7,
-        "title": "Baltimore Sues Two Bitcoin ATM Firms as Crypto Kiosk Crackdown Spreads",
-        "summary": "Baltimore says Bitstop and Express BTM failed to stop scams at their kiosks, as cities and states move to curb or ban crypto ATMs.",
-        "url": "https://decrypt.co/384997/baltimore-sues-two-bitcoin-atm-firms-as-crypto-kiosk-crackdown-spreads",
-        "published_at": 1796988915.0
       },
       {
         "source": "Cointelegraph",
@@ -859,15 +796,6 @@
         "summary": "Blockchain.com joins Luno and Quidax among the first crypto exchanges to secure full registration from Nigeria’s Securities and Exchange Commission.",
         "url": "https://cointelegraph.com/news/blockchaincom-secures-nigerian-sec-registration?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
         "published_at": 1796983355.0
-      },
-      {
-        "source": "Decrypt",
-        "category": "news",
-        "trust": 0.7,
-        "title": "Ledger Confirms Taproot Flaw in Older Bitcoin App, Urges Users to Move Funds Today",
-        "summary": "Older versions of Ledger's Bitcoin app may expose keys of heavily used Taproot addresses, with Galaxy putting exposure at 1,211 BTC.",
-        "url": "https://decrypt.co/384994/ledger-users-urged-to-move-taproot-bitcoin-after-researcher-flags-key-exposure-flaw",
-        "published_at": 1796983316.0
       },
       {
         "source": "Cointelegraph",
@@ -976,51 +904,6 @@
         "summary": "As Hong Kong authorities warn of the looming threat to the financial system, 7 blockchains already offer protection against AI and quantum computers.",
         "url": "https://cointelegraph.com/magazine/hong-kongs-quantum-warning-wh-asia-express?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
         "published_at": 1796944608.0
-      },
-      {
-        "source": "Decrypt",
-        "category": "news",
-        "trust": 0.7,
-        "title": "A Free AI Tool Let Chinese Hackers Attack 290 Targets Worldwide, Says CrowdStrike",
-        "summary": "CrowdStrike says the China-linked group used Artex, a free AI hacking framework, to hit about 290 organizations in nearly 60 countries since October, with much of the work driven by a single operator's prompts.",
-        "url": "https://decrypt.co/384992/free-ai-tool-china-hackers-artex-crowdstrike",
-        "published_at": 1796940963.0
-      },
-      {
-        "source": "Cointelegraph",
-        "category": "news",
-        "trust": 0.72,
-        "title": "Coinbase sets January deadline for Bitcoin quantum security upgrades",
-        "summary": "Coinbase joins exchanges Binance and Bybit in outlining security upgrades to mitigate emerging cryptographic threats amid advances in AI.",
-        "url": "https://cointelegraph.com/news/coinbase-targets-january-deadline-to-protect-bitcoin-holdings-against-quantum-threats?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
-        "published_at": 1796938156.0
-      },
-      {
-        "source": "Cointelegraph",
-        "category": "news",
-        "trust": 0.72,
-        "title": "US regulators push ahead with crypto rules before Democrats take control",
-        "summary": "US regulators are advancing rules covering stablecoins, crypto custody and retirement investments as the industry faces an uncertain regulatory outlook for 2027.",
-        "url": "https://cointelegraph.com/news/us-regulators-push-crypto-rules-democrats-take-control?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
-        "published_at": 1796937294.0
-      },
-      {
-        "source": "Decrypt",
-        "category": "news",
-        "trust": 0.7,
-        "title": "Nvidia Shares Fall as Jensen Huang Faces Fresh Scrutiny Over AI Chip Smuggling to China",
-        "summary": "Nvidia's CEO returned to Capitol Hill for a classified hearing Thursday, a day after the chipmaker warned investors of potentially substantial fines tied to semiconductor shipments to a customer in Taiwan.",
-        "url": "https://decrypt.co/384983/nvidia-shares-fall-jensen-huang-scrutiny-ai-chip-china",
-        "published_at": 1796936842.0
-      },
-      {
-        "source": "Cointelegraph",
-        "category": "news",
-        "trust": 0.72,
-        "title": "Ethereum weighs greater power for large validators to counter quantum threats",
-        "summary": "Ethereum’s proposed quantum-resistant upgrade would rely on fewer validators, with major staking entities such as Lido and Bitmine potentially playing a key role.",
-        "url": "https://cointelegraph.com/news/ethereum-considers-consensus-overhaul-in-race-against-quantum-threats?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
-        "published_at": 1796935955.0
       }
     ],
     "fear_greed": {
@@ -1030,13 +913,14 @@
     },
     "source_errors": [
       "Coinbase Blog:HTTPError",
-      "Reddit CryptoCurrency:HTTPError",
-      "Reddit Bitcoin:HTTPError",
       "Solana News:HTTPError",
-      "Reddit Ethereum:HTTPError"
+      "Reddit Bitcoin:HTTPError",
+      "Reddit CryptoCurrency:HTTPError",
+      "Reddit Ethereum:HTTPError",
+      "Decrypt:TimeoutError"
     ],
     "feed_count": 9,
-    "headline_count": 62
+    "headline_count": 49
   },
   "last_signal_or_heartbeat_at": 1797194708.7153068,
   "loss_streak": 0,
