@@ -36,16 +36,16 @@
   },
   "open_interest": {
     "BTCUSDT": 855500723.0,
-    "ETHUSDT": 64822779.0,
-    "ZECUSDT": 12362602.0,
-    "SOXLUSDT": 40556488.0,
-    "SOLUSDT": 39213307.0,
+    "ETHUSDT": 63907396.0,
+    "ZECUSDT": 12495035.0,
+    "SOXLUSDT": 36778763.0,
+    "SOLUSDT": 38904103.0,
     "SKHYNIXSTOCKUSDT": 6256978.0,
-    "XAUUSDT": 107643564.0,
+    "XAUUSDT": 107401154.0,
     "SILVERUSDT": 190547301.0,
-    "MUSTOCKUSDT": 4885083.0,
-    "NVIDIAUSDT": 33412428.0,
-    "XRPUSDT": 88517527.0,
+    "MUSTOCKUSDT": 4852505.0,
+    "NVIDIAUSDT": 33880525.0,
+    "XRPUSDT": 87928624.0,
     "SNDKSTOCKUSDT": 49961786.0,
     "XAUTUSDT": 43974595.0,
     "ZETAUSDT": 8894592.0,
@@ -56,32 +56,32 @@
     "SKHYSTOCKUSDT": 5600560.0,
     "TESLAUSDT": 2120720.0,
     "SPCXSTOCKUSDT": 7885815.0,
-    "NEARUSDT": 11144098.0,
+    "NEARUSDT": 11731216.0,
     "SNXXUSDT": 1906177.0,
     "INTCSTOCKUSDT": 14395962.0,
-    "STRKUSDT": 162691585.0,
+    "STRKUSDT": 161642425.0,
     "CRCLSTOCKUSDT": 25742773.0,
-    "WLDUSDT": 174731592.0,
+    "WLDUSDT": 174971174.0,
     "SAMSUNGSTOCKUSDT": 1694105.0,
     "SPYUSDT": 20164368.0,
     "KORUUSDT": 172990314.0,
-    "HYPEUSDT": 6652373.0,
-    "PEPEUSDT": 830795.0,
-    "DOGEUSDT": 3735739.0,
-    "LINKUSDT": 24503745.0,
+    "HYPEUSDT": 6739208.0,
+    "PEPEUSDT": 810859.0,
+    "DOGEUSDT": 3654434.0,
+    "LINKUSDT": 25151259.0,
     "BLESSUSDT": 88388972.0,
     "EWYUSDT": 1485386.0,
     "GOOGLSTOCKUSDT": 2948358.0,
     "AVGOSTOCKUSDT": 1299032.0,
     "ENAUSDT": 15449413.0,
-    "RIVERUSDT": 33472138.0,
+    "RIVERUSDT": 29678971.0,
     "ARBUSDT": 57223264.0,
     "MSTRSTOCKUSDT": 10440934.0,
-    "SUIUSDT": 77506821.0,
+    "SUIUSDT": 78087240.0,
     "MUUUSDT": 357898324.0,
     "QQQSTOCKUSDT": 2879723.0,
     "NBISSTOCKUSDT": 6781579.0,
-    "TAOUSDT": 23004555.0,
+    "TAOUSDT": 22839026.0,
     "EDENUSDT": 15668030.0,
     "XLMUSDT": 6137719.0,
     "NAS100USDT": 72656822.0,
@@ -92,19 +92,19 @@
     "DRAMUSDT": 7555184.0,
     "UVXYUSDT": 1134455.0,
     "INJUSDT": 1834259.0,
-    "QNTUSDT": 5212221.0,
+    "QNTUSDT": 5043948.0,
     "SPX500USDT": 37688952.0,
     "BNBUSDT": 5623415.0,
     "AMDSTOCKUSDT": 1222025.0,
     "MRNASTOCKUSDT": 55479403.0,
-    "BTWUSDT": 26166.0,
+    "BTWUSDT": 25242.0,
     "US30USDT": 21147896.0,
     "TQQQUSDT": 2946209.0,
-    "EVAAUSDT": 130758453.0,
-    "POWERUSDT": 69383699.0,
+    "EVAAUSDT": 133397544.0,
+    "POWERUSDT": 69069469.0,
     "ATUSDT": 14583632.0,
     "LTCUSDT": 56147931.0,
-    "UNIUSDT": 31830645.0
+    "UNIUSDT": 32854444.0
   },
   "tracked_signals": {
     "CRCLSTOCKUSDT:LONG:1796759469709": {
@@ -453,8 +453,8 @@
   },
   "active_batch_id": null,
   "schema_version": 4,
-  "last_scan_at": 1797161007.9917383,
-  "updated_at": 1797161042,
+  "last_scan_at": 1797165195.9945493,
+  "updated_at": 1797165231,
   "sl_lock": {
     "CRCLSTOCKUSDT": 1796771348.6921434,
     "AVGOSTOCKUSDT": 1796821782.5725527,
@@ -462,8 +462,17 @@
   },
   "pause_until": 0.0,
   "news_intelligence": {
-    "fetched_at": 1797161022.4810176,
+    "fetched_at": 1797165211.128022,
     "items": [
+      {
+        "source": "Cointelegraph",
+        "category": "news",
+        "trust": 0.72,
+        "title": "Sports betting reportedly linked to increases in US bankruptcy, suicide",
+        "summary": "“For the average citizen, online sports betting is inescapable,” the report said.",
+        "url": "https://cointelegraph.com/news/sports-betting-reportedly-linked-to-increases-in-us-bankruptcy-suicide?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
+        "published_at": 1797164100.0
+      },
       {
         "source": "Cointelegraph",
         "category": "news",
@@ -1077,15 +1086,6 @@
         "published_at": 1796922375.0
       },
       {
-        "source": "Cointelegraph",
-        "category": "news",
-        "trust": 0.72,
-        "title": "Bitcoin sinks to $47K as US inflation data, Fed outlook weigh on markets",
-        "summary": "Bitcoin erased its pre-Fed rally to $51,000 as mounting macroeconomic concerns fueled a broader sell-off across risk assets.",
-        "url": "https://cointelegraph.com/markets/bitcoin-sinks-47k-us-inflation-data-fed-outlook-markets?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
-        "published_at": 1796921107.0
-      },
-      {
         "source": "Decrypt",
         "category": "news",
         "trust": 0.7,
@@ -1111,15 +1111,6 @@
         "summary": "An early miner's wallet sent 568 BTC to a new address, as long-dormant coins continue to stir amid converns over Bitcoin's cryptography.",
         "url": "https://decrypt.co/384935/og-bitcoin-miner-wakes-after-15-years-to-move-27m-in-btc",
         "published_at": 1796909660.0
-      },
-      {
-        "source": "Decrypt",
-        "category": "news",
-        "trust": 0.7,
-        "title": "EU Strikes Deal to Create Digital Euro, Ban 'No Cash' Signs",
-        "summary": "EU lawmakers and member states have agreed on rules for a central bank digital currency, with the ECB expected to run a pilot in 2027.",
-        "url": "https://decrypt.co/384930/eu-strikes-deal-to-create-digital-euro-ban-no-cash-signs",
-        "published_at": 1796902917.0
       }
     ],
     "fear_greed": {
@@ -1128,14 +1119,14 @@
       "timestamp": 1797120000
     },
     "source_errors": [
-      "Solana News:HTTPError",
       "Coinbase Blog:HTTPError",
       "Reddit Bitcoin:HTTPError",
       "Reddit CryptoCurrency:HTTPError",
-      "Reddit Ethereum:HTTPError"
+      "Reddit Ethereum:HTTPError",
+      "Solana News:HTTPError"
     ],
     "feed_count": 9,
-    "headline_count": 73
+    "headline_count": 72
   },
   "last_signal_or_heartbeat_at": 1797156065.8008285,
   "loss_streak": 0,
