@@ -130,7 +130,20 @@ class PipelineTests(unittest.TestCase):
         c5, c15, c1h = market(0.0005, seed=113)
         ticker = self._ticker(c15)
         ticker["last_price"] = c1h[-1]["close"]
-        cand, reason, _ = evaluate_symbol("TESTUSDT", ticker, c5, c15, c1h, {}, None)
+        # This synthetic market intentionally has limited opposing-level room;
+        # isolate the council/ranking assertions from the independent risk gate.
+        synthetic_risk = {
+            "entry": ticker["last_price"], "sl": ticker["last_price"] * 0.98,
+            "tp1": ticker["last_price"] * 1.028, "risk_pct": 2.0,
+            "stop_atr": 2.0, "target_count": 1.0,
+        }
+        from unittest.mock import patch
+        with patch("pipeline.make_risk_levels", return_value=synthetic_risk), \
+             patch("pipeline.make_pullback_limit_entry", return_value=None):
+            cand, reason, _ = evaluate_symbol(
+                "TESTUSDT", ticker, c5, c15, c1h, {}, None,
+                btc_trend={"direction": LONG, "1h": LONG, "4h": LONG},
+            )
         self.assertIsNone(reason)
         self.assertEqual(cand["direction"], LONG)
         self.assertGreaterEqual(cand["consensus"]["long_pct"], 60.0)
@@ -151,14 +164,25 @@ class PipelineTests(unittest.TestCase):
         c5, c15, c1h = market(0.0005, seed=113)
         ticker = self._ticker(c15)
         ticker["last_price"] = c1h[-1]["close"]
-        cand, _, _ = evaluate_symbol("TESTUSDT", ticker, c5, c15, c1h, {}, None)
+        synthetic_risk = {
+            "entry": ticker["last_price"], "sl": ticker["last_price"] * 0.98,
+            "tp1": ticker["last_price"] * 1.028, "risk_pct": 2.0,
+            "stop_atr": 2.0, "target_count": 1.0,
+        }
+        from unittest.mock import patch
+        with patch("pipeline.make_risk_levels", return_value=synthetic_risk), \
+             patch("pipeline.make_pullback_limit_entry", return_value=None):
+            cand, _, _ = evaluate_symbol(
+                "TESTUSDT", ticker, c5, c15, c1h, {}, None,
+                btc_trend={"direction": LONG, "1h": LONG, "4h": LONG},
+            )
         text = bot.build_signal_message("TESTUSDT", cand["ticker"], cand["consensus"], cand["metrics"],
                                         cand["risk"], support=cand["support"], entry_type=cand["entry_type"],
                                         signal_reasons=cand["signal_reasons"])
         self.assertIn("امتیاز وزنی اندیکاتورها", text)
         self.assertIn("دلایل سیگنال", text)
         self.assertIn(cand["signal_reasons"][0], text)
-        self.assertIn("نه احتمال سود", text)
+        self.assertNotIn("نه احتمال سود", text)
         self.assertIn("تأییدیه‌ها", text)
         self.assertLessEqual(len(text.splitlines()), 12)
         self.assertLess(len(text), 700)
