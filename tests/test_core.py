@@ -6,6 +6,8 @@ import os
 import sys
 import unittest
 from pathlib import Path
+from datetime import datetime
+from zoneinfo import ZoneInfo
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
@@ -16,6 +18,7 @@ from pipeline import evaluate_symbol
 from tracker import (
     OPEN, PENDING, CLOSED, CANCELLED, evaluate,
     _limit_activation, r_multiple, _batch_summary, check_tracked, add_tracked,
+    daily_flat_time_reached,
 )
 import tracker
 from unittest.mock import patch
@@ -43,9 +46,8 @@ class RiskTests(unittest.TestCase):
         self.assertLess(r["sl"], 100.0)
         self.assertGreater(r["tp1"], 100.0)
         risk = 100.0 - r["sl"]
-        self.assertAlmostEqual((r["tp1"] - 100.0) / risk, 1.0, places=6)
-        self.assertAlmostEqual((r["tp2"] - 100.0) / risk, 1.8, places=6)
-        self.assertAlmostEqual((r["tp3"] - 100.0) / risk, 2.6, places=6)
+        for index, multiple in enumerate(config.TP_R_MULTIPLIERS, start=1):
+            self.assertAlmostEqual((r[f"tp{index}"] - 100.0) / risk, multiple, places=6)
 
     def test_short_stop_at_least_min_atr_and_three_targets(self):
         r = make_risk_levels(SHORT, 100.0, 1.0, 80.0, 100.1)
@@ -53,9 +55,8 @@ class RiskTests(unittest.TestCase):
         self.assertGreaterEqual((r["sl"] - 100.0) / 1.0, config.MIN_STOP_ATR_MULT - 1e-9)
         self.assertLess(r["tp1"], 100.0)
         risk = r["sl"] - 100.0
-        self.assertAlmostEqual((100.0 - r["tp1"]) / risk, 1.0, places=6)
-        self.assertAlmostEqual((100.0 - r["tp2"]) / risk, 1.8, places=6)
-        self.assertAlmostEqual((100.0 - r["tp3"]) / risk, 2.6, places=6)
+        for index, multiple in enumerate(config.TP_R_MULTIPLIERS, start=1):
+            self.assertAlmostEqual((100.0 - r[f"tp{index}"]) / risk, multiple, places=6)
 
     def test_rejects_when_no_room_to_target(self):
         self.assertIsNone(make_risk_levels(LONG, 100.0, 1.0, 98.0, 100.5))
@@ -236,10 +237,42 @@ class TrackerTests(unittest.TestCase):
         sig["tp_hit"] = 1
         sig["sl"] = 100.0
         self.assertAlmostEqual(r_multiple(sig, "TIME_EXIT", 100.0), 0.4, places=6)
+        self.assertAlmostEqual(r_multiple(sig, "DAY_END", 100.0), 0.4, places=6)
         ev = evaluate(sig, [{"time": 120, "open": 102.1, "high": 103.8, "low": 101.8, "close": 103.7}], 180.0)
         self.assertEqual([x[0] for x in ev], ["TP2"])
         self.assertEqual(sig["status"], CLOSED)
         self.assertAlmostEqual(r_multiple(sig, "TP2", 103.6), 1.48, places=6)
+
+    def test_daily_cutoff_closes_open_trade_and_sends_daily_summary(self):
+        trade_day = "2026-12-14"
+        cutoff = datetime(2026, 12, 14, 23, 56, tzinfo=ZoneInfo("Europe/Helsinki"))
+        now = cutoff.timestamp()
+        sig = self._sig(LONG)
+        sig.update(
+            symbol="TESTUSDT", api_symbol="TESTUSDT", entry_type="MARKET",
+            batch_id="B1", status=OPEN, created_at=now - 5000,
+            activated_at=now - 5000, checked_until=now - 300,
+            rev=now - 300, trade_date=trade_day,
+        )
+
+        class FakeClient:
+            def get_klines(self, symbol, interval, limit):
+                return []
+
+        state = {"tracked_signals": {"sig1": sig}, "active_batch_id": "B1", "stats": {}}
+        messages = []
+        with patch.object(tracker.time, "time", return_value=now), \
+             patch.object(tracker, "finalize_close", return_value=None):
+            check_tracked(state, FakeClient(), {"TESTUSDT": {"last_price": 100.5}}, messages.append)
+
+        self.assertTrue(daily_flat_time_reached(now))
+        self.assertEqual(sig["status"], CLOSED)
+        self.assertEqual(sig["result"], "DAY_END")
+        self.assertEqual(sig["exit_price"], 100.5)
+        self.assertIn(trade_day, state["daily_reported_dates"])
+        self.assertIsNone(state["active_batch_id"])
+        self.assertTrue(any("پایان روز" in message for message in messages))
+        self.assertTrue(any("گزارش پایان روز" in message for message in messages))
 
     def test_tracker_does_not_time_exit_after_two_hours(self):
         now = 1_800_000.0
@@ -367,9 +400,10 @@ class PersistenceTests(unittest.TestCase):
 
 
 class ConfigTests(unittest.TestCase):
-    def test_removed_scan_caps_are_not_configurable(self):
-        for name in ("MAX_SIGNALS_PER_SCAN", "MAX_LIMIT_SIGNALS_PER_SCAN",
-                     "MAX_CANDIDATES_PER_SCAN", "MAX_OPEN_SAME_DIRECTION"):
+    def test_maximum_ten_signals_per_scan_is_configurable(self):
+        self.assertEqual(config.MAX_SIGNALS_PER_SCAN, 10)
+        for name in ("MAX_LIMIT_SIGNALS_PER_SCAN", "MAX_CANDIDATES_PER_SCAN",
+                     "MAX_OPEN_SAME_DIRECTION"):
             self.assertFalse(hasattr(config, name))
         # The threshold is intentionally environment-configurable; only require
         # a valid non-negative value rather than assuming the default in CI.

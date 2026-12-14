@@ -127,8 +127,10 @@ class PipelineTests(unittest.TestCase):
         self.assertNotEqual(reason, "below_turnover", detail)
 
     def test_candidate_carries_both_council_parts(self):
-        c5, c15, c1h = market(0.0005, seed=1)
-        cand, reason, _ = evaluate_symbol("TESTUSDT", self._ticker(c15), c5, c15, c1h, {}, None)
+        c5, c15, c1h = market(0.0005, seed=113)
+        ticker = self._ticker(c15)
+        ticker["last_price"] = c1h[-1]["close"]
+        cand, reason, _ = evaluate_symbol("TESTUSDT", ticker, c5, c15, c1h, {}, None)
         self.assertIsNone(reason)
         self.assertEqual(cand["direction"], LONG)
         self.assertGreaterEqual(cand["consensus"]["long_pct"], 60.0)
@@ -146,8 +148,10 @@ class PipelineTests(unittest.TestCase):
 
     def test_telegram_card_is_short_and_has_both_percentages(self):
         import bot
-        c5, c15, c1h = market(0.0005, seed=1)
-        cand, _, _ = evaluate_symbol("TESTUSDT", self._ticker(c15), c5, c15, c1h, {}, None)
+        c5, c15, c1h = market(0.0005, seed=113)
+        ticker = self._ticker(c15)
+        ticker["last_price"] = c1h[-1]["close"]
+        cand, _, _ = evaluate_symbol("TESTUSDT", ticker, c5, c15, c1h, {}, None)
         text = bot.build_signal_message("TESTUSDT", cand["ticker"], cand["consensus"], cand["metrics"],
                                         cand["risk"], support=cand["support"], entry_type=cand["entry_type"],
                                         signal_reasons=cand["signal_reasons"])
