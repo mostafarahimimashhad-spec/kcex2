@@ -36,53 +36,53 @@
   },
   "open_interest": {
     "BTCUSDT": 855500723.0,
-    "ETHUSDT": 58849672.0,
-    "ZECUSDT": 12804589.0,
-    "SOXLUSDT": 59059140.0,
-    "SOLUSDT": 45042312.0,
-    "SKHYNIXSTOCKUSDT": 10901079.0,
-    "XAUUSDT": 107871799.0,
-    "SILVERUSDT": 197210979.0,
-    "MUSTOCKUSDT": 6055994.0,
-    "NVIDIAUSDT": 33514719.0,
-    "XRPUSDT": 92860313.0,
-    "SNDKSTOCKUSDT": 73720262.0,
-    "XAUTUSDT": 50662528.0,
+    "ETHUSDT": 57924559.0,
+    "ZECUSDT": 12421549.0,
+    "SOXLUSDT": 63194572.0,
+    "SOLUSDT": 45595305.0,
+    "SKHYNIXSTOCKUSDT": 13525680.0,
+    "XAUUSDT": 110950119.0,
+    "SILVERUSDT": 198188228.0,
+    "MUSTOCKUSDT": 6012629.0,
+    "NVIDIAUSDT": 36420720.0,
+    "XRPUSDT": 95001991.0,
+    "SNDKSTOCKUSDT": 53455192.0,
+    "XAUTUSDT": 50180032.0,
     "ZETAUSDT": 8894592.0,
-    "SOXSUSDT": 90300.0,
-    "USOILUSDT": 36082655.0,
-    "ANTHROPICUSDT": 896123949.0,
-    "UKOILUSDT": 71093155.0,
-    "SKHYSTOCKUSDT": 6702836.0,
-    "TESLAUSDT": 2163714.0,
-    "SPCXSTOCKUSDT": 7958629.0,
-    "NEARUSDT": 11634973.0,
-    "SNXXUSDT": 1906177.0,
+    "SOXSUSDT": 229446.0,
+    "USOILUSDT": 35054061.0,
+    "ANTHROPICUSDT": 887703383.0,
+    "UKOILUSDT": 71278683.0,
+    "SKHYSTOCKUSDT": 6250391.0,
+    "TESLAUSDT": 2241253.0,
+    "SPCXSTOCKUSDT": 7985047.0,
+    "NEARUSDT": 11296502.0,
+    "SNXXUSDT": 1573607.0,
     "INTCSTOCKUSDT": 14395962.0,
     "STRKUSDT": 161642425.0,
-    "CRCLSTOCKUSDT": 25440933.0,
-    "WLDUSDT": 51535862.0,
-    "SAMSUNGSTOCKUSDT": 2818690.0,
+    "CRCLSTOCKUSDT": 35835576.0,
+    "WLDUSDT": 46276020.0,
+    "SAMSUNGSTOCKUSDT": 3538514.0,
     "SPYUSDT": 20164368.0,
-    "KORUUSDT": 458606855.0,
-    "HYPEUSDT": 6319565.0,
-    "PEPEUSDT": 1062992.0,
+    "KORUUSDT": 433074187.0,
+    "HYPEUSDT": 6419021.0,
+    "PEPEUSDT": 1094863.0,
     "DOGEUSDT": 3748122.0,
-    "LINKUSDT": 24804570.0,
+    "LINKUSDT": 24642233.0,
     "BLESSUSDT": 88388972.0,
-    "EWYUSDT": 1485386.0,
+    "EWYUSDT": 3218026.0,
     "GOOGLSTOCKUSDT": 2948358.0,
     "AVGOSTOCKUSDT": 1299032.0,
     "ENAUSDT": 15449413.0,
-    "RIVERUSDT": 30974685.0,
+    "RIVERUSDT": 31422097.0,
     "ARBUSDT": 57223264.0,
     "MSTRSTOCKUSDT": 10440934.0,
-    "SUIUSDT": 78007139.0,
+    "SUIUSDT": 81577972.0,
     "MUUUSDT": 357898324.0,
     "QQQSTOCKUSDT": 2879723.0,
     "NBISSTOCKUSDT": 6781579.0,
-    "TAOUSDT": 22767129.0,
-    "EDENUSDT": 23593731.0,
+    "TAOUSDT": 23354128.0,
+    "EDENUSDT": 25360930.0,
     "XLMUSDT": 6137719.0,
     "NAS100USDT": 72656822.0,
     "ADAUSDT": 182252840.0,
@@ -92,20 +92,20 @@
     "DRAMUSDT": 7555184.0,
     "UVXYUSDT": 1134455.0,
     "INJUSDT": 1834259.0,
-    "QNTUSDT": 5956958.0,
+    "QNTUSDT": 5891116.0,
     "SPX500USDT": 37688952.0,
     "BNBUSDT": 5623415.0,
     "AMDSTOCKUSDT": 1222025.0,
     "MRNASTOCKUSDT": 55479403.0,
-    "BTWUSDT": 21616.0,
+    "BTWUSDT": 21539.0,
     "US30USDT": 21147896.0,
     "TQQQUSDT": 2946209.0,
-    "EVAAUSDT": 129032155.0,
+    "EVAAUSDT": 123676399.0,
     "POWERUSDT": 73931172.0,
     "ATUSDT": 14583632.0,
-    "LTCUSDT": 77316575.0,
+    "LTCUSDT": 72214261.0,
     "UNIUSDT": 34058906.0,
-    "INITUSDT": 8839992.0
+    "INITUSDT": 6507921.0
   },
   "tracked_signals": {
     "CRCLSTOCKUSDT:LONG:1796759469709": {
@@ -454,8 +454,8 @@
   },
   "active_batch_id": null,
   "schema_version": 4,
-  "last_scan_at": 1797241178.309875,
-  "updated_at": 1797241230,
+  "last_scan_at": 1797248343.8326535,
+  "updated_at": 1797248390,
   "sl_lock": {
     "CRCLSTOCKUSDT": 1796771348.6921434,
     "AVGOSTOCKUSDT": 1796821782.5725527,
@@ -463,8 +463,71 @@
   },
   "pause_until": 0.0,
   "news_intelligence": {
-    "fetched_at": 1797241199.9555888,
+    "fetched_at": 1797248357.7851696,
     "items": [
+      {
+        "source": "Decrypt",
+        "category": "news",
+        "trust": 0.7,
+        "title": "Bitcoin Back Under $47K as ETFs Snap Six-Week Losing Streak",
+        "summary": "Bitcoin ETFs drew $571 million last week to end six weeks of outflows, though the buying faded as Bitcoin slipped back under $47,000.",
+        "url": "https://decrypt.co/385041/bitcoin-back-under-47k-as-etfs-snap-six-week-losing-streak",
+        "published_at": 1797247717.0
+      },
+      {
+        "source": "Decrypt",
+        "category": "news",
+        "trust": 0.7,
+        "title": "Vitalik Buterin: Crypto Lets You 'Choose Your Own Reversibility'",
+        "summary": "Ethereum's co-founder said banks' power to reverse payments protects users less than people think, and crypto can offer clearer guarantees.",
+        "url": "https://decrypt.co/385038/vitalik-buterin-crypto-lets-you-choose-your-own-reversibility",
+        "published_at": 1797246532.0
+      },
+      {
+        "source": "CoinDesk",
+        "category": "news",
+        "trust": 0.78,
+        "title": "Kremlin-backed A7 took in $10.4 billion of Tether's USDT to pay for Russian imports",
+        "summary": "",
+        "url": "https://www.coindesk.com/business/2026/12/14/kremlin-backed-a7-took-in-usd10-4-billion-of-tether-s-usdt-to-pay-for-russian-imports",
+        "published_at": 1797245684.0
+      },
+      {
+        "source": "Cointelegraph",
+        "category": "news",
+        "trust": 0.72,
+        "title": "Bitwise lines up 10 crypto ETPs for Italy’s retail market",
+        "summary": "Bitwise’s planned listings coincide with Borsa Italiana’s opening of crypto-linked investment products to retail investors on Jan. 11.",
+        "url": "https://cointelegraph.com/news/bitwise-crypto-etps-italy-retail-market?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
+        "published_at": 1797245407.0
+      },
+      {
+        "source": "Cointelegraph",
+        "category": "news",
+        "trust": 0.72,
+        "title": "Japan’s SBI and Upbit’s banking partner eye cross-border stablecoin payments",
+        "summary": "SBI and Kbank will explore yen- and won-denominated stablecoins for cross-border payments between two of Asia’s largest economies.",
+        "url": "https://cointelegraph.com/news/japans-sbi-upbit-banking-partner-cross-border-stablecoin-payments?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
+        "published_at": 1797243949.0
+      },
+      {
+        "source": "CoinDesk",
+        "category": "news",
+        "trust": 0.78,
+        "title": "Ethereum's Glamsterdam test, central bank rate decisions: Crypto Week Ahead",
+        "summary": "",
+        "url": "https://www.coindesk.com/markets/2026/12/14/ethereum-s-glamsterdam-test-central-bank-rate-decisions-crypto-week-ahead",
+        "published_at": 1797243362.0
+      },
+      {
+        "source": "CoinDesk",
+        "category": "news",
+        "trust": 0.78,
+        "title": "Bitcoin slips below $47,000 after snapping a 9-week losing streak",
+        "summary": "",
+        "url": "https://www.coindesk.com/tech/2026/12/14/bitcoin-slips-below-usd47-000-after-snapping-a-nine-week-losing-streak",
+        "published_at": 1797242944.0
+      },
       {
         "source": "CoinDesk",
         "category": "news",
@@ -601,6 +664,15 @@
         "published_at": 1797175782.0
       },
       {
+        "source": "Decrypt",
+        "category": "news",
+        "trust": 0.7,
+        "title": "What Are Hash-Based Signatures? Crypto's Back-to-Basics Quantum Fix",
+        "summary": "Hash-based signatures rely only on hash functions to resist quantum attacks. Zcash, Ethereum and Bitcoin developers all want to use them.",
+        "url": "https://decrypt.co/resources/what-are-hash-based-signatures-cryptos-back-to-basics-quantum-fix",
+        "published_at": 1797174063.0
+      },
+      {
         "source": "Cointelegraph",
         "category": "news",
         "trust": 0.72,
@@ -662,6 +734,15 @@
         "summary": "",
         "url": "https://www.coindesk.com/business/2026/12/12/australian-crypto-app-bamboo-freezes-withdrawals-leaving-usd18-5-million-of-customer-funds-in-limbo",
         "published_at": 1797094548.0
+      },
+      {
+        "source": "Decrypt",
+        "category": "news",
+        "trust": 0.7,
+        "title": "How AI Is Hunting Bugs in Crypto Code and Cryptography",
+        "summary": "AI models are finding bugs in crypto code and cryptography, a boon for auditors that could also help attackers find weaknesses first.",
+        "url": "https://decrypt.co/resources/how-ai-is-hunting-bugs-in-crypto-code-and-cryptography",
+        "published_at": 1797087663.0
       },
       {
         "source": "CoinDesk",
@@ -799,6 +880,15 @@
         "published_at": 1797002673.0
       },
       {
+        "source": "Decrypt",
+        "category": "news",
+        "trust": 0.7,
+        "title": "Bitcoin Slides Under $46K as Dollar Strength and Fed Rate Hikes Weigh on Crypto",
+        "summary": "Bitcoin fell further Friday as the dollar neared resistance, with CoinShares saying quantum fears may have deepened the crypto selloff.",
+        "url": "https://decrypt.co/385009/bitcoin-slides-under-46k-as-dollar-strength-and-fed-rate-hikes-weigh-on-crypto",
+        "published_at": 1797001417.0
+      },
+      {
         "source": "CoinDesk",
         "category": "news",
         "trust": 0.78,
@@ -806,6 +896,24 @@
         "summary": "",
         "url": "https://www.coindesk.com/opinion/2026/12/11/reports-of-bitcoin-s-death-have-always-been-greatly-exaggerated",
         "published_at": 1797000341.0
+      },
+      {
+        "source": "Decrypt",
+        "category": "news",
+        "trust": 0.7,
+        "title": "'I Don't Think He Should Be CEO': Lawmakers Rebuke Jensen Huang After Classified Hearing",
+        "summary": "Lawmakers said they left Huang's closed-door hearing more concerned, as Nvidia pledged to keep ownership of AI systems it supplies overseas.",
+        "url": "https://decrypt.co/385006/i-dont-think-he-should-be-ceo-lawmakers-rebuke-jensen-huang-after-classified-hearing",
+        "published_at": 1796997750.0
+      },
+      {
+        "source": "Decrypt",
+        "category": "news",
+        "trust": 0.7,
+        "title": "Morning Minute: Crypto’s Race to Post-Quantum Accelerates",
+        "summary": "Coinbase shared new details on its post-quantum plans, and Ethereum devs are sacrificing roadmap features to push post-quantum faster.",
+        "url": "https://decrypt.co/385003/morning-minute-cryptos-race-to-post-quantum-accelerates",
+        "published_at": 1796996024.0
       },
       {
         "source": "Cointelegraph",
@@ -826,6 +934,15 @@
         "published_at": 1796992891.0
       },
       {
+        "source": "Decrypt",
+        "category": "news",
+        "trust": 0.7,
+        "title": "Zcash Activates Quantum-Resistant Signatures on Testnet as Mainnet Upgrade Nears",
+        "summary": "Zcash's NU8 upgrade brings hash-based Bonsai addresses and freezes new deposits into its older Sapling pool, with no mainnet date yet set.",
+        "url": "https://decrypt.co/385001/zcash-activates-quantum-resistant-signatures-on-testnet-as-mainnet-upgrade-nears",
+        "published_at": 1796992669.0
+      },
+      {
         "source": "CoinDesk",
         "category": "news",
         "trust": 0.78,
@@ -842,42 +959,6 @@
         "summary": "Ledger faces questions over its November security update after publicly acknowledging a Bitcoin Taproot vulnerability following reports of stolen funds.",
         "url": "https://cointelegraph.com/news/ledger-bitcoin-taproot-flaw-patched-november?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
         "published_at": 1796989928.0
-      },
-      {
-        "source": "Cointelegraph",
-        "category": "news",
-        "trust": 0.72,
-        "title": "THORChain proposal offers nodes a way to turn away illicit funds",
-        "summary": "THORChain node operators could screen wallets linked to illicit activity without changing consensus rules, but doing so could reduce their rewards.",
-        "url": "https://cointelegraph.com/news/thorchain-proposal-nodes-turn-away-illicit-funds?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
-        "published_at": 1796987280.0
-      },
-      {
-        "source": "CoinDesk",
-        "category": "news",
-        "trust": 0.78,
-        "title": "Bitcoin nears record losing streak as quantum computing, AI selloff weigh on crypto",
-        "summary": "",
-        "url": "https://www.coindesk.com/markets/2026/12/11/bitcoin-nears-record-losing-streak-as-quantum-computing-ai-selloff-weigh-on-crypto",
-        "published_at": 1796986953.0
-      },
-      {
-        "source": "CoinDesk",
-        "category": "news",
-        "trust": 0.78,
-        "title": "Live updates: Bitcoin remains under pressure as interest rate and cryptography fears grow",
-        "summary": "",
-        "url": "https://www.coindesk.com/markets/2026/12/11/live-news-oil-slides-4-as-bitcoin-trades-around-usd48-000",
-        "published_at": 1796984854.0
-      },
-      {
-        "source": "Cointelegraph",
-        "category": "news",
-        "trust": 0.72,
-        "title": "Blockchain.com among first crypto exchanges registered by Nigerian SEC",
-        "summary": "Blockchain.com joins Luno and Quidax among the first crypto exchanges to secure full registration from Nigeria’s Securities and Exchange Commission.",
-        "url": "https://cointelegraph.com/news/blockchaincom-secures-nigerian-sec-registration?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
-        "published_at": 1796983355.0
       }
     ],
     "fear_greed": {
@@ -889,14 +970,13 @@
       "Coinbase Blog:HTTPError",
       "Solana News:HTTPError",
       "Reddit Bitcoin:HTTPError",
-      "Reddit CryptoCurrency:HTTPError",
       "Reddit Ethereum:HTTPError",
-      "Decrypt:TimeoutError"
+      "Reddit CryptoCurrency:HTTPError"
     ],
     "feed_count": 9,
-    "headline_count": 46
+    "headline_count": 55
   },
-  "last_signal_or_heartbeat_at": 1797231615.547195,
+  "last_signal_or_heartbeat_at": 1797248389.8389044,
   "loss_streak": 0,
   "last_completed_batch_id": "B1797109100759",
   "completed_batches": [
