@@ -1,14 +1,15 @@
-"""Track market alerts, pending pullback entries and staged TP/SL outcomes.
+"""Track alert-only trades, staged TP/SL outcomes and daily forced exits.
 
-This repository is a read-only signal scanner: tracked signals remain open
-until TP/SL/BE or another explicit market-structure event. No time-based exit
-or pending-limit expiry is applied, and no exchange orders are submitted.
+No exchange orders are submitted. Active signals are monitored from public
+market data, closed on TP/SL, and flattened at the configured local day cutoff.
 """
 from __future__ import annotations
 
 import math
 import time
+from datetime import datetime
 from typing import Any
+from zoneinfo import ZoneInfo
 
 import config
 import signal_log
@@ -88,6 +89,42 @@ def track_key(symbol: str, direction: str, created_at: float) -> str:
     return f"{symbol}:{direction}:{int(created_at * 1000)}"
 
 
+def _timezone():
+    try:
+        return ZoneInfo(config.REPORT_TIMEZONE)
+    except Exception:
+        return datetime.now().astimezone().tzinfo
+
+
+def _local_datetime(timestamp: float) -> datetime:
+    return datetime.fromtimestamp(float(timestamp), tz=_timezone())
+
+
+def _signal_trade_date(sig: dict[str, Any]) -> str:
+    value = str(sig.get("trade_date") or "").strip()
+    if value:
+        return value
+    try:
+        return _local_datetime(float(sig.get("created_at") or time.time())).date().isoformat()
+    except (TypeError, ValueError, OverflowError):
+        return _local_datetime(time.time()).date().isoformat()
+
+
+def daily_flat_time_reached(now: float | None = None) -> bool:
+    """Whether the configured local end-of-day cutoff has been reached."""
+    local = _local_datetime(time.time() if now is None else now)
+    cutoff = local.replace(hour=config.DAILY_FLAT_HOUR, minute=config.DAILY_FLAT_MINUTE,
+                           second=0, microsecond=0)
+    return local >= cutoff
+
+
+def _daily_flat_due(sig: dict[str, Any], now: float) -> bool:
+    local = _local_datetime(now)
+    today = local.date().isoformat()
+    trade_day = _signal_trade_date(sig)
+    return trade_day < today or (trade_day <= today and daily_flat_time_reached(now))
+
+
 def add_tracked(state: dict[str, Any], symbol: str, api_symbol: str, direction: str,
                 risk: dict[str, float], batch_id: str | None = None,
                 entry_type: str = "MARKET") -> str:
@@ -119,6 +156,7 @@ def add_tracked(state: dict[str, Any], symbol: str, api_symbol: str, direction: 
         "activated_at": now if status == OPEN else None,
         "checked_until": now, "rev": now, "closed_at": None,
         "result": None, "exit_price": None, "batch_id": batch_id,
+        "trade_date": _local_datetime(now).date().isoformat(),
     }
     for index, target in enumerate(targets, start=1):
         record[f"tp{index}"] = target
@@ -333,6 +371,7 @@ def build_event_message(sig: dict[str, Any], name: str, price: float,
             "TP": "✅ <b>هدف سود خورد؛ معامله بسته شد</b>",
             "SL": "❌ <b>حد ضرر (SL) خورد؛ باقی معامله بسته شد</b>",
             "BE": "⚖️ <b>حد ضرر باقی‌مانده به نقطه ورود خورد</b>",
+            "DAY_END": "🌙 <b>پایان روز؛ باقی معامله با قیمت بازار بسته شد</b>",
         }.get(name, f"<b>{name}</b>")
     lines = [
         "━━━━━━━━━━━━━━━━━━━━━━", head,
@@ -374,7 +413,7 @@ def r_multiple(sig: dict[str, Any], result: str, price: float) -> float:
     remaining = max(0.0, 1.0 - sum(allocations[:hit]))
     if result == "SL":
         realized -= remaining
-    elif result in ("TIME_EXIT", "EXPIRED"):
+    elif result in ("TIME_EXIT", "EXPIRED", "DAY_END"):
         realized += remaining * direction_sign * (price - entry) / risk
     return realized
 
@@ -477,9 +516,115 @@ def _complete_batch_if_ready(state: dict[str, Any], send: Any) -> int:
     return sent_count
 
 
+def _daily_summary_message(state: dict[str, Any], trade_day: str) -> str:
+    tracked = state.get("tracked_signals", {})
+    rows = [(key, sig) for key, sig in tracked.items()
+            if isinstance(sig, dict) and _signal_trade_date(sig) == trade_day]
+    closed = [(key, sig) for key, sig in rows if sig.get("status") == CLOSED]
+    cancelled = [(key, sig) for key, sig in rows if sig.get("status") == CANCELLED]
+    wins = losses = flats = 0
+    total_r = 0.0
+    lines = [
+        "━━━━━━━━━━━━━━━━━━━━━━",
+        f"📊 <b>گزارش پایان روز · {trade_day}</b>",
+        f"تعداد معاملات فعال‌شده: <b>{len(closed)}</b> | ورودهای فعال‌نشده/لغوشده: <b>{len(cancelled)}</b>",
+    ]
+    for _key, sig in sorted(closed, key=lambda item: float(item[1].get("closed_at") or 0)):
+        result = str(sig.get("result") or "نامشخص")
+        exit_price = float(sig.get("exit_price") or sig.get("entry") or 0.0)
+        realized = r_multiple(sig, result, exit_price)
+        total_r += realized
+        if realized > 1e-9:
+            wins += 1
+        elif realized < -1e-9:
+            losses += 1
+        else:
+            flats += 1
+        labels = {
+            "TP1": "TP1 نهایی", "TP2": "TP2 نهایی", "TP3": "TP3 نهایی",
+            "SL": "حد ضرر", "BE": "سربه‌سر پس از هدف",
+            "DAY_END": "خروج پایان روز", "TIME_EXIT": "خروج زمانی",
+        }
+        lines.append(f"• {sig.get('symbol', '?')} {sig.get('direction', '')} · {labels.get(result, result)} · <b>{realized:+.2f}R</b>")
+    for _key, sig in cancelled:
+        lines.append(f"• {sig.get('symbol', '?')} {sig.get('direction', '')} · ورود فعال نشد؛ معامله محسوب نشد")
+    total = len(closed)
+    win_rate = (wins / total * 100.0) if total else 0.0
+    lines.extend([
+        "",
+        f"مثبت: <b>{wins}</b> | منفی: <b>{losses}</b> | سربه‌سر: <b>{flats}</b> | نرخ برد: <b>{win_rate:.1f}%</b>",
+        f"مجموع نتیجه تحقق‌یافته: <b>{total_r:+.2f}R</b>",
+        "✅ تمام معاملات این روز بسته و نتیجه‌ها ثبت شدند.",
+        "━━━━━━━━━━━━━━━━━━━━━━",
+    ])
+    return "\n".join(lines)
+
+
+def _daily_message_chunks(message: str, max_chars: int = 3500) -> list[str]:
+    """Split reports at line boundaries to stay below Telegram's message limit."""
+    lines = message.splitlines()
+    chunks: list[str] = []
+    current = ""
+    continuation = "📊 گزارش پایان روز · ادامه\n"
+    for line in lines:
+        candidate = f"{current}\n{line}" if current else line
+        if len(candidate) > max_chars and current:
+            chunks.append(current)
+            current = continuation + line
+        else:
+            current = candidate
+    if current:
+        chunks.append(current)
+    return chunks
+
+
+def _send_ready_daily_reports(state: dict[str, Any], send: Any, now: float) -> int:
+    local = _local_datetime(now)
+    today = local.date().isoformat()
+    cutoff = local.replace(hour=config.DAILY_FLAT_HOUR, minute=config.DAILY_FLAT_MINUTE,
+                           second=0, microsecond=0)
+    eligible_days = {
+        _signal_trade_date(sig) for sig in state.get("tracked_signals", {}).values()
+        if isinstance(sig, dict)
+    }
+    if local >= cutoff:
+        eligible_days.add(today)
+    reported = set(str(x) for x in state.get("daily_reported_dates", []) if x)
+    sent_count = 0
+    for day in sorted(eligible_days):
+        if day in reported or (day == today and local < cutoff) or day > today:
+            continue
+        still_live = any(
+            isinstance(sig, dict) and _signal_trade_date(sig) == day and sig.get("status") in (OPEN, PENDING)
+            for sig in state.get("tracked_signals", {}).values()
+        )
+        if still_live:
+            continue
+        try:
+            report = _daily_summary_message(state, day)
+            for part in _daily_message_chunks(report):
+                send(part)
+        except Exception as exc:
+            print(f"DAILY REPORT TELEGRAM ERROR | {day}: {type(exc).__name__}: {exc}")
+            continue
+        reported.add(day)
+        sent_count += 1
+    state["daily_reported_dates"] = sorted(reported)[-400:]
+    return sent_count
+
+
+def _refresh_active_batch_id(state: dict[str, Any]) -> None:
+    tracked = state.get("tracked_signals", {})
+    unresolved = {
+        str(sig.get("batch_id")) for sig in tracked.values()
+        if isinstance(sig, dict) and sig.get("status") not in TERMINAL and sig.get("batch_id")
+    } if isinstance(tracked, dict) else set()
+    state["active_batch_id"] = sorted(unresolved)[-1] if unresolved else None
+
+
 def check_tracked(state: dict[str, Any], client: Any, tickers: dict[str, dict[str, Any]],
                   send: Any) -> int:
-    """Check pending/active signals; time exits are optional and disabled at 0."""
+    """Check TP/SL events and force-close remaining active alerts at local EOD."""
     sent = 0
     now = time.time()
     for key, sig in list(live_signals(state).items()):
@@ -506,6 +651,19 @@ def check_tracked(state: dict[str, Any], client: Any, tickers: dict[str, dict[st
             live_price = float(candles[-1].get("close", sig["entry"]))
 
         if sig.get("status") == PENDING:
+            if _daily_flat_due(sig, now):
+                sig["status"] = CANCELLED
+                sig["result"] = "LIMIT_CANCELLED_DAY_END"
+                sig["closed_at"] = now
+                sig["exit_price"] = live_price
+                sig["rev"] = now
+                try:
+                    send(limit_cancel_message(sig, "LIMIT_CANCELLED_DAY_END"))
+                    sent += 1
+                except Exception as exc:
+                    print(f"TRACK TELEGRAM ERROR | daily pending cancel {sig['symbol']}: {type(exc).__name__}: {exc}")
+                finalize_close(key, sig, float(live_price or sig["entry"]))
+                continue
             activated, cancel_reason = _limit_activation(sig, candles, live_price, now, step)
             if activated:
                 try:
@@ -582,6 +740,20 @@ def check_tracked(state: dict[str, Any], client: Any, tickers: dict[str, dict[st
             except Exception as exc:
                 print(f"TRACK TELEGRAM ERROR | {sig['symbol']}: {type(exc).__name__}: {exc}")
 
+        if sig.get("status") == OPEN and _daily_flat_due(sig, now):
+            if live_price is not None and math.isfinite(float(live_price)) and float(live_price) > 0:
+                sig["status"] = CLOSED
+                sig["result"] = "DAY_END"
+                sig["closed_at"] = now
+                sig["exit_price"] = float(live_price)
+                sig["rev"] = now
+                _bump_stat(state, "day_end")
+                try:
+                    send(build_event_message(sig, "DAY_END", float(live_price), state))
+                    sent += 1
+                except Exception as exc:
+                    print(f"TRACK TELEGRAM ERROR | daily close {sig['symbol']}: {type(exc).__name__}: {exc}")
+
         if sig.get("status") == CLOSED:
             price = float(sig.get("exit_price") or (events[-1][1] if events else live_price or sig["entry"]))
             finalize_close(key, sig, price)
@@ -594,8 +766,9 @@ def check_tracked(state: dict[str, Any], client: Any, tickers: dict[str, dict[st
         state["loss_streak"] = 0
         print(f"LOSS STREAK PAUSE | {streak} stops in a row; new signals paused")
 
+    sent += _send_ready_daily_reports(state, send, now)
+    _refresh_active_batch_id(state)
     prune_closed(state)
-    sent += _complete_batch_if_ready(state, send)
     return sent
 
 

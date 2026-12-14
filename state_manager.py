@@ -11,7 +11,7 @@ from typing import Any
 import config
 
 _STATE_LOCK = threading.RLock()
-STATE_SCHEMA_VERSION = 4
+STATE_SCHEMA_VERSION = 5
 
 
 def _normalize_symbol_key(value: str) -> str:
@@ -39,6 +39,8 @@ def load_state() -> dict[str, Any]:
                 state["stats"] = {}
             state.setdefault("active_batch_id", None)
             state.setdefault("completed_batches", [])
+            if not isinstance(state.get("daily_reported_dates"), list):
+                state["daily_reported_dates"] = []
             # The pullback "stand-by" stage was removed; drop any leftovers.
             state.pop("pending_setups", None)
             state["schema_version"] = STATE_SCHEMA_VERSION
@@ -50,7 +52,8 @@ def load_state() -> dict[str, Any]:
         pass
     return {
         "open_interest": {}, "signals": {}, "tracked_signals": {}, "stats": {},
-        "active_batch_id": None, "completed_batches": [], "schema_version": STATE_SCHEMA_VERSION,
+        "active_batch_id": None, "completed_batches": [], "daily_reported_dates": [],
+        "schema_version": STATE_SCHEMA_VERSION,
     }
 
 
@@ -127,6 +130,14 @@ def _merge_state(current: dict[str, Any], incoming: dict[str, Any]) -> dict[str,
                 if value and value not in completed_batches:
                     completed_batches.append(value)
     merged["completed_batches"] = completed_batches[-2000:]
+    reported_dates: list[str] = []
+    for source in (current.get("daily_reported_dates", []), incoming.get("daily_reported_dates", [])):
+        if isinstance(source, list):
+            for day in source:
+                value = str(day)
+                if value and value not in reported_dates:
+                    reported_dates.append(value)
+    merged["daily_reported_dates"] = sorted(reported_dates)[-400:]
     merged["stats"] = _merge_stats(current.get("stats"), incoming.get("stats"))
     locks: dict[str, float] = {}
     for source in (current.get("sl_lock"), incoming.get("sl_lock")):

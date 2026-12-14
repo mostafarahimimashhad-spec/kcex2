@@ -42,7 +42,7 @@ FALLBACK_NAME = "MEXC"
 TELEGRAM_TOKEN = os.getenv("TELEGRAM_TOKEN", "").strip()
 TELEGRAM_CHAT_ID = os.getenv("TELEGRAM_CHAT_ID", "").strip()
 
-# Bitcoin is never scanned or used as a filter. Extra bases can be excluded via env.
+# BTC is excluded from signal candidates and fetched separately for the 10% context vote.
 EXCLUDED_BASES = {
     x.strip().upper()
     for x in (os.getenv("EXCLUDED_BASES") or "BTC,WBTC,BTCDOM").split(",")
@@ -57,7 +57,7 @@ def is_excluded_symbol(symbol: str) -> bool:
 
 
 # Universe and scheduling.
-MIN_24H_TURNOVER_USDT = env_float("MIN_24H_TURNOVER_USDT", 10_000_000.0)
+MIN_24H_TURNOVER_USDT = env_float("MIN_24H_TURNOVER_USDT", 5_000_000.0)
 LONG_EXTREME_CHANGE_PCT = env_float("LONG_EXTREME_CHANGE_PCT", 100.0)
 SHORT_EXTREME_CHANGE_PCT = env_float("SHORT_EXTREME_CHANGE_PCT", -50.0)
 KLINE_LIMIT = env_int("KLINE_LIMIT", 220)
@@ -72,6 +72,7 @@ SIGNAL_COOLDOWN_MINUTES = env_int("SIGNAL_COOLDOWN_MINUTES", 90)
 # The workflow wakes every 5m; new market discovery runs at most every 4 minutes.
 SCAN_INTERVAL_SECONDS = max(240, env_int("SCAN_INTERVAL_SECONDS", 240))
 TRACK_CHECK_INTERVAL_SECONDS = max(300, env_int("TRACK_CHECK_INTERVAL_SECONDS", 300))
+MAX_SIGNALS_PER_SCAN = min(10, max(1, env_int("MAX_SIGNALS_PER_SCAN", 10)))
 
 # ---- Council (two-part decision system) ----
 # Trend voters decide LONG/SHORT; a direction needs this share of ALL valid voters
@@ -81,12 +82,21 @@ MIN_TREND_VOTERS = env_int("MIN_TREND_VOTERS", 50)
 # the slow charts (1h+4h) must not be mostly against it, and price must not be stretched.
 EARLY_FAST_MIN_PCT = env_float("EARLY_FAST_MIN_PCT", 55.0)
 EARLY_HTF_MAX_OPPOSE_PCT = env_float("EARLY_HTF_MAX_OPPOSE_PCT", 50.0)
-COUNCIL_MAX_EXT_ATR = env_float("COUNCIL_MAX_EXT_ATR", 1.5)
+COUNCIL_MAX_EXT_ATR = env_float("COUNCIL_MAX_EXT_ATR", 2.0)
 COUNCIL_MAX_RSI_15M = env_float("COUNCIL_MAX_RSI_15M", 80.0)
+COUNCIL_MAX_RSI_1H = env_float("COUNCIL_MAX_RSI_1H", 78.0)
 # Supporting components are shown on the card; they only veto on critical news.
 MIN_SUPPORT_ACTIVE = env_int("MIN_SUPPORT_ACTIVE", 8)
 # Directional share required from the weighted core indicators.
 MIN_WEIGHTED_DIRECTION_PCT = min(75.0, max(50.0, env_float("MIN_WEIGHTED_DIRECTION_PCT", 55.0)))
+
+# Fixed master ballot requested for the live strategy.
+INDICATOR_VOTE_WEIGHT = env_float("INDICATOR_VOTE_WEIGHT", 20.0)
+SR_VOTE_WEIGHT = env_float("SR_VOTE_WEIGHT", 40.0)
+BTC_VOTE_WEIGHT = env_float("BTC_VOTE_WEIGHT", 10.0)
+TREND_VOTE_WEIGHT = env_float("TREND_VOTE_WEIGHT", 30.0)
+MIN_MASTER_SCORE = env_float("MIN_MASTER_SCORE", 70.0)
+MIN_HTF_INDICATOR_VOTES = env_int("MIN_HTF_INDICATOR_VOTES", 30)
 
 # Legacy analysis thresholds remain for backward compatibility. The active
 # trend-first signal pipeline does not use indicator ballots as entry gates.
@@ -140,7 +150,7 @@ MAX_STOP_RISK_PCT = env_float("MAX_STOP_RISK_PCT", 6.0)
 MIN_STOP_ATR_MULT = env_float("MIN_STOP_ATR_MULT", 1.5)   # stop is never closer than 1.5 ATR
 MAX_STOP_ATR_MULT = env_float("MAX_STOP_ATR_MULT", 3.00)
 STOP_STRUCTURE_BUFFER_ATR = env_float("STOP_STRUCTURE_BUFFER_ATR", 0.25)
-MIN_TP1_ROOM_R = env_float("MIN_TP1_ROOM_R", 1.10)
+MIN_TP1_ROOM_R = env_float("MIN_TP1_ROOM_R", 1.40)
 MIN_5M_VOLUME_RATIO = env_float("MIN_5M_VOLUME_RATIO", 1.05)
 MIN_15M_VOLUME_RATIO = env_float("MIN_15M_VOLUME_RATIO", 1.15)
 LIMIT_MIN_DISTANCE_ATR = env_float("LIMIT_MIN_DISTANCE_ATR", 0.15)
@@ -232,9 +242,9 @@ LOSS_STREAK_PAUSE_MINUTES = env_int("LOSS_STREAK_PAUSE_MINUTES", 60)
 # ---- v7: three staged targets + aligned multi-timeframe trend ----
 # Partial exits are 40% / 30% / 30%; targets are expressed in initial-risk units.
 SINGLE_TARGET_MODE = False
-TP_R_MULTIPLIERS = (1.0, 1.8, 2.6)
+TP_R_MULTIPLIERS = (1.3, 1.9, 2.6)
 TP_ALLOCATION = (0.40, 0.30, 0.30)
-MULTI_TARGET_ROOM_FACTOR = env_float("MULTI_TARGET_ROOM_FACTOR", 1.00)
+MULTI_TARGET_ROOM_FACTOR = env_float("MULTI_TARGET_ROOM_FACTOR", 1.05)
 TARGET_RR = env_float("TARGET_RR", 2.0)  # retained for legacy reports/backtests
 SINGLE_TARGET_ROOM_FACTOR = env_float("SINGLE_TARGET_ROOM_FACTOR", 0.9)
 BTC_FILTER_SOFT_PENALTY = env_float("BTC_FILTER_SOFT_PENALTY", 8.0)
@@ -272,6 +282,7 @@ VOTE_WEIGHTS = {
     "momentum": 4,
 }
 
+assert abs(INDICATOR_VOTE_WEIGHT + SR_VOTE_WEIGHT + BTC_VOTE_WEIGHT + TREND_VOTE_WEIGHT - 100.0) < 1e-9
 assert abs(sum(VOTE_WEIGHTS.values()) - 100.0) < 1e-9
 assert abs(sum(PRO_GROUP_WEIGHTS.values()) - 100.0) < 1e-9
 assert abs(sum(COMPOSITE_SECTION_WEIGHTS.values()) - 100.0) < 1e-9
@@ -282,3 +293,9 @@ NEWS_INTELLIGENCE_ENABLED = env_bool("NEWS_INTELLIGENCE_ENABLED", True)
 NEWS_REFRESH_SECONDS = max(300, env_int("NEWS_REFRESH_SECONDS", 900))
 PUBLIC_TELEGRAM_CHANNELS = os.getenv("PUBLIC_TELEGRAM_CHANNELS", "").strip()
 ANALYST_RSS_FEEDS = os.getenv("ANALYST_RSS_FEEDS", "").strip()
+
+
+# Daily flattening: all remaining active signals are closed at the local cutoff.
+REPORT_TIMEZONE = os.getenv("REPORT_TIMEZONE", "Europe/Helsinki").strip() or "Europe/Helsinki"
+DAILY_FLAT_HOUR = min(23, max(0, env_int("DAILY_FLAT_HOUR", 23)))
+DAILY_FLAT_MINUTE = min(59, max(0, env_int("DAILY_FLAT_MINUTE", 55)))
