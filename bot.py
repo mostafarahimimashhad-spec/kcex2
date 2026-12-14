@@ -540,10 +540,10 @@ def run_scan(client: KcexClient) -> tuple[int, int, int]:
             print(f"ANALYSIS ERROR | {symbol}: {type(exc).__name__}: {exc}")
     executor.shutdown(wait=False, cancel_futures=True)
 
-    # Best scores first, one setup per symbol, at most MAX_SIGNALS_PER_SCAN per scan.
+    # Best scores first, one setup per symbol, at most SIGNALS_PER_SCAN_LIMIT per scan.
     ranked_options = rank_entry_options(signal_candidates)
     selected, _ = select_ranked_options(ranked_options)
-    signals_to_send = selected[:max(0, config.MAX_SIGNALS_PER_SCAN)]
+    signals_to_send = selected[:max(0, config.SIGNALS_PER_SCAN_LIMIT)]
 
     sent = 0
     batch_id = f"B{int(started * 1000)}"

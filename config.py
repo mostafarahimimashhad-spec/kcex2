@@ -266,7 +266,7 @@ MIN_FINAL_SCORE = env_float("MIN_FINAL_SCORE", 62.0)
 MIN_TREND_SCORE = env_float("MIN_TREND_SCORE", 58.0)
 # Bitcoin strongly against the trade (score at or below this) blocks it outright.
 BTC_HARD_BLOCK_SCORE = env_float("BTC_HARD_BLOCK_SCORE", 15.0)
-MAX_SIGNALS_PER_SCAN = env_int("MAX_SIGNALS_PER_SCAN", 10)
+SIGNALS_PER_SCAN_LIMIT = env_int("SIGNALS_PER_SCAN_LIMIT", 10)
 KLINE_LIMIT_1H = env_int("KLINE_LIMIT_1H", 300)
 KLINE_LIMIT_4H = env_int("KLINE_LIMIT_4H", 160)
 MAX_ATR_1H_PCT = env_float("MAX_ATR_1H_PCT", 7.0)
