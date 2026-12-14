@@ -1,1 +1,89 @@
 
+name: KCEX Market Intelligence
+
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+
+  workflow_dispatch:
+
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: write
+
+concurrency:
+  group: kcex-market-intelligence
+  cancel-in-progress: false
+
+jobs:
+  scanner:
+    if: github.event_name != 'push' || github.actor != 'github-actions[bot]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+
+    env:
+      EXCLUDED_BASES: "BTC,WBTC,BTCDOM"
+      MIN_CONSENSUS_PCT: "60"
+      SCAN_INTERVAL_SECONDS: "240"
+      TRACK_CHECK_INTERVAL_SECONDS: "300"
+      FETCH_WORKERS: "3"
+      SCAN_TIME_BUDGET_SECONDS: "1200"
+      MIN_24H_TURNOVER_USDT: "5000000"
+      MIN_MASTER_SCORE: "70"
+      INDICATOR_VOTE_WEIGHT: "20"
+      SR_VOTE_WEIGHT: "40"
+      BTC_VOTE_WEIGHT: "10"
+      TREND_VOTE_WEIGHT: "30"
+      MIN_HTF_INDICATOR_VOTES: "30"
+      COUNCIL_MAX_EXT_ATR: "2.0"
+      MAX_SIGNALS_PER_SCAN: "10"
+      BTC_FILTER_ENABLED: "true"
+      TRACKING_ENABLED: "true"
+      REPORT_TIMEZONE: "Europe/Helsinki"
+      DAILY_FLAT_HOUR: "23"
+      DAILY_FLAT_MINUTE: "55"
+      MIN_TP1_ROOM_R: "1.4"
+      MIN_STOP_ATR_MULT: "1.5"
+      MAX_STOP_ATR_MULT: "3.0"
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - name: Setup Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: Install requirements
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Run tests
+        run: python -m unittest discover -s tests -v
+
+      - name: Test KCEX connection (manual/push runs only)
+        if: github.event_name != 'schedule'
+        continue-on-error: true
+        env:
+          KCEX_API_BASES: ${{ vars.KCEX_API_BASES }}
+        run: python -u bot.py --test-api
+
+      - name: Run KCEX scanner
+        env:
+          TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          KCEX_API_BASES: ${{ vars.KCEX_API_BASES }}
+        run: python -u bot.py
+
+      - name: Save bot state
+        if: always()
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python scripts/persist_github_state.py
