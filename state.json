@@ -36,53 +36,53 @@
   },
   "open_interest": {
     "BTCUSDT": 855500723.0,
-    "ETHUSDT": 59758916.0,
-    "ZECUSDT": 12186937.0,
-    "SOXLUSDT": 43150380.0,
-    "SOLUSDT": 41234634.0,
-    "SKHYNIXSTOCKUSDT": 7598766.0,
-    "XAUUSDT": 111009157.0,
-    "SILVERUSDT": 232964249.0,
-    "MUSTOCKUSDT": 6052102.0,
-    "NVIDIAUSDT": 33412624.0,
-    "XRPUSDT": 91775586.0,
-    "SNDKSTOCKUSDT": 75853771.0,
-    "XAUTUSDT": 42437843.0,
+    "ETHUSDT": 58849672.0,
+    "ZECUSDT": 12804589.0,
+    "SOXLUSDT": 59059140.0,
+    "SOLUSDT": 45042312.0,
+    "SKHYNIXSTOCKUSDT": 10901079.0,
+    "XAUUSDT": 107871799.0,
+    "SILVERUSDT": 197210979.0,
+    "MUSTOCKUSDT": 6055994.0,
+    "NVIDIAUSDT": 33514719.0,
+    "XRPUSDT": 92860313.0,
+    "SNDKSTOCKUSDT": 73720262.0,
+    "XAUTUSDT": 50662528.0,
     "ZETAUSDT": 8894592.0,
-    "SOXSUSDT": 171318.0,
-    "USOILUSDT": 34532134.0,
-    "ANTHROPICUSDT": 891956170.0,
-    "UKOILUSDT": 71234107.0,
-    "SKHYSTOCKUSDT": 6091470.0,
-    "TESLAUSDT": 2157148.0,
-    "SPCXSTOCKUSDT": 8183063.0,
-    "NEARUSDT": 10980641.0,
+    "SOXSUSDT": 90300.0,
+    "USOILUSDT": 36082655.0,
+    "ANTHROPICUSDT": 896123949.0,
+    "UKOILUSDT": 71093155.0,
+    "SKHYSTOCKUSDT": 6702836.0,
+    "TESLAUSDT": 2163714.0,
+    "SPCXSTOCKUSDT": 7958629.0,
+    "NEARUSDT": 11634973.0,
     "SNXXUSDT": 1906177.0,
     "INTCSTOCKUSDT": 14395962.0,
     "STRKUSDT": 161642425.0,
-    "CRCLSTOCKUSDT": 24156496.0,
-    "WLDUSDT": 177765728.0,
-    "SAMSUNGSTOCKUSDT": 2837653.0,
+    "CRCLSTOCKUSDT": 25440933.0,
+    "WLDUSDT": 51535862.0,
+    "SAMSUNGSTOCKUSDT": 2818690.0,
     "SPYUSDT": 20164368.0,
-    "KORUUSDT": 417165287.0,
-    "HYPEUSDT": 6436885.0,
-    "PEPEUSDT": 1047277.0,
+    "KORUUSDT": 458606855.0,
+    "HYPEUSDT": 6319565.0,
+    "PEPEUSDT": 1062992.0,
     "DOGEUSDT": 3748122.0,
-    "LINKUSDT": 25434829.0,
+    "LINKUSDT": 24804570.0,
     "BLESSUSDT": 88388972.0,
     "EWYUSDT": 1485386.0,
     "GOOGLSTOCKUSDT": 2948358.0,
     "AVGOSTOCKUSDT": 1299032.0,
     "ENAUSDT": 15449413.0,
-    "RIVERUSDT": 29957417.0,
+    "RIVERUSDT": 30974685.0,
     "ARBUSDT": 57223264.0,
     "MSTRSTOCKUSDT": 10440934.0,
-    "SUIUSDT": 78646890.0,
+    "SUIUSDT": 78007139.0,
     "MUUUSDT": 357898324.0,
     "QQQSTOCKUSDT": 2879723.0,
     "NBISSTOCKUSDT": 6781579.0,
-    "TAOUSDT": 22563534.0,
-    "EDENUSDT": 24245396.0,
+    "TAOUSDT": 22767129.0,
+    "EDENUSDT": 23593731.0,
     "XLMUSDT": 6137719.0,
     "NAS100USDT": 72656822.0,
     "ADAUSDT": 182252840.0,
@@ -92,20 +92,20 @@
     "DRAMUSDT": 7555184.0,
     "UVXYUSDT": 1134455.0,
     "INJUSDT": 1834259.0,
-    "QNTUSDT": 5840184.0,
+    "QNTUSDT": 5956958.0,
     "SPX500USDT": 37688952.0,
     "BNBUSDT": 5623415.0,
     "AMDSTOCKUSDT": 1222025.0,
     "MRNASTOCKUSDT": 55479403.0,
-    "BTWUSDT": 22575.0,
+    "BTWUSDT": 21616.0,
     "US30USDT": 21147896.0,
     "TQQQUSDT": 2946209.0,
-    "EVAAUSDT": 126072520.0,
+    "EVAAUSDT": 129032155.0,
     "POWERUSDT": 73931172.0,
     "ATUSDT": 14583632.0,
-    "LTCUSDT": 80865624.0,
+    "LTCUSDT": 77316575.0,
     "UNIUSDT": 34058906.0,
-    "INITUSDT": 9961336.0
+    "INITUSDT": 8839992.0
   },
   "tracked_signals": {
     "CRCLSTOCKUSDT:LONG:1796759469709": {
@@ -454,8 +454,8 @@
   },
   "active_batch_id": null,
   "schema_version": 4,
-  "last_scan_at": 1797231571.836359,
-  "updated_at": 1797231615,
+  "last_scan_at": 1797241178.309875,
+  "updated_at": 1797241230,
   "sl_lock": {
     "CRCLSTOCKUSDT": 1796771348.6921434,
     "AVGOSTOCKUSDT": 1796821782.5725527,
@@ -463,8 +463,44 @@
   },
   "pause_until": 0.0,
   "news_intelligence": {
-    "fetched_at": 1797231585.9695659,
+    "fetched_at": 1797241199.9555888,
     "items": [
+      {
+        "source": "CoinDesk",
+        "category": "news",
+        "trust": 0.78,
+        "title": "AI chip-backed debt climbs to $232 billion as tech stocks tumble",
+        "summary": "",
+        "url": "https://www.coindesk.com/markets/2026/12/14/ai-chip-backed-debt-climbs-to-usd232-billion-as-tech-stocks-tumble",
+        "published_at": 1797239698.0
+      },
+      {
+        "source": "Cointelegraph",
+        "category": "news",
+        "trust": 0.72,
+        "title": "Worst December in 13 years? Three things to know in Bitcoin this week",
+        "summary": "Bitcoin enters the final full trading week before Christmas with December losses exceeding 20% and three major central banks expected to raise rates.",
+        "url": "https://cointelegraph.com/markets/worst-december-13-years-three-things-know-bitcoin-this-week?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
+        "published_at": 1797236039.0
+      },
+      {
+        "source": "CoinDesk",
+        "category": "news",
+        "trust": 0.78,
+        "title": "Bitcoin block packs 11,423 transactions, most since 2015, yet generates just $80 in fees",
+        "summary": "",
+        "url": "https://www.coindesk.com/markets/2026/12/14/bitcoin-block-packs-11-423-transactions-most-since-2015-yet-generates-just-usd80-in-fees",
+        "published_at": 1797234855.0
+      },
+      {
+        "source": "Cointelegraph",
+        "category": "news",
+        "trust": 0.72,
+        "title": "Bitcoin ETFs draw $571M in first weekly inflows in seven weeks",
+        "summary": "US spot Bitcoin ETFs ended a six-week outflow streak, though investors resumed withdrawals following the Federal Reserve’s interest rate hike.",
+        "url": "https://cointelegraph.com/markets/bitcoin-etfs-first-weekly-inflows-seven-weeks?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
+        "published_at": 1797233762.0
+      },
       {
         "source": "CoinDesk",
         "category": "news",
@@ -565,15 +601,6 @@
         "published_at": 1797175782.0
       },
       {
-        "source": "Decrypt",
-        "category": "news",
-        "trust": 0.7,
-        "title": "What Are Hash-Based Signatures? Crypto's Back-to-Basics Quantum Fix",
-        "summary": "Hash-based signatures rely only on hash functions to resist quantum attacks. Zcash, Ethereum and Bitcoin developers all want to use them.",
-        "url": "https://decrypt.co/resources/what-are-hash-based-signatures-cryptos-back-to-basics-quantum-fix",
-        "published_at": 1797174063.0
-      },
-      {
         "source": "Cointelegraph",
         "category": "news",
         "trust": 0.72,
@@ -635,15 +662,6 @@
         "summary": "",
         "url": "https://www.coindesk.com/business/2026/12/12/australian-crypto-app-bamboo-freezes-withdrawals-leaving-usd18-5-million-of-customer-funds-in-limbo",
         "published_at": 1797094548.0
-      },
-      {
-        "source": "Decrypt",
-        "category": "news",
-        "trust": 0.7,
-        "title": "How AI Is Hunting Bugs in Crypto Code and Cryptography",
-        "summary": "AI models are finding bugs in crypto code and cryptography, a boon for auditors that could also help attackers find weaknesses first.",
-        "url": "https://decrypt.co/resources/how-ai-is-hunting-bugs-in-crypto-code-and-cryptography",
-        "published_at": 1797087663.0
       },
       {
         "source": "CoinDesk",
@@ -781,15 +799,6 @@
         "published_at": 1797002673.0
       },
       {
-        "source": "Decrypt",
-        "category": "news",
-        "trust": 0.7,
-        "title": "Bitcoin Slides Under $46K as Dollar Strength and Fed Rate Hikes Weigh on Crypto",
-        "summary": "Bitcoin fell further Friday as the dollar neared resistance, with CoinShares saying quantum fears may have deepened the crypto selloff.",
-        "url": "https://decrypt.co/385009/bitcoin-slides-under-46k-as-dollar-strength-and-fed-rate-hikes-weigh-on-crypto",
-        "published_at": 1797001417.0
-      },
-      {
         "source": "CoinDesk",
         "category": "news",
         "trust": 0.78,
@@ -797,24 +806,6 @@
         "summary": "",
         "url": "https://www.coindesk.com/opinion/2026/12/11/reports-of-bitcoin-s-death-have-always-been-greatly-exaggerated",
         "published_at": 1797000341.0
-      },
-      {
-        "source": "Decrypt",
-        "category": "news",
-        "trust": 0.7,
-        "title": "'I Don't Think He Should Be CEO': Lawmakers Rebuke Jensen Huang After Classified Hearing",
-        "summary": "Lawmakers said they left Huang's closed-door hearing more concerned, as Nvidia pledged to keep ownership of AI systems it supplies overseas.",
-        "url": "https://decrypt.co/385006/i-dont-think-he-should-be-ceo-lawmakers-rebuke-jensen-huang-after-classified-hearing",
-        "published_at": 1796997750.0
-      },
-      {
-        "source": "Decrypt",
-        "category": "news",
-        "trust": 0.7,
-        "title": "Morning Minute: Crypto’s Race to Post-Quantum Accelerates",
-        "summary": "Coinbase shared new details on its post-quantum plans, and Ethereum devs are sacrificing roadmap features to push post-quantum faster.",
-        "url": "https://decrypt.co/385003/morning-minute-cryptos-race-to-post-quantum-accelerates",
-        "published_at": 1796996024.0
       },
       {
         "source": "Cointelegraph",
@@ -835,15 +826,6 @@
         "published_at": 1796992891.0
       },
       {
-        "source": "Decrypt",
-        "category": "news",
-        "trust": 0.7,
-        "title": "Zcash Activates Quantum-Resistant Signatures on Testnet as Mainnet Upgrade Nears",
-        "summary": "Zcash's NU8 upgrade brings hash-based Bonsai addresses and freezes new deposits into its older Sapling pool, with no mainnet date yet set.",
-        "url": "https://decrypt.co/385001/zcash-activates-quantum-resistant-signatures-on-testnet-as-mainnet-upgrade-nears",
-        "published_at": 1796992669.0
-      },
-      {
         "source": "CoinDesk",
         "category": "news",
         "trust": 0.78,
@@ -860,15 +842,6 @@
         "summary": "Ledger faces questions over its November security update after publicly acknowledging a Bitcoin Taproot vulnerability following reports of stolen funds.",
         "url": "https://cointelegraph.com/news/ledger-bitcoin-taproot-flaw-patched-november?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
         "published_at": 1796989928.0
-      },
-      {
-        "source": "Decrypt",
-        "category": "news",
-        "trust": 0.7,
-        "title": "Baltimore Sues Two Bitcoin ATM Firms as Crypto Kiosk Crackdown Spreads",
-        "summary": "Baltimore says Bitstop and Express BTM failed to stop scams at their kiosks, as cities and states move to curb or ban crypto ATMs.",
-        "url": "https://decrypt.co/384997/baltimore-sues-two-bitcoin-atm-firms-as-crypto-kiosk-crackdown-spreads",
-        "published_at": 1796988915.0
       },
       {
         "source": "Cointelegraph",
@@ -905,33 +878,6 @@
         "summary": "Blockchain.com joins Luno and Quidax among the first crypto exchanges to secure full registration from Nigeria’s Securities and Exchange Commission.",
         "url": "https://cointelegraph.com/news/blockchaincom-secures-nigerian-sec-registration?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
         "published_at": 1796983355.0
-      },
-      {
-        "source": "Decrypt",
-        "category": "news",
-        "trust": 0.7,
-        "title": "Ledger Confirms Taproot Flaw in Older Bitcoin App, Urges Users to Move Funds Today",
-        "summary": "Older versions of Ledger's Bitcoin app may expose keys of heavily used Taproot addresses, with Galaxy putting exposure at 1,211 BTC.",
-        "url": "https://decrypt.co/384994/ledger-users-urged-to-move-taproot-bitcoin-after-researcher-flags-key-exposure-flaw",
-        "published_at": 1796983316.0
-      },
-      {
-        "source": "Cointelegraph",
-        "category": "news",
-        "trust": 0.72,
-        "title": "Washington state judge rules Coinbase staking is not a security",
-        "summary": "A Washington judge set aside a proposed $4 million fine against Coinbase, ruling that its staking service does not constitute a securities offering.",
-        "url": "https://cointelegraph.com/news/washington-judge-rules-coinbase-staking-service-not-securities?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
-        "published_at": 1796980493.0
-      },
-      {
-        "source": "Cointelegraph",
-        "category": "news",
-        "trust": 0.72,
-        "title": "Bitcoin extends losses as AI financing fears hit Asian stocks",
-        "summary": "Bitcoin slipped below $47,000 as South Korean chipmakers led regional stock losses amid growing concerns over funding for AI infrastructure projects.",
-        "url": "https://cointelegraph.com/markets/bitcoin-losses-ai-financing-fears-asian-stocks?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
-        "published_at": 1796975916.0
       }
     ],
     "fear_greed": {
@@ -942,12 +888,13 @@
     "source_errors": [
       "Coinbase Blog:HTTPError",
       "Solana News:HTTPError",
-      "Reddit CryptoCurrency:HTTPError",
       "Reddit Bitcoin:HTTPError",
-      "Reddit Ethereum:HTTPError"
+      "Reddit CryptoCurrency:HTTPError",
+      "Reddit Ethereum:HTTPError",
+      "Decrypt:TimeoutError"
     ],
     "feed_count": 9,
-    "headline_count": 52
+    "headline_count": 46
   },
   "last_signal_or_heartbeat_at": 1797231615.547195,
   "loss_streak": 0,
