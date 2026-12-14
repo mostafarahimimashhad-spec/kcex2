@@ -1,4 +1,5 @@
-"""Run the bot every 10 minutes on YOUR machine (non-US IP): PC, Android Termux, or a free VPS.
+"""Run the bot every 5 minutes on YOUR machine (PC, Android Termux, or a VPS).
+Tracking runs each cycle; new market scans are limited to every 10 minutes by config.
 
   export TELEGRAM_TOKEN=...   export TELEGRAM_CHAT_ID=...
   python scripts/run_local.py
@@ -9,7 +10,7 @@ import time
 import traceback
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-INTERVAL = int(os.getenv("LOOP_SECONDS", "600"))
+INTERVAL = int(os.getenv("LOOP_SECONDS", "300"))
 
 import bot  # noqa: E402
 
