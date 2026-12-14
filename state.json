@@ -13,7 +13,8 @@
     "XRPUSDT:SHORT": 1796934614.6515973,
     "ZECUSDT:SHORT": 1796955193.6207511,
     "USOILUSDT:SHORT": 1797004737.6901631,
-    "PEPEUSDT:SHORT": 1797109139.6156342
+    "PEPEUSDT:SHORT": 1797109139.6156342,
+    "CRCLSTOCKUSDT:SHORT": 1797254699.006449
   },
   "last_sent": {
     "SKHYNIXSTOCKUSDT": 1796734282.601378,
@@ -36,53 +37,53 @@
   },
   "open_interest": {
     "BTCUSDT": 855500723.0,
-    "ETHUSDT": 57924559.0,
-    "ZECUSDT": 12421549.0,
-    "SOXLUSDT": 63194572.0,
-    "SOLUSDT": 45595305.0,
-    "SKHYNIXSTOCKUSDT": 13525680.0,
-    "XAUUSDT": 110950119.0,
-    "SILVERUSDT": 198188228.0,
-    "MUSTOCKUSDT": 6012629.0,
-    "NVIDIAUSDT": 36420720.0,
-    "XRPUSDT": 95001991.0,
-    "SNDKSTOCKUSDT": 53455192.0,
-    "XAUTUSDT": 50180032.0,
+    "ETHUSDT": 60681446.0,
+    "ZECUSDT": 12535320.0,
+    "SOXLUSDT": 38588494.0,
+    "SOLUSDT": 47659766.0,
+    "SKHYNIXSTOCKUSDT": 5804267.0,
+    "XAUUSDT": 111584739.0,
+    "SILVERUSDT": 199230976.0,
+    "MUSTOCKUSDT": 6771261.0,
+    "NVIDIAUSDT": 38314892.0,
+    "XRPUSDT": 87458133.0,
+    "SNDKSTOCKUSDT": 152454687.0,
+    "XAUTUSDT": 42762111.0,
     "ZETAUSDT": 8894592.0,
-    "SOXSUSDT": 229446.0,
-    "USOILUSDT": 35054061.0,
-    "ANTHROPICUSDT": 887703383.0,
-    "UKOILUSDT": 71278683.0,
-    "SKHYSTOCKUSDT": 6250391.0,
-    "TESLAUSDT": 2241253.0,
-    "SPCXSTOCKUSDT": 7985047.0,
-    "NEARUSDT": 11296502.0,
-    "SNXXUSDT": 1573607.0,
+    "SOXSUSDT": 229670.0,
+    "USOILUSDT": 34355937.0,
+    "ANTHROPICUSDT": 887238268.0,
+    "UKOILUSDT": 71511013.0,
+    "SKHYSTOCKUSDT": 6510987.0,
+    "TESLAUSDT": 2246979.0,
+    "SPCXSTOCKUSDT": 9946629.0,
+    "NEARUSDT": 11905698.0,
+    "SNXXUSDT": 1748628.0,
     "INTCSTOCKUSDT": 14395962.0,
     "STRKUSDT": 161642425.0,
-    "CRCLSTOCKUSDT": 35835576.0,
-    "WLDUSDT": 46276020.0,
-    "SAMSUNGSTOCKUSDT": 3538514.0,
-    "SPYUSDT": 20164368.0,
-    "KORUUSDT": 433074187.0,
-    "HYPEUSDT": 6419021.0,
-    "PEPEUSDT": 1094863.0,
+    "CRCLSTOCKUSDT": 23516325.0,
+    "WLDUSDT": 47294135.0,
+    "SAMSUNGSTOCKUSDT": 3541370.0,
+    "SPYUSDT": 20175666.0,
+    "KORUUSDT": 443289791.0,
+    "HYPEUSDT": 6349875.0,
+    "PEPEUSDT": 1073646.0,
     "DOGEUSDT": 3748122.0,
-    "LINKUSDT": 24642233.0,
+    "LINKUSDT": 25191866.0,
     "BLESSUSDT": 88388972.0,
-    "EWYUSDT": 3218026.0,
+    "EWYUSDT": 6145846.0,
     "GOOGLSTOCKUSDT": 2948358.0,
     "AVGOSTOCKUSDT": 1299032.0,
     "ENAUSDT": 15449413.0,
-    "RIVERUSDT": 31422097.0,
+    "RIVERUSDT": 35046459.0,
     "ARBUSDT": 57223264.0,
     "MSTRSTOCKUSDT": 10440934.0,
-    "SUIUSDT": 81577972.0,
+    "SUIUSDT": 79611091.0,
     "MUUUSDT": 357898324.0,
     "QQQSTOCKUSDT": 2879723.0,
     "NBISSTOCKUSDT": 6781579.0,
-    "TAOUSDT": 23354128.0,
-    "EDENUSDT": 25360930.0,
+    "TAOUSDT": 22830885.0,
+    "EDENUSDT": 27846931.0,
     "XLMUSDT": 6137719.0,
     "NAS100USDT": 72656822.0,
     "ADAUSDT": 182252840.0,
@@ -97,15 +98,15 @@
     "BNBUSDT": 5623415.0,
     "AMDSTOCKUSDT": 1222025.0,
     "MRNASTOCKUSDT": 55479403.0,
-    "BTWUSDT": 21539.0,
+    "BTWUSDT": 21147.0,
     "US30USDT": 21147896.0,
     "TQQQUSDT": 2946209.0,
-    "EVAAUSDT": 123676399.0,
+    "EVAAUSDT": 124204339.0,
     "POWERUSDT": 73931172.0,
     "ATUSDT": 14583632.0,
-    "LTCUSDT": 72214261.0,
+    "LTCUSDT": 67483745.0,
     "UNIUSDT": 34058906.0,
-    "INITUSDT": 6507921.0
+    "INITUSDT": 6670027.0
   },
   "tracked_signals": {
     "CRCLSTOCKUSDT:LONG:1796759469709": {
@@ -443,6 +444,28 @@
       "batch_id": "B1797109100759",
       "tp1": 3.5409600000000002e-06,
       "logged": true
+    },
+    "CRCLSTOCKUSDT:SHORT:1797254699006": {
+      "symbol": "CRCLSTOCKUSDT",
+      "api_symbol": "CRCLSTOCK_USDT",
+      "direction": "SHORT",
+      "entry_type": "LIMIT",
+      "entry": 44.682,
+      "sl": 44.952000000000005,
+      "sl_initial": 44.952000000000005,
+      "status": "pending",
+      "tp_hit": 0,
+      "created_at": 1797254699.0064654,
+      "activated_at": null,
+      "checked_until": 1797254699.0064654,
+      "rev": 1797254699.0064654,
+      "closed_at": null,
+      "result": null,
+      "exit_price": null,
+      "batch_id": "B1797254652026",
+      "tp1": 44.412,
+      "tp2": 44.196,
+      "tp3": 43.98
     }
   },
   "stats": {
@@ -452,10 +475,10 @@
     "tp2": 1,
     "tp3": 1
   },
-  "active_batch_id": null,
+  "active_batch_id": "B1797254652026",
   "schema_version": 4,
-  "last_scan_at": 1797248343.8326535,
-  "updated_at": 1797248390,
+  "last_scan_at": 1797254652.0265217,
+  "updated_at": 1797254699,
   "sl_lock": {
     "CRCLSTOCKUSDT": 1796771348.6921434,
     "AVGOSTOCKUSDT": 1796821782.5725527,
@@ -463,8 +486,62 @@
   },
   "pause_until": 0.0,
   "news_intelligence": {
-    "fetched_at": 1797248357.7851696,
+    "fetched_at": 1797254666.4544458,
     "items": [
+      {
+        "source": "Decrypt",
+        "category": "news",
+        "trust": 0.7,
+        "title": "Morning Minute: Washington Turns AI on the Hackers",
+        "summary": "Meanwhile, Vitalik continues his “war mode” arc and Bitcoin closed its first green weekly candle in 10 weeks.",
+        "url": "https://decrypt.co/385046/morning-minute-washington-turns-ai-on-the-hackers",
+        "published_at": 1797253408.0
+      },
+      {
+        "source": "Cointelegraph",
+        "category": "news",
+        "trust": 0.72,
+        "title": "UK launches inquiry into stablecoins, digital pound and tokenization",
+        "summary": "UK lawmakers will assess the economic benefits and security risks of digital assets ahead of the introduction of new crypto regulations in 2027.",
+        "url": "https://cointelegraph.com/news/uk-inquiry-stablecoins-britcoin-tokenization?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
+        "published_at": 1797253203.0
+      },
+      {
+        "source": "Decrypt",
+        "category": "news",
+        "trust": 0.7,
+        "title": "Fake GTA 6 PC Ports Are Spreading Crypto-Stealing Malware",
+        "summary": "Cybersecurity firm Huntress found three separate malware campaigns using GitHub repos that offered unofficial PC versions of GTA 6.",
+        "url": "https://decrypt.co/385044/fake-gta-6-pc-ports-are-spreading-crypto-stealing-malware",
+        "published_at": 1797250845.0
+      },
+      {
+        "source": "CoinDesk",
+        "category": "news",
+        "trust": 0.78,
+        "title": "The bond market is trying to tell us something. Risk assets may not like it",
+        "summary": "",
+        "url": "https://www.coindesk.com/daybook-us/2026/12/14/the-bond-market-is-trying-to-tell-us-something-risk-assets-may-not-like-it",
+        "published_at": 1797250500.0
+      },
+      {
+        "source": "CoinDesk",
+        "category": "news",
+        "trust": 0.78,
+        "title": "Cayman Islands court strips BitMart board of power and hands control to provisional liquidators",
+        "summary": "",
+        "url": "https://www.coindesk.com/policy/2026/12/14/cayman-islands-court-strips-bitmart-board-of-power-and-hands-control-to-provisional-liquidators",
+        "published_at": 1797250484.0
+      },
+      {
+        "source": "Cointelegraph",
+        "category": "news",
+        "trust": 0.72,
+        "title": "Vitalik Buterin floats 2-day window to cancel crypto transfers",
+        "summary": "Vitalik Buterin outlined a wallet security model that could give users two days to cancel transfers, arguing that programmable wallets could offer better fraud protection than banks.",
+        "url": "https://cointelegraph.com/news/vitalik-buterin-two-day-transfer-delay-fraud?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
+        "published_at": 1797248994.0
+      },
       {
         "source": "Decrypt",
         "category": "news",
@@ -523,7 +600,7 @@
         "source": "CoinDesk",
         "category": "news",
         "trust": 0.78,
-        "title": "Bitcoin slips below $47,000 after snapping a 9-week losing streak",
+        "title": "Live updates: Bitcoin back on defense after snapping 9-week losing streak",
         "summary": "",
         "url": "https://www.coindesk.com/tech/2026/12/14/bitcoin-slips-below-usd47-000-after-snapping-a-nine-week-losing-streak",
         "published_at": 1797242944.0
@@ -889,15 +966,6 @@
         "published_at": 1797001417.0
       },
       {
-        "source": "CoinDesk",
-        "category": "news",
-        "trust": 0.78,
-        "title": "Reports of bitcoin's death have always been greatly exaggerated",
-        "summary": "",
-        "url": "https://www.coindesk.com/opinion/2026/12/11/reports-of-bitcoin-s-death-have-always-been-greatly-exaggerated",
-        "published_at": 1797000341.0
-      },
-      {
         "source": "Decrypt",
         "category": "news",
         "trust": 0.7,
@@ -914,51 +982,6 @@
         "summary": "Coinbase shared new details on its post-quantum plans, and Ethereum devs are sacrificing roadmap features to push post-quantum faster.",
         "url": "https://decrypt.co/385003/morning-minute-cryptos-race-to-post-quantum-accelerates",
         "published_at": 1796996024.0
-      },
-      {
-        "source": "Cointelegraph",
-        "category": "news",
-        "trust": 0.72,
-        "title": "Robinhood event contracts increase 117% as crypto trading volume nearly halves",
-        "summary": "Robinhood’s prediction markets are gaining traction as crypto trading slows, less than two years after the launch of its dedicated prediction market hub in March 2025.",
-        "url": "https://cointelegraph.com/news/robinhood-event-contracts-rise-117-crypto-trading-halves?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
-        "published_at": 1796994900.0
-      },
-      {
-        "source": "Cointelegraph",
-        "category": "news",
-        "trust": 0.72,
-        "title": "Zcash testnet adds post-quantum addresses, freezes Sapling deposits",
-        "summary": "Zcash is testing quantum-resistant signatures for transparent transactions and blocking new deposits into its older Sapling privacy pool.",
-        "url": "https://cointelegraph.com/news/zcash-post-quantum-addresses-testnet-freezes-sapling-deposits?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
-        "published_at": 1796992891.0
-      },
-      {
-        "source": "Decrypt",
-        "category": "news",
-        "trust": 0.7,
-        "title": "Zcash Activates Quantum-Resistant Signatures on Testnet as Mainnet Upgrade Nears",
-        "summary": "Zcash's NU8 upgrade brings hash-based Bonsai addresses and freezes new deposits into its older Sapling pool, with no mainnet date yet set.",
-        "url": "https://decrypt.co/385001/zcash-activates-quantum-resistant-signatures-on-testnet-as-mainnet-upgrade-nears",
-        "published_at": 1796992669.0
-      },
-      {
-        "source": "CoinDesk",
-        "category": "news",
-        "trust": 0.78,
-        "title": "Bitcoin trades at 33% below its long-term trend, other assets are faring worse",
-        "summary": "",
-        "url": "https://www.coindesk.com/daybook-us/2026/12/11/bitcoin-trades-at-33-below-its-long-term-trend-other-assets-are-faring-worse",
-        "published_at": 1796991338.0
-      },
-      {
-        "source": "Cointelegraph",
-        "category": "news",
-        "trust": 0.72,
-        "title": "Ledger says Bitcoin Taproot flaw was patched in November",
-        "summary": "Ledger faces questions over its November security update after publicly acknowledging a Bitcoin Taproot vulnerability following reports of stolen funds.",
-        "url": "https://cointelegraph.com/news/ledger-bitcoin-taproot-flaw-patched-november?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
-        "published_at": 1796989928.0
       }
     ],
     "fear_greed": {
@@ -967,11 +990,11 @@
       "timestamp": 1797206400
     },
     "source_errors": [
-      "Coinbase Blog:HTTPError",
       "Solana News:HTTPError",
+      "Coinbase Blog:HTTPError",
       "Reddit Bitcoin:HTTPError",
-      "Reddit Ethereum:HTTPError",
-      "Reddit CryptoCurrency:HTTPError"
+      "Reddit CryptoCurrency:HTTPError",
+      "Reddit Ethereum:HTTPError"
     ],
     "feed_count": 9,
     "headline_count": 55
