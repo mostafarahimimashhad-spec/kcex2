@@ -1,15 +1,14 @@
-"""Track alert-only trades, staged TP/SL outcomes and daily forced exits.
+"""Track market alerts, pending pullback entries and staged TP/SL outcomes.
 
-No exchange orders are submitted. Active signals are monitored from public
-market data, closed on TP/SL, and flattened at the configured local day cutoff.
+This repository is a read-only signal scanner: tracked signals remain open
+until TP/SL/BE or another explicit market-structure event. No time-based exit
+or pending-limit expiry is applied, and no exchange orders are submitted.
 """
 from __future__ import annotations
 
 import math
 import time
-from datetime import datetime
 from typing import Any
-from zoneinfo import ZoneInfo
 
 import config
 import signal_log
@@ -89,46 +88,6 @@ def track_key(symbol: str, direction: str, created_at: float) -> str:
     return f"{symbol}:{direction}:{int(created_at * 1000)}"
 
 
-def _timezone():
-    try:
-        return ZoneInfo(config.REPORT_TIMEZONE)
-    except Exception:
-        return datetime.now().astimezone().tzinfo
-
-
-def _local_datetime(timestamp: float) -> datetime:
-    return datetime.fromtimestamp(float(timestamp), tz=_timezone())
-
-
-def _signal_trade_date(sig: dict[str, Any]) -> str:
-    value = str(sig.get("trade_date") or "").strip()
-    if value:
-        return value
-    try:
-        return _local_datetime(float(sig.get("created_at") or time.time())).date().isoformat()
-    except (TypeError, ValueError, OverflowError):
-        return _local_datetime(time.time()).date().isoformat()
-
-
-def daily_flat_time_reached(now: float | None = None) -> bool:
-    """Optional local cutoff; disabled by default so trades stay tracked to TP/SL."""
-    if not getattr(config, "DAILY_FLATTEN_ENABLED", False):
-        return False
-    local = _local_datetime(time.time() if now is None else now)
-    cutoff = local.replace(hour=config.DAILY_FLAT_HOUR, minute=config.DAILY_FLAT_MINUTE,
-                           second=0, microsecond=0)
-    return local >= cutoff
-
-
-def _daily_flat_due(sig: dict[str, Any], now: float) -> bool:
-    if not getattr(config, "DAILY_FLATTEN_ENABLED", False):
-        return False
-    local = _local_datetime(now)
-    today = local.date().isoformat()
-    trade_day = _signal_trade_date(sig)
-    return trade_day < today or (trade_day <= today and daily_flat_time_reached(now))
-
-
 def add_tracked(state: dict[str, Any], symbol: str, api_symbol: str, direction: str,
                 risk: dict[str, float], batch_id: str | None = None,
                 entry_type: str = "MARKET") -> str:
@@ -160,7 +119,6 @@ def add_tracked(state: dict[str, Any], symbol: str, api_symbol: str, direction: 
         "activated_at": now if status == OPEN else None,
         "checked_until": now, "rev": now, "closed_at": None,
         "result": None, "exit_price": None, "batch_id": batch_id,
-        "trade_date": _local_datetime(now).date().isoformat(),
     }
     for index, target in enumerate(targets, start=1):
         record[f"tp{index}"] = target
@@ -169,8 +127,7 @@ def add_tracked(state: dict[str, Any], symbol: str, api_symbol: str, direction: 
     # Never discard a live/pending record to satisfy the history size cap.
     if len(tracked) > config.MAX_TRACKED_SIGNALS:
         closed = sorted(
-            ((k, v) for k, v in tracked.items()
-             if isinstance(v, dict) and v.get("status") in TERMINAL and not v.get("pending_notifications")),
+            ((k, v) for k, v in tracked.items() if isinstance(v, dict) and v.get("status") in TERMINAL),
             key=lambda kv: float(kv[1].get("closed_at") or kv[1].get("created_at") or 0),
         )
         for old_key, _ in closed[:max(0, len(tracked) - config.MAX_TRACKED_SIGNALS)]:
@@ -203,7 +160,7 @@ def stats_line(state: dict[str, Any]) -> str:
     stats = state.get("stats", {}) or {}
     wins = int(stats.get("tp_win", stats.get("tp3", 0)))
     losses = int(stats.get("sl", 0))
-    be = int(stats.get("be", 0))
+    be = int(stats.get("be", 0)) + int(stats.get("day_end", 0))
     total = wins + losses + be
     if total == 0:
         return ""
@@ -223,7 +180,7 @@ def evaluate(sig: dict[str, Any], candles: list[dict[str, float]], now: float,
     if not targets:
         return events
 
-    start = float(sig.get("checked_until") or sig.get("activated_at") or sig.get("created_at") or 0.0)
+    start = float(sig.get("checked_until", sig.get("activated_at", sig.get("created_at", 0))))
     signal_created_at = float(sig.get("activated_at") or sig.get("created_at", start))
 
     for candle in sorted(candles, key=lambda x: float(x["time"])):
@@ -268,14 +225,7 @@ def evaluate(sig: dict[str, Any], candles: list[dict[str, float]], now: float,
                 break
             break
 
-    if candles:
-        try:
-            latest_end = max(float(row["time"]) + step for row in candles)
-            # Never jump the cursor to wall-clock time when the exchange has
-            # returned stale bars; the next run can safely replay the gap.
-            sig["checked_until"] = max(start, min(float(now), latest_end))
-        except (KeyError, TypeError, ValueError):
-            pass
+    sig["checked_until"] = now
     return events
 
 
@@ -299,10 +249,8 @@ def _limit_activation(sig: dict[str, Any], candles: list[dict[str, float]],
             return False, "LIMIT_CANCELLED_TARGET_MISSED"
         if touched:
             sig["status"] = OPEN
-            # Historical bar is the first confirmed fill. The bar itself is
-            # treated conservatively (except an obvious stop touch below).
-            sig["activated_at"] = t + step
-            sig["checked_until"] = t + step
+            sig["activated_at"] = now
+            sig["checked_until"] = now
             sig["rev"] = now
             # For a long, a candle that touches both entry and the lower stop
             # necessarily traversed the entry before the stop. The short case
@@ -385,7 +333,7 @@ def build_event_message(sig: dict[str, Any], name: str, price: float,
             "TP": "✅ <b>هدف سود خورد؛ معامله بسته شد</b>",
             "SL": "❌ <b>حد ضرر (SL) خورد؛ باقی معامله بسته شد</b>",
             "BE": "⚖️ <b>حد ضرر باقی‌مانده به نقطه ورود خورد</b>",
-            "DAY_END": "🌙 <b>پایان روز؛ باقی معامله با قیمت بازار بسته شد</b>",
+            "TIME_EXIT": "⏰ <b>پایان روز؛ معامله با قیمت بازار بسته شد</b>",
         }.get(name, f"<b>{name}</b>")
     lines = [
         "━━━━━━━━━━━━━━━━━━━━━━", head,
@@ -395,7 +343,7 @@ def build_event_message(sig: dict[str, Any], name: str, price: float,
         f"تارگت‌های ثبت‌شده │ {int(sig.get('tp_hit', 0))}/{target_count}",
     ]
     if sig.get("status") in TERMINAL:
-        lines.append(f"نتیجه تحقق‌یافته │ <b>{r_multiple(sig, str(sig.get('result') or name), price):+.2f}R</b>")
+        lines.append(f"🔒 معامله بسته شد │ نتیجه نهایی: <b>{r_multiple(sig, str(sig.get('result') or name), price):+.2f}R</b>")
         summary = stats_line(state)
         if summary:
             lines.append(summary)
@@ -427,7 +375,7 @@ def r_multiple(sig: dict[str, Any], result: str, price: float) -> float:
     remaining = max(0.0, 1.0 - sum(allocations[:hit]))
     if result == "SL":
         realized -= remaining
-    elif result in ("TIME_EXIT", "EXPIRED", "DAY_END"):
+    elif result in ("TIME_EXIT", "EXPIRED"):
         realized += remaining * direction_sign * (price - entry) / risk
     return realized
 
@@ -514,6 +462,9 @@ def _complete_batch_if_ready(state: dict[str, Any], send: Any) -> int:
         message = _batch_summary(state, batch_id)
         if message is None:
             continue
+        if not config.NOTIFY_BATCH_SUMMARY:
+            completed.add(batch_id)  # finished; the end-of-day report covers it
+            continue
         try:
             send(message)
         except Exception as exc:
@@ -530,266 +481,25 @@ def _complete_batch_if_ready(state: dict[str, Any], send: Any) -> int:
     return sent_count
 
 
-def _daily_summary_message(state: dict[str, Any], trade_day: str) -> str:
-    tracked = state.get("tracked_signals", {})
-    rows = [(key, sig) for key, sig in tracked.items()
-            if isinstance(sig, dict) and _signal_trade_date(sig) == trade_day]
-    closed = [(key, sig) for key, sig in rows if sig.get("status") == CLOSED]
-    cancelled = [(key, sig) for key, sig in rows if sig.get("status") == CANCELLED]
-    wins = losses = flats = 0
-    total_r = 0.0
-    lines = [
-        "━━━━━━━━━━━━━━━━━━━━━━",
-        f"📊 <b>گزارش پایان روز · {trade_day}</b>",
-        f"تعداد معاملات فعال‌شده: <b>{len(closed)}</b> | ورودهای فعال‌نشده/لغوشده: <b>{len(cancelled)}</b>",
-    ]
-    for _key, sig in sorted(closed, key=lambda item: float(item[1].get("closed_at") or 0)):
-        result = str(sig.get("result") or "نامشخص")
-        exit_price = float(sig.get("exit_price") or sig.get("entry") or 0.0)
-        realized = r_multiple(sig, result, exit_price)
-        total_r += realized
-        if realized > 1e-9:
-            wins += 1
-        elif realized < -1e-9:
-            losses += 1
-        else:
-            flats += 1
-        labels = {
-            "TP1": "TP1 نهایی", "TP2": "TP2 نهایی", "TP3": "TP3 نهایی",
-            "SL": "حد ضرر", "BE": "سربه‌سر پس از هدف",
-            "DAY_END": "خروج پایان روز", "TIME_EXIT": "خروج زمانی",
-        }
-        lines.append(f"• {sig.get('symbol', '?')} {sig.get('direction', '')} · {labels.get(result, result)} · <b>{realized:+.2f}R</b>")
-    for _key, sig in cancelled:
-        lines.append(f"• {sig.get('symbol', '?')} {sig.get('direction', '')} · ورود فعال نشد؛ معامله محسوب نشد")
-    total = len(closed)
-    win_rate = (wins / total * 100.0) if total else 0.0
-    lines.extend([
-        "",
-        f"مثبت: <b>{wins}</b> | منفی: <b>{losses}</b> | سربه‌سر: <b>{flats}</b> | نرخ برد: <b>{win_rate:.1f}%</b>",
-        f"مجموع نتیجه تحقق‌یافته: <b>{total_r:+.2f}R</b>",
-        "✅ تمام معاملات این روز بسته و نتیجه‌ها ثبت شدند.",
-        "━━━━━━━━━━━━━━━━━━━━━━",
-    ])
-    return "\n".join(lines)
-
-
-def _daily_message_chunks(message: str, max_chars: int = 3500) -> list[str]:
-    """Split reports at line boundaries to stay below Telegram's message limit."""
-    lines = message.splitlines()
-    chunks: list[str] = []
-    current = ""
-    continuation = "📊 گزارش پایان روز · ادامه\n"
-    for line in lines:
-        candidate = f"{current}\n{line}" if current else line
-        if len(candidate) > max_chars and current:
-            chunks.append(current)
-            current = continuation + line
-        else:
-            current = candidate
-    if current:
-        chunks.append(current)
-    return chunks
-
-
-def _send_ready_daily_reports(state: dict[str, Any], send: Any, now: float) -> int:
-    if not getattr(config, "DAILY_REPORTS_ENABLED", False):
-        return 0
-    local = _local_datetime(now)
-    today = local.date().isoformat()
-    cutoff = local.replace(hour=config.DAILY_FLAT_HOUR, minute=config.DAILY_FLAT_MINUTE,
-                           second=0, microsecond=0)
-    eligible_days = {
-        _signal_trade_date(sig) for sig in state.get("tracked_signals", {}).values()
-        if isinstance(sig, dict)
-    }
-    if local >= cutoff:
-        eligible_days.add(today)
-    reported = set(str(x) for x in state.get("daily_reported_dates", []) if x)
-    sent_count = 0
-    for day in sorted(eligible_days):
-        if day in reported or (day == today and local < cutoff) or day > today:
-            continue
-        still_live = any(
-            isinstance(sig, dict) and _signal_trade_date(sig) == day and sig.get("status") in (OPEN, PENDING)
-            for sig in state.get("tracked_signals", {}).values()
-        )
-        if still_live:
-            continue
-        try:
-            report = _daily_summary_message(state, day)
-            for part in _daily_message_chunks(report):
-                send(part)
-        except Exception as exc:
-            print(f"DAILY REPORT TELEGRAM ERROR | {day}: {type(exc).__name__}: {exc}")
-            continue
-        reported.add(day)
-        sent_count += 1
-    state["daily_reported_dates"] = sorted(reported)[-400:]
-    return sent_count
-
-
-def _refresh_active_batch_id(state: dict[str, Any]) -> None:
-    tracked = state.get("tracked_signals", {})
-    unresolved = {
-        str(sig.get("batch_id")) for sig in tracked.values()
-        if isinstance(sig, dict) and sig.get("status") not in TERMINAL and sig.get("batch_id")
-    } if isinstance(tracked, dict) else set()
-    state["active_batch_id"] = sorted(unresolved)[-1] if unresolved else None
-
-
-def _queue_notification(sig: dict[str, Any], message: str) -> None:
-    """Append a Telegram event to the signal's persistent outbox exactly once."""
-    queue = sig.setdefault("pending_notifications", [])
-    if not isinstance(queue, list):
-        queue = sig["pending_notifications"] = []
-    # Event construction happens once per state transition; this extra guard
-    # also protects retries after a partially completed run.
-    if queue:
-        last_item = queue[-1]
-        last_text = last_item.get("text") if isinstance(last_item, dict) else str(last_item)
-        if last_text == message:
-            return
-    queue.append({"text": message, "created_at": time.time()})
-
-
-def _flush_notifications(sig: dict[str, Any], send: Any) -> int:
-    """Deliver queued events in order; retain the first failed message for retry."""
-    queue = sig.setdefault("pending_notifications", [])
-    if not isinstance(queue, list):
-        sig["pending_notifications"] = []
-        return 0
-    delivered = 0
-    while queue:
-        item = queue[0]
-        message = item.get("text") if isinstance(item, dict) else str(item)
-        if not message:
-            queue.pop(0)
-            continue
-        try:
-            send(message)
-        except Exception as exc:
-            print(f"TRACK TELEGRAM QUEUED | {sig.get('symbol')}: {type(exc).__name__}: {exc}")
-            break
-        queue.pop(0)
-        delivered += 1
-        time.sleep(config.TELEGRAM_SEND_DELAY_SECONDS)
-    if delivered:
-        sig["rev"] = time.time()
-    return delivered
-
-
-def _live_price_breaches_next_level(sig: dict[str, Any], price: float) -> bool:
-    """Use a quote snapshot only for a clear TP/SL crossing, never as fake OHLC."""
-    direction = str(sig.get("direction") or "")
-    try:
-        stop = float(sig.get("sl", sig.get("sl_initial")))
-        hit = max(0, int(sig.get("tp_hit", 0)))
-        targets = target_prices(sig, direction)
-        next_tp = targets[hit] if hit < len(targets) else None
-    except (TypeError, ValueError):
-        return False
-    if direction == LONG:
-        return price <= stop or (next_tp is not None and price >= next_tp)
-    if direction == SHORT:
-        return price >= stop or (next_tp is not None and price <= next_tp)
-    return False
-
-
-def _completed_tracking_bars(rows: list[dict[str, Any]], step: float, now: float) -> list[dict[str, float]]:
-    """Normalize, de-duplicate and keep only fully closed tracking candles."""
-    by_time: dict[float, dict[str, float]] = {}
-    for row in rows or []:
-        try:
-            timestamp = float(row["time"])
-            if timestamp + step > now:
-                continue
-            by_time[timestamp] = {
-                "time": timestamp,
-                "open": float(row["open"]), "high": float(row["high"]),
-                "low": float(row["low"]), "close": float(row["close"]),
-                "volume": float(row.get("volume", 0.0) or 0.0),
-            }
-        except (KeyError, TypeError, ValueError):
-            continue
-    return [by_time[key] for key in sorted(by_time)]
-
-
-def _recover_tracking_gap(client: Any, api_symbol: str, interval: str, step: float,
-                          candles: list[dict[str, float]], reference_time: float,
-                          now: float, symbol: str) -> tuple[list[dict[str, float]], bool]:
-    """Backfill bars missed during an outage before advancing a signal cursor.
-
-    The normal endpoint returns only the latest 500 bars. If an open/pending
-    signal's cursor is older than that window, replay the full gap through the
-    client's range endpoint. If the range is unavailable or incomplete, do not
-    consume the recent bars: the next run must be allowed to retry the gap.
-    """
-    recent = _completed_tracking_bars(candles, step, now)
-    if not recent:
-        return [], False
-    oldest = float(recent[0]["time"])
-    if reference_time <= 0 or oldest <= reference_time + 1.0:
-        return recent, True
-
-    range_fetch = getattr(client, "get_klines_range", None)
-    if not callable(range_fetch):
-        print(f"TRACK GAP UNRECOVERABLE | {symbol}: range endpoint unavailable")
-        return [], False
-    start = max(0, int(reference_time // step) * int(step) - int(step))
-    try:
-        history = range_fetch(api_symbol, interval, start, int(now), chunk=240)
-        recovered = _completed_tracking_bars(history, step, now)
-        if not recovered or float(recovered[0]["time"]) > reference_time + 1.0:
-            print(f"TRACK GAP INCOMPLETE | {symbol}: cursor={reference_time:.0f} oldest={oldest:.0f}")
-            return [], False
-        print(f"TRACK GAP RECOVERED | {symbol}: candles={len(recovered)} interval={interval}")
-        return recovered, True
-    except Exception as exc:
-        print(f"TRACK GAP RECOVERY ERROR | {symbol}: {type(exc).__name__}: {exc}")
-        return [], False
-
-
 def check_tracked(state: dict[str, Any], client: Any, tickers: dict[str, dict[str, Any]],
                   send: Any) -> int:
-    """Check every live alert, preserving unprocessed history and retrying notices."""
+    """Check pending/active signals; time exits are optional and disabled at 0."""
     sent = 0
     now = time.time()
-    tracked_all = state.get("tracked_signals", {})
-    if isinstance(tracked_all, dict):
-        # Terminal records can still own undelivered TP/SL messages. Retry them
-        # too; otherwise a Telegram outage at close time would lose the result.
-        for queued_sig in tracked_all.values():
-            if isinstance(queued_sig, dict) and queued_sig.get("pending_notifications"):
-                sent += _flush_notifications(queued_sig, send)
     for key, sig in list(live_signals(state).items()):
-        api_symbol = str(sig.get("api_symbol") or sig["symbol"])
-        reference_time = float(sig.get("checked_until") or sig.get("created_at") or now)
-        candles: list[dict[str, float]] = []
         step = 60.0
-        interval = "Min1"
-        data_ok = False
+        api_symbol = str(sig.get("api_symbol") or sig["symbol"])
+        reference_time = float(sig.get("checked_until", sig.get("created_at", now)))
+        minutes = int(max(0.0, now - reference_time) / 60.0) + 10
         try:
-            candles = client.get_klines(api_symbol, interval, config.TRACK_KLINE_LOOKBACK)
-            if not candles:
-                raise RuntimeError("empty 1m candle response")
-            data_ok = True
-        except Exception as minute_exc:
-            print(f"TRACK 1M UNAVAILABLE | {sig.get('symbol')}: {type(minute_exc).__name__}")
             try:
+                candles = client.get_klines(api_symbol, "Min1", min(400, max(100, minutes)))
+            except Exception:
                 step = 300.0
-                interval = "Min5"
-                candles = client.get_klines(api_symbol, interval, config.TRACK_KLINE_LOOKBACK)
-                data_ok = bool(candles)
-            except Exception as exc:
-                print(f"TRACK KLINE ERROR | {sig.get('symbol')}: {type(exc).__name__}")
-                candles = []
-                data_ok = False
-
-        if data_ok and candles:
-            candles, data_ok = _recover_tracking_gap(
-                client, api_symbol, interval, step, candles, reference_time, now, str(sig.get("symbol"))
-            )
+                candles = client.get_klines(api_symbol, "Min5", 120)
+        except Exception as exc:
+            print(f"TRACK KLINE ERROR | {sig.get('symbol')}: {type(exc).__name__}")
+            candles = []
 
         live = (tickers.get(sig["symbol"]) or {}).get("last_price")
         try:
@@ -797,29 +507,23 @@ def check_tracked(state: dict[str, Any], client: Any, tickers: dict[str, dict[st
         except (TypeError, ValueError):
             live_price = None
         if live_price is None and candles:
-            try:
-                live_price = float(candles[-1].get("close", sig["entry"]))
-            except (TypeError, ValueError):
-                live_price = None
+            live_price = float(candles[-1].get("close", sig["entry"]))
 
         if sig.get("status") == PENDING:
-            if _daily_flat_due(sig, now):
-                sig["status"] = CANCELLED
-                sig["result"] = "LIMIT_CANCELLED_DAY_END"
-                sig["closed_at"] = now
-                sig["exit_price"] = live_price
-                sig["rev"] = now
-                _queue_notification(sig, limit_cancel_message(sig, "LIMIT_CANCELLED_DAY_END"))
-                sent += _flush_notifications(sig, send)
-                finalize_close(key, sig, float(live_price or sig["entry"]))
-                continue
             activated, cancel_reason = _limit_activation(sig, candles, live_price, now, step)
             if activated:
-                _queue_notification(sig, limit_activation_message(sig))
-                sent += _flush_notifications(sig, send)
-                sig["rev"] = time.time()
+                try:
+                    send(limit_activation_message(sig))
+                    sent += 1
+                    time.sleep(config.TELEGRAM_SEND_DELAY_SECONDS)
+                except Exception as exc:
+                    print(f"TRACK TELEGRAM ERROR | limit activation {sig['symbol']}: {type(exc).__name__}: {exc}")
+                # The limit was touched; ongoing TP/SL tracking begins now.
+                sig["rev"] = now
                 print(f"LIMIT ACTIVATED | {sig['symbol']} {sig['direction']} entry={sig['entry']}")
                 if sig.pop("activation_stop_hit", False):
+                    # Do not lose an SL touch in the same candle that filled a
+                    # limit. The limit crossed entry on its way to the stop.
                     sig["status"] = CLOSED
                     sig["result"] = "SL"
                     sig["closed_at"] = now
@@ -827,8 +531,11 @@ def check_tracked(state: dict[str, Any], client: Any, tickers: dict[str, dict[st
                     _bump_stat(state, "sl")
                     state["loss_streak"] = int(state.get("loss_streak", 0)) + 1
                     lock_symbol_after_sl(state, sig["symbol"])
-                    _queue_notification(sig, build_event_message(sig, "SL", float(sig["exit_price"]), state))
-                    sent += _flush_notifications(sig, send)
+                    try:
+                        send(build_event_message(sig, "SL", float(sig["exit_price"]), state))
+                        sent += 1
+                    except Exception as exc:
+                        print(f"TRACK TELEGRAM ERROR | immediate limit SL {sig['symbol']}: {type(exc).__name__}: {exc}")
                     finalize_close(key, sig, float(sig["exit_price"]))
                 continue
             if cancel_reason:
@@ -837,32 +544,27 @@ def check_tracked(state: dict[str, Any], client: Any, tickers: dict[str, dict[st
                 sig["closed_at"] = now
                 sig["exit_price"] = live_price
                 sig["rev"] = now
-                _queue_notification(sig, limit_cancel_message(sig, cancel_reason))
-                sent += _flush_notifications(sig, send)
+                try:
+                    send(limit_cancel_message(sig, cancel_reason))
+                    sent += 1
+                except Exception as exc:
+                    print(f"TRACK TELEGRAM ERROR | limit cancel {sig['symbol']}: {type(exc).__name__}: {exc}")
                 finalize_close(key, sig, float(live_price or sig["entry"]))
                 continue
-            # A pending alert only advances when we have fresh exchange bars.
-            if data_ok and candles:
-                try:
-                    latest_end = max(float(row["time"]) + step for row in candles)
-                    sig["checked_until"] = max(float(sig.get("checked_until", 0) or 0), min(now, latest_end))
-                    sig["rev"] = now
-                except (KeyError, TypeError, ValueError):
-                    pass
+            sig["checked_until"] = now
+            sig["rev"] = now
             continue
 
-        active_candles = list(candles) if data_ok else []
-        # A quote-only observation is useful only when it has actually crossed
-        # the next actionable level. A mid-range quote cannot move the cursor.
-        if live_price is not None and _live_price_breaches_next_level(sig, live_price):
-            point_time = max(now - step, float(sig.get("activated_at") or sig.get("created_at") or now))
+        # Append a point-in-time price observation; OHLC range is zero-width and
+        # cannot manufacture an intrabar TP/SL excursion.
+        active_candles = list(candles)
+        if live_price is not None:
             active_candles.append({
-                "time": point_time, "high": live_price, "low": live_price,
+                "time": now - step, "high": live_price, "low": live_price,
                 "open": live_price, "close": live_price, "volume": 0.0,
             })
         events = evaluate(sig, active_candles, now, step)
-        if events or (data_ok and candles):
-            sig["rev"] = now
+        sig["rev"] = now
 
         for name, price, _event_time in events:
             if name in ("TP", "TP1", "TP2", "TP3"):
@@ -877,29 +579,18 @@ def check_tracked(state: dict[str, Any], client: Any, tickers: dict[str, dict[st
             elif name == "BE":
                 _bump_stat(state, "be")
                 state["loss_streak"] = 0
-            _queue_notification(sig, build_event_message(sig, name, price, state))
-            sent += _flush_notifications(sig, send)
-
-        if sig.get("status") == OPEN and _daily_flat_due(sig, now):
-            if live_price is not None and math.isfinite(float(live_price)) and float(live_price) > 0:
-                sig["status"] = CLOSED
-                sig["result"] = "DAY_END"
-                sig["closed_at"] = now
-                sig["exit_price"] = float(live_price)
-                sig["rev"] = now
-                _bump_stat(state, "day_end")
-                _queue_notification(sig, build_event_message(sig, "DAY_END", float(live_price), state))
-                sent += _flush_notifications(sig, send)
+            try:
+                send(build_event_message(sig, name, price, state))
+                sent += 1
+                time.sleep(config.TELEGRAM_SEND_DELAY_SECONDS)
+            except Exception as exc:
+                print(f"TRACK TELEGRAM ERROR | {sig['symbol']}: {type(exc).__name__}: {exc}")
 
         if sig.get("status") == CLOSED:
             price = float(sig.get("exit_price") or (events[-1][1] if events else live_price or sig["entry"]))
             finalize_close(key, sig, price)
         if events or sig.get("status") in TERMINAL:
             print(f"TRACK UPDATE | {sig['symbol']} {sig['direction']} events={[e[0] for e in events]} status={sig['status']}")
-        # Queue retries should survive the record's pruning rules and be retried
-        # on the next workflow invocation if Telegram is temporarily down.
-        if sig.get("pending_notifications"):
-            sig["rev"] = max(float(sig.get("rev") or 0), time.time())
 
     if int(state.get("loss_streak", 0)) >= config.LOSS_STREAK_PAUSE_COUNT:
         streak = int(state["loss_streak"])
@@ -907,9 +598,8 @@ def check_tracked(state: dict[str, Any], client: Any, tickers: dict[str, dict[st
         state["loss_streak"] = 0
         print(f"LOSS STREAK PAUSE | {streak} stops in a row; new signals paused")
 
-    sent += _send_ready_daily_reports(state, send, now)
-    _refresh_active_batch_id(state)
     prune_closed(state)
+    sent += _complete_batch_if_ready(state, send)
     return sent
 
 
@@ -923,7 +613,5 @@ def prune_closed(state: dict[str, Any]) -> None:
         if not isinstance(sig, dict):
             continue
         if sig.get("status") in TERMINAL and sig.get("batch_id") != active_batch:
-            if sig.get("pending_notifications"):
-                continue
             if float(sig.get("closed_at") or 0) < cutoff:
                 tracked.pop(key, None)

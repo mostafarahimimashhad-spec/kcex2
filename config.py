@@ -24,24 +24,25 @@ def env_bool(name: str, default: bool) -> bool:
     return os.getenv(name, str(default)).strip().lower() in {"1", "true", "yes", "on"}
 
 
-# Public futures market data. MEXC is the default provider because the supplied
-# GitHub runner receives HTTP 403 from KCEX. No API key or private endpoint is used.
-MARKET_DATA_PROVIDER = os.getenv("MARKET_DATA_PROVIDER", "MEXC").strip().upper()
+# Official public KCEX REST API (free, no key). Override with KCEX_API_BASES
+# (comma-separated), e.g. a free Cloudflare Worker relay if the firewall blocks GitHub.
 API_BASES = [
     item.strip().rstrip("/")
-    for item in (os.getenv("KCEX_API_BASES") or
-                 "https://api.kcex.com/api/v1,https://api.kcex.com/api/v3").split(",")
+    for item in (
+        os.getenv("KCEX_API_BASES")
+        or "https://api.kcex.com/api/v1,https://api.kcex.com/api/v3"
+    ).split(",")
     if item.strip()
 ]
-# MEXC public futures endpoints. Override with FALLBACK_API_BASES if required;
-# set it to `none` only when intentionally disabling MEXC.
+# Automatic fallback when KCEX is unreachable (KCEX blocks US IPs; GitHub runners are in the US).
+# Same futures data format as KCEX. Set FALLBACK_API_BASES=none to disable.
 _fb = (os.getenv("FALLBACK_API_BASES") or "https://contract.mexc.com/api/v1").strip()
 FALLBACK_API_BASES = [] if _fb.lower() == "none" else [x.strip().rstrip("/") for x in _fb.split(",") if x.strip()]
 FALLBACK_NAME = "MEXC"
 TELEGRAM_TOKEN = os.getenv("TELEGRAM_TOKEN", "").strip()
 TELEGRAM_CHAT_ID = os.getenv("TELEGRAM_CHAT_ID", "").strip()
 
-# BTC is excluded from signal candidates and fetched separately for the 10% context vote.
+# Bitcoin is never scanned or used as a filter. Extra bases can be excluded via env.
 EXCLUDED_BASES = {
     x.strip().upper()
     for x in (os.getenv("EXCLUDED_BASES") or "BTC,WBTC,BTCDOM").split(",")
@@ -56,7 +57,7 @@ def is_excluded_symbol(symbol: str) -> bool:
 
 
 # Universe and scheduling.
-MIN_24H_TURNOVER_USDT = env_float("MIN_24H_TURNOVER_USDT", 5_000_000.0)
+MIN_24H_TURNOVER_USDT = env_float("MIN_24H_TURNOVER_USDT", 10_000_000.0)
 LONG_EXTREME_CHANGE_PCT = env_float("LONG_EXTREME_CHANGE_PCT", 100.0)
 SHORT_EXTREME_CHANGE_PCT = env_float("SHORT_EXTREME_CHANGE_PCT", -50.0)
 KLINE_LIMIT = env_int("KLINE_LIMIT", 220)
@@ -68,10 +69,9 @@ TELEGRAM_SEND_DELAY_SECONDS = env_float("TELEGRAM_SEND_DELAY_SECONDS", 0.35)
 # Status report to Telegram when no signal was sent for this many hours (0 = off).
 HEARTBEAT_HOURS = env_float("HEARTBEAT_HOURS", 3.0)
 SIGNAL_COOLDOWN_MINUTES = env_int("SIGNAL_COOLDOWN_MINUTES", 90)
-# Workflow wakes every 5m; tracking runs each cycle, fresh discovery every 10m by default.
-SCAN_INTERVAL_SECONDS = max(300, env_int("SCAN_INTERVAL_SECONDS", 600))
+# The workflow wakes every 5m; new market discovery (1h/4h analysis) runs every 15 minutes by default.
+SCAN_INTERVAL_SECONDS = max(240, env_int("SCAN_INTERVAL_SECONDS", 900))
 TRACK_CHECK_INTERVAL_SECONDS = max(300, env_int("TRACK_CHECK_INTERVAL_SECONDS", 300))
-MAX_SIGNALS_PER_SCAN = min(10, max(1, env_int("MAX_SIGNALS_PER_SCAN", 10)))
 
 # ---- Council (two-part decision system) ----
 # Trend voters decide LONG/SHORT; a direction needs this share of ALL valid voters
@@ -81,21 +81,12 @@ MIN_TREND_VOTERS = env_int("MIN_TREND_VOTERS", 50)
 # the slow charts (1h+4h) must not be mostly against it, and price must not be stretched.
 EARLY_FAST_MIN_PCT = env_float("EARLY_FAST_MIN_PCT", 55.0)
 EARLY_HTF_MAX_OPPOSE_PCT = env_float("EARLY_HTF_MAX_OPPOSE_PCT", 50.0)
-COUNCIL_MAX_EXT_ATR = env_float("COUNCIL_MAX_EXT_ATR", 2.0)
+COUNCIL_MAX_EXT_ATR = env_float("COUNCIL_MAX_EXT_ATR", 1.5)
 COUNCIL_MAX_RSI_15M = env_float("COUNCIL_MAX_RSI_15M", 80.0)
-COUNCIL_MAX_RSI_1H = env_float("COUNCIL_MAX_RSI_1H", 78.0)
 # Supporting components are shown on the card; they only veto on critical news.
 MIN_SUPPORT_ACTIVE = env_int("MIN_SUPPORT_ACTIVE", 8)
 # Directional share required from the weighted core indicators.
 MIN_WEIGHTED_DIRECTION_PCT = min(75.0, max(50.0, env_float("MIN_WEIGHTED_DIRECTION_PCT", 55.0)))
-
-# Fixed master ballot requested for the live strategy.
-INDICATOR_VOTE_WEIGHT = env_float("INDICATOR_VOTE_WEIGHT", 20.0)
-SR_VOTE_WEIGHT = env_float("SR_VOTE_WEIGHT", 40.0)
-BTC_VOTE_WEIGHT = env_float("BTC_VOTE_WEIGHT", 10.0)
-TREND_VOTE_WEIGHT = env_float("TREND_VOTE_WEIGHT", 30.0)
-MIN_MASTER_SCORE = env_float("MIN_MASTER_SCORE", 75.0)
-MIN_HTF_INDICATOR_VOTES = env_int("MIN_HTF_INDICATOR_VOTES", 30)
 
 # Legacy analysis thresholds remain for backward compatibility. The active
 # trend-first signal pipeline does not use indicator ballots as entry gates.
@@ -149,16 +140,12 @@ MAX_STOP_RISK_PCT = env_float("MAX_STOP_RISK_PCT", 6.0)
 MIN_STOP_ATR_MULT = env_float("MIN_STOP_ATR_MULT", 1.5)   # stop is never closer than 1.5 ATR
 MAX_STOP_ATR_MULT = env_float("MAX_STOP_ATR_MULT", 3.00)
 STOP_STRUCTURE_BUFFER_ATR = env_float("STOP_STRUCTURE_BUFFER_ATR", 0.25)
-MIN_TP1_ROOM_R = env_float("MIN_TP1_ROOM_R", 1.40)
+MIN_TP1_ROOM_R = env_float("MIN_TP1_ROOM_R", 1.10)
 MIN_5M_VOLUME_RATIO = env_float("MIN_5M_VOLUME_RATIO", 1.05)
 MIN_15M_VOLUME_RATIO = env_float("MIN_15M_VOLUME_RATIO", 1.15)
 LIMIT_MIN_DISTANCE_ATR = env_float("LIMIT_MIN_DISTANCE_ATR", 0.15)
 LIMIT_MAX_DISTANCE_ATR = env_float("LIMIT_MAX_DISTANCE_ATR", 1.20)
 LIMIT_ENTRY_BUFFER_ATR = env_float("LIMIT_ENTRY_BUFFER_ATR", 0.10)
-MIN_SR_QUALITY = env_float("MIN_SR_QUALITY", 50.0)
-MARKET_ENTRY_MIN_15M_CONFIRMATION = env_float("MARKET_ENTRY_MIN_15M_CONFIRMATION", 58.0)
-REVERSAL_MIN_15M_CONFIRMATION = env_float("REVERSAL_MIN_15M_CONFIRMATION", 60.0)
-REVERSAL_MAX_LEVEL_DISTANCE_ATR = env_float("REVERSAL_MAX_LEVEL_DISTANCE_ATR", 1.0)
 
 # Compatibility settings for strategy.py and scripts retained in this checkout.
 # Keep these aliases in one place so older modules use the current thresholds.
@@ -208,14 +195,11 @@ EARLY_MIN_VOLUME_RATIO = env_float("EARLY_MIN_VOLUME_RATIO", 1.3)
 ATR_STOP_MULT = env_float("ATR_STOP_MULT", 1.8)
 STRUCTURE_GATE_RELAXED = env_bool("STRUCTURE_GATE_RELAXED", True)
 
-# ---- Persistent open-signal tracking (TP / SL / BE notifications) ----
+# ---- Open-signal tracking (SL / TP notifications) ----
 TRACKING_ENABLED = env_bool("TRACKING_ENABLED", True)
-TRACK_MOVE_SL_TO_BE_AFTER_TP1 = True  # protect the remaining open size after TP1
-TRACK_KLINE_LOOKBACK = max(120, min(500, env_int("TRACK_KLINE_LOOKBACK", 500)))
-DAILY_FLATTEN_ENABLED = env_bool("DAILY_FLATTEN_ENABLED", False)
-DAILY_REPORTS_ENABLED = env_bool("DAILY_REPORTS_ENABLED", False)
+TRACK_MOVE_SL_TO_BE_AFTER_TP1 = True  # protect the remaining 60% after TP1
 TRACK_CLOSED_KEEP_HOURS = env_float("TRACK_CLOSED_KEEP_HOURS", 72.0)
-MAX_TRACKED_SIGNALS = env_int("MAX_TRACKED_SIGNALS", 100)
+MAX_TRACKED_SIGNALS = env_int("MAX_TRACKED_SIGNALS", 600)
 
 # ---- Scan speed / reliability ----
 FETCH_WORKERS = max(1, env_int("FETCH_WORKERS", 3))
@@ -233,6 +217,8 @@ SIGNAL_LOG_FILE = os.getenv("SIGNAL_LOG_FILE", "signals_log.csv")
 NOTIFY_REVERSAL = env_bool("NOTIFY_REVERSAL", False)
 NOTIFY_EXPIRY = env_bool("NOTIFY_EXPIRY", False)
 NOTIFY_PAUSE = env_bool("NOTIFY_PAUSE", False)
+# Per-scan batch summaries are replaced by the end-of-day report.
+NOTIFY_BATCH_SUMMARY = env_bool("NOTIFY_BATCH_SUMMARY", False)
 # Minimum stop distance (percent of price): micro-stops are eaten by spread/slippage.
 MIN_STOP_PCT = env_float("MIN_STOP_PCT", 0.5)
 # Reject when estimated round-trip cost is above this share of the risk (1R).
@@ -248,9 +234,9 @@ LOSS_STREAK_PAUSE_MINUTES = env_int("LOSS_STREAK_PAUSE_MINUTES", 60)
 # ---- v7: three staged targets + aligned multi-timeframe trend ----
 # Partial exits are 40% / 30% / 30%; targets are expressed in initial-risk units.
 SINGLE_TARGET_MODE = False
-TP_R_MULTIPLIERS = (1.3, 1.9, 2.6)
+TP_R_MULTIPLIERS = (1.0, 1.8, 2.6)
 TP_ALLOCATION = (0.40, 0.30, 0.30)
-MULTI_TARGET_ROOM_FACTOR = env_float("MULTI_TARGET_ROOM_FACTOR", 1.05)
+MULTI_TARGET_ROOM_FACTOR = env_float("MULTI_TARGET_ROOM_FACTOR", 1.00)
 TARGET_RR = env_float("TARGET_RR", 2.0)  # retained for legacy reports/backtests
 SINGLE_TARGET_ROOM_FACTOR = env_float("SINGLE_TARGET_ROOM_FACTOR", 0.9)
 BTC_FILTER_SOFT_PENALTY = env_float("BTC_FILTER_SOFT_PENALTY", 8.0)
@@ -267,6 +253,44 @@ DONCHIAN_MIN_POSITION = env_float("DONCHIAN_MIN_POSITION", 0.6)
 GRID_RRS = os.getenv("GRID_RRS", "1.0,1.5,2.0,2.5,3.0")
 OOS_FRACTION = env_float("OOS_FRACTION", 0.34)  # last third of the window is the untouched test period
 MIN_TRADES_FOR_PICK = env_int("MIN_TRADES_FOR_PICK", 30)
+
+# ---- Weighted 1h/4h engine (weighted_engine.py) ----
+# Final score (0-100) = indicators 20% + highs/lows & support/resistance 40%
+#                       + Bitcoin trend filter 10% + signal-with-trend 30%.
+W_INDICATORS = env_float("W_INDICATORS", 20.0)
+W_LEVELS = env_float("W_LEVELS", 40.0)
+W_BTC = env_float("W_BTC", 10.0)
+W_TREND = env_float("W_TREND", 30.0)
+MIN_FINAL_SCORE = env_float("MIN_FINAL_SCORE", 62.0)
+# The coin's own 1h/4h trend must lean the signal's way (0-100 scale, 50 = neutral).
+MIN_TREND_SCORE = env_float("MIN_TREND_SCORE", 58.0)
+# Bitcoin strongly against the trade (score at or below this) blocks it outright.
+BTC_HARD_BLOCK_SCORE = env_float("BTC_HARD_BLOCK_SCORE", 15.0)
+MAX_SIGNALS_PER_SCAN = env_int("MAX_SIGNALS_PER_SCAN", 10)
+KLINE_LIMIT_1H = env_int("KLINE_LIMIT_1H", 300)
+KLINE_LIMIT_4H = env_int("KLINE_LIMIT_4H", 160)
+MAX_ATR_1H_PCT = env_float("MAX_ATR_1H_PCT", 7.0)
+
+# Entry: market when price is close to the supporting level, otherwise a limit order at it.
+ENTRY_MARKET_MAX_ATR = env_float("ENTRY_MARKET_MAX_ATR", 1.0)
+ENTRY_LIMIT_MAX_ATR = env_float("ENTRY_LIMIT_MAX_ATR", 2.5)
+ENTRY_LIMIT_BUFFER_ATR = env_float("ENTRY_LIMIT_BUFFER_ATR", 0.10)
+# Stop: beyond the level, never closer than MIN_SL_ATR x ATR(1h), never farther than MAX_SL_ATR.
+SL_LEVEL_BUFFER_ATR = env_float("SL_LEVEL_BUFFER_ATR", 0.30)
+MIN_SL_ATR = env_float("MIN_SL_ATR", 1.0)
+MAX_SL_ATR = env_float("MAX_SL_ATR", 2.6)
+# Targets: TP1 sits just before the first meaningful opposing level and needs real room.
+MIN_TP1_R_ROOM = env_float("MIN_TP1_R_ROOM", 1.2)
+MAX_TP1_R = env_float("MAX_TP1_R", 2.5)
+TP1_FALLBACK_R = env_float("TP1_FALLBACK_R", 1.5)
+TP_BUFFER_ATR = env_float("TP_BUFFER_ATR", 0.10)
+STRONG_LEVEL_STRENGTH = env_float("STRONG_LEVEL_STRENGTH", 2.0)
+
+# ---- Daily close and report ----
+# "Day" follows this UTC offset (default Tehran, UTC+03:30). At DAY_END_LOCAL the bot
+# closes every open trade at market, cancels unfilled limits and sends the day's report.
+DAY_UTC_OFFSET_MINUTES = env_int("DAY_UTC_OFFSET_MINUTES", 210)
+DAY_END_LOCAL = os.getenv("DAY_END_LOCAL", "23:50").strip()
 
 STATE_FILE = os.getenv("STATE_FILE", "state.json")
 
@@ -288,7 +312,6 @@ VOTE_WEIGHTS = {
     "momentum": 4,
 }
 
-assert abs(INDICATOR_VOTE_WEIGHT + SR_VOTE_WEIGHT + BTC_VOTE_WEIGHT + TREND_VOTE_WEIGHT - 100.0) < 1e-9
 assert abs(sum(VOTE_WEIGHTS.values()) - 100.0) < 1e-9
 assert abs(sum(PRO_GROUP_WEIGHTS.values()) - 100.0) < 1e-9
 assert abs(sum(COMPOSITE_SECTION_WEIGHTS.values()) - 100.0) < 1e-9
@@ -299,9 +322,3 @@ NEWS_INTELLIGENCE_ENABLED = env_bool("NEWS_INTELLIGENCE_ENABLED", True)
 NEWS_REFRESH_SECONDS = max(300, env_int("NEWS_REFRESH_SECONDS", 900))
 PUBLIC_TELEGRAM_CHANNELS = os.getenv("PUBLIC_TELEGRAM_CHANNELS", "").strip()
 ANALYST_RSS_FEEDS = os.getenv("ANALYST_RSS_FEEDS", "").strip()
-
-
-# Daily flattening is disabled by default: live alerts remain tracked until TP/SL.
-REPORT_TIMEZONE = os.getenv("REPORT_TIMEZONE", "Europe/Helsinki").strip() or "Europe/Helsinki"
-DAILY_FLAT_HOUR = min(23, max(0, env_int("DAILY_FLAT_HOUR", 23)))
-DAILY_FLAT_MINUTE = min(59, max(0, env_int("DAILY_FLAT_MINUTE", 55)))
