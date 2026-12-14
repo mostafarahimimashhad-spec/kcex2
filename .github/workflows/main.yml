@@ -1,5 +1,5 @@
 
-name: KCEX Market Intelligence
+name: Futures Market Intelligence
 
 on:
   schedule:
@@ -26,18 +26,34 @@ jobs:
 
     env:
       EXCLUDED_BASES: "BTC,WBTC,BTCDOM"
-      SCAN_INTERVAL_SECONDS: "900"
+      MIN_CONSENSUS_PCT: "60"
+      SCAN_INTERVAL_SECONDS: "600"
       TRACK_CHECK_INTERVAL_SECONDS: "300"
       FETCH_WORKERS: "3"
       SCAN_TIME_BUDGET_SECONDS: "1200"
-      MIN_24H_TURNOVER_USDT: "10000000"
-      SIGNALS_PER_SCAN_LIMIT: "10"
-      MIN_FINAL_SCORE: "62"
-      MIN_TREND_SCORE: "58"
-      MIN_TP1_R_ROOM: "1.2"
+      MIN_24H_TURNOVER_USDT: "5000000"
+      MIN_MASTER_SCORE: "75"
+      INDICATOR_VOTE_WEIGHT: "20"
+      SR_VOTE_WEIGHT: "40"
+      BTC_VOTE_WEIGHT: "10"
+      TREND_VOTE_WEIGHT: "30"
+      MIN_HTF_INDICATOR_VOTES: "30"
+      COUNCIL_MAX_EXT_ATR: "2.0"
+      MAX_SIGNALS_PER_SCAN: "10"
+      BTC_FILTER_ENABLED: "true"
       TRACKING_ENABLED: "true"
-      DAY_UTC_OFFSET_MINUTES: "210"
-      DAY_END_LOCAL: "23:50"
+      TRACK_KLINE_LOOKBACK: "500"
+      MARKET_DATA_PROVIDER: ${{ vars.MARKET_DATA_PROVIDER || 'MEXC' }}
+      KCEX_API_BASES: ${{ vars.KCEX_API_BASES }}
+      FALLBACK_API_BASES: ${{ vars.FALLBACK_API_BASES }}
+      DAILY_FLATTEN_ENABLED: "false"
+      DAILY_REPORTS_ENABLED: "false"
+      REPORT_TIMEZONE: "Europe/Helsinki"
+      DAILY_FLAT_HOUR: "23"
+      DAILY_FLAT_MINUTE: "55"
+      MIN_TP1_ROOM_R: "1.4"
+      MIN_STOP_ATR_MULT: "1.5"
+      MAX_STOP_ATR_MULT: "3.0"
 
     steps:
       - name: Checkout repository
@@ -58,14 +74,14 @@ jobs:
       - name: Run tests
         run: python -m unittest discover -s tests -v
 
-      - name: Test KCEX connection (manual/push runs only)
+      - name: Test public futures data connection (manual/push runs only)
         if: github.event_name != 'schedule'
         continue-on-error: true
         env:
           KCEX_API_BASES: ${{ vars.KCEX_API_BASES }}
         run: python -u bot.py --test-api
 
-      - name: Run KCEX scanner
+      - name: Run futures signal scanner and tracker
         env:
           TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
