@@ -10,7 +10,7 @@ import indicators as ind
 from analysis_engine import LONG, NEUTRAL, SHORT, atr, make_risk_levels
 from council import build_support_votes, build_trend_votes, summarize_support, summarize_trend
 from entry_planner import make_pullback_limit_entry, trade_cost_ratio
-from professional_engine import resample_4h
+from professional_engine import resample_4h, _structure as _market_structure
 
 Result = tuple[dict[str, Any] | None, str | None, str]
 
@@ -216,12 +216,15 @@ def classify_multi_tf_trend(candles_1h: list[dict[str, float]]) -> dict[str, Any
     }
 
 
-def _indicator_agreement(votes: dict[str, Any], direction: str) -> tuple[float, int, float]:
-    """Indicator agreement from 1h/4h ballots only, with extra weight on 4h."""
+def _indicator_agreement(
+    votes: dict[str, Any], direction: str, timeframes: tuple[str, ...] = ("1h", "4h"),
+) -> tuple[float, int, float]:
+    """Weighted indicator agreement; 4h context is heavier for continuation."""
     aligned_weight = total_weight = 0.0
     count = 0
+    prefixes = tuple(f"{tf}:" for tf in timeframes)
     for key, vote in votes.items():
-        if not isinstance(key, str) or not key.startswith(("1h:", "4h:")) or vote not in (LONG, SHORT, NEUTRAL):
+        if not isinstance(key, str) or not key.startswith(prefixes) or vote not in (LONG, SHORT, NEUTRAL):
             continue
         tf = key.split(":", 1)[0]
         weight = 1.35 if tf == "4h" else 1.0
@@ -232,6 +235,47 @@ def _indicator_agreement(votes: dict[str, Any], direction: str) -> tuple[float, 
     if total_weight <= 0:
         return 0.0, count, 0.0
     return aligned_weight / total_weight * 100.0, count, total_weight
+
+
+def _timeframe_agreement(votes: dict[str, Any], timeframe: str, direction: str) -> tuple[float, int]:
+    """Directional vote share for one timeframe, neutral votes stay in denominator."""
+    values = [v for k, v in votes.items() if isinstance(k, str)
+              and k.startswith(f"{timeframe}:") and v in (LONG, SHORT, NEUTRAL)]
+    return (values.count(direction) / len(values) * 100.0, len(values)) if values else (0.0, 0)
+
+
+def _completed_bars(candles: list[dict[str, float]], interval_seconds: int, now: float) -> list[dict[str, float]]:
+    rows = list(candles or [])
+    if rows:
+        try:
+            if 0 <= now - float(rows[-1]["time"]) < interval_seconds:
+                return rows[:-1]
+        except (KeyError, TypeError, ValueError):
+            pass
+    return rows
+
+
+def _select_setup(trend: dict[str, Any], structure_1h: dict[str, Any], structure_15m: dict[str, Any]) -> tuple[str, str, float] | None:
+    """Select continuation or a structure-confirmed reversal; never guess direction."""
+    d1, d4 = str(trend.get("1h") or NEUTRAL), str(trend.get("4h") or NEUTRAL)
+    bos1 = str(structure_1h.get("bos") or "NONE")
+    bos15 = str(structure_15m.get("bos") or "NONE")
+    if d1 in (LONG, SHORT) and d1 == d4:
+        return d1, "CONTINUATION", 100.0
+    if d1 in (LONG, SHORT) and d4 == NEUTRAL:
+        return d1, "CONTINUATION", 80.0
+    if d1 in (LONG, SHORT) and d4 in (LONG, SHORT) and d1 != d4:
+        expected = f"CHOCH_{d1}"
+        if bos1 == expected:
+            return d1, "REVERSAL", 78.0
+        return None
+    if d1 == NEUTRAL and d4 in (LONG, SHORT):
+        shifted = LONG if bos1 in ("BOS_LONG", "CHOCH_LONG") else SHORT if bos1 in ("BOS_SHORT", "CHOCH_SHORT") else NEUTRAL
+        if shifted in (LONG, SHORT) and shifted != d4:
+            expected15 = f"BOS_{shifted}"
+            if bos15 == expected15 or bos15 == f"CHOCH_{shifted}":
+                return shifted, "REVERSAL", 72.0
+    return None
 
 
 def evaluate_symbol(
@@ -314,18 +358,36 @@ def evaluate_symbol(
     if len(c1h) < 60 or len(c4h) < 20:
         return finish(None, "data_rejected", f"1h={len(c1h)} 4h={len(c4h)}")
 
-    # The 4h and 1h trend must agree; the selected direction is never counter-trend.
-    trend = classify_multi_tf_trend(c1h)
-    direction = str(trend.get("direction") or NEUTRAL)
-    values["trend"] = trend
-    if direction not in (LONG, SHORT):
-        return finish(None, "trend_alignment_rejected",
-                      f"1h={trend.get('1h')} 4h={trend.get('4h')}")
+    c15 = _completed_bars(candles_15m, 900, evaluation_time)
+    c5 = _completed_bars(candles_5m, 300, evaluation_time)
+    if len(c15) < 40:
+        return finish(None, "data_rejected", f"15m={len(c15)}")
 
-    votes = build_trend_votes(candles_5m, candles_15m, c1h, ticker, flow_data, oi_change)
-    indicator_pct, indicator_count, indicator_weight = _indicator_agreement(votes, direction)
+    trend = classify_multi_tf_trend(c1h)
+    structure_1h = _market_structure(c1h[-160:])
+    structure_15m = _market_structure(c15[-160:])
+    setup = _select_setup(trend, structure_1h, structure_15m)
+    values["trend"] = trend
+    if setup is None:
+        return finish(None, "trend_alignment_rejected",
+                      f"1h={trend.get('1h')} 4h={trend.get('4h')} 1h_structure={structure_1h.get('bos')}")
+    direction, strategy_type, trend_pct = setup
+
+    votes = build_trend_votes(c5, c15, c1h, ticker, flow_data, oi_change)
+    indicator_tfs = ("1h",) if strategy_type == "REVERSAL" else ("1h", "4h")
+    indicator_pct, indicator_count, indicator_weight = _indicator_agreement(votes, direction, indicator_tfs)
     if indicator_count < config.MIN_HTF_INDICATOR_VOTES:
-        return finish(None, "data_rejected", f"1h/4h indicator votes={indicator_count}", direction)
+        return finish(None, "data_rejected", f"{strategy_type} indicator votes={indicator_count}", direction)
+    confirm_15m_pct, confirm_15m_count = _timeframe_agreement(votes, "15m", direction)
+    last_15m = c15[-1]
+    candle_confirms = (float(last_15m["close"]) > float(last_15m["open"]) if direction == LONG
+                       else float(last_15m["close"]) < float(last_15m["open"]))
+    min_15m_confirmation = (config.REVERSAL_MIN_15M_CONFIRMATION if strategy_type == "REVERSAL"
+                            else config.MARKET_ENTRY_MIN_15M_CONFIRMATION)
+    market_confirmed = confirm_15m_count > 0 and candle_confirms and confirm_15m_pct >= min_15m_confirmation
+    if strategy_type == "REVERSAL" and not market_confirmed:
+        return finish(None, "entry_confirmation_rejected",
+                      f"reversal 15m confirmation={confirm_15m_pct:.1f}% candle={candle_confirms}", direction)
 
     atr_1h = atr(c1h)
     if atr_1h is None or not math.isfinite(atr_1h) or atr_1h <= 0:
@@ -369,15 +431,15 @@ def evaluate_symbol(
         "support_resistance_points": config.SR_VOTE_WEIGHT * sr_pct / 100.0,
         "btc_pct": btc_pct,
         "btc_points": config.BTC_VOTE_WEIGHT * btc_pct / 100.0,
-        "trend_pct": 100.0,
-        "trend_points": config.TREND_VOTE_WEIGHT,
+        "trend_pct": trend_pct,
+        "trend_points": config.TREND_VOTE_WEIGHT * trend_pct / 100.0,
     }
     master_score = sum(float(components[key]) for key in (
         "indicators_points", "support_resistance_points", "btc_points", "trend_points"
     ))
     components["total"] = master_score
     opposite_direction = SHORT if direction == LONG else LONG
-    opposite_indicator_pct, _, _ = _indicator_agreement(votes, opposite_direction)
+    opposite_indicator_pct, _, _ = _indicator_agreement(votes, opposite_direction, indicator_tfs)
     indicator_long_pct = indicator_pct if direction == LONG else opposite_indicator_pct
     indicator_short_pct = indicator_pct if direction == SHORT else opposite_indicator_pct
     values.update({
@@ -386,6 +448,14 @@ def evaluate_symbol(
         "master_score": master_score,
         "components": components,
     })
+    if strategy_type == "REVERSAL":
+        level_distance = (sr_detail.get("support_distance_atr", 99.0) if direction == LONG
+                          else sr_detail.get("resistance_distance_atr", 99.0))
+        if (sr_pct < max(65.0, config.MIN_SR_QUALITY)
+                or level_distance > config.REVERSAL_MAX_LEVEL_DISTANCE_ATR
+                or sr_detail.get("reaction_pct", 0.0) < 70.0):
+            return finish(None, "structure_rejected",
+                          f"reversal level distance={level_distance:.2f} ATR reaction={sr_detail.get('reaction_pct', 0.0):.0f}%", direction)
     if master_score < config.MIN_MASTER_SCORE:
         return finish(None, "weighted_score_rejected",
                       f"score={master_score:.1f}<{config.MIN_MASTER_SCORE:.1f}; S/R={sr_pct:.1f}", direction)
@@ -397,16 +467,24 @@ def evaluate_symbol(
 
     market_risk = make_risk_levels(direction, live_price, atr_1h, support, resistance)
     options: list[dict[str, Any]] = []
-    if market_risk:
+    # Never chase an unconfirmed 15m candle, even when the slower vote is strong.
+    if market_confirmed and market_risk:
         _, cost_ratio = trade_cost_ratio(ticker, market_risk, "MARKET")
         if cost_ratio <= config.MAX_COST_RISK_RATIO:
             options.append({"entry_type": "MARKET", "risk": market_risk,
                             "quality_adjustment": 0.0, "distance_atr": 0.0})
 
-    # A resting alert-only pullback option is kept when a real retest level exists.
-    limit_plan = make_pullback_limit_entry(
-        direction, c1h, atr_1h, support, resistance, live_price
-    )
+    # A resting alert-only pullback uses 15m levels/ATR for its entry distance,
+    # while the stop continues to use the 1h ATR and higher-timeframe structure.
+    atr_15m = atr(c15)
+    if atr_15m:
+        support_15m, resistance_15m, _, _ = _structure_levels(c15, [], live_price, atr_15m)
+        limit_plan = make_pullback_limit_entry(
+            direction, c15, atr_15m, support_15m, resistance_15m, live_price,
+            risk_atr=atr_1h, risk_support=support, risk_resistance=resistance,
+        )
+    else:
+        limit_plan = None
     if limit_plan:
         limit_risk = dict(limit_plan["risk"])
         _, limit_cost = trade_cost_ratio(ticker, limit_risk, "LIMIT")
@@ -425,10 +503,10 @@ def evaluate_symbol(
         return finish(None, "critical_news_risk", "official security/solvency headline", direction)
 
     ctx = {
-        "c5": candles_5m, "c15": candles_15m, "c1h": c1h,
+        "c5": c5, "c15": c15, "c1h": c1h,
         "ticker": ticker, "flow": flow_data or {}, "oi_change": oi_change,
         "intel": symbol_intel or {}, "market": market_context or {},
-        "price": live_price, "atr15": atr_1h,
+        "price": live_price, "atr15": atr(c15) or atr_1h,
         "support": support, "resistance": resistance,
         "min_turnover": config.MIN_24H_TURNOVER_USDT, "now": evaluation_time,
     }
@@ -460,6 +538,8 @@ def evaluate_symbol(
     }
     metrics = {
         "atr": atr_1h, "atr_pct": atr_pct, "entry_reference": live_price,
+        "market_confirmation_pct": confirm_15m_pct, "trend_pct": trend_pct,
+        "strategy_type": strategy_type,
         "recent_support": support, "recent_resistance": resistance,
         "rsi_1h": float(rsi_1h) if rsi_1h is not None else float("nan"),
         "btc_1h_pct": float(btc.get("1h_change_pct", 0.0) or 0.0),
@@ -467,21 +547,21 @@ def evaluate_symbol(
         **sr_detail,
     }
     reasons = [
-        f"روند ۱H و ۴H هم‌جهت ({'صعودی' if direction == LONG else 'نزولی'})",
+        (f"استراتژی {strategy_type}: روند ۱H/۴H و ساختار تایید کردند"),
         f"ساختار حمایت/مقاومت: {sr_pct:.0f}/100",
-        f"رأی اندیکاتورهای ۱H/۴H: {indicator_pct:.0f}%",
+        f"رأی اندیکاتورها: {indicator_pct:.0f}% · تایید ۱۵m: {confirm_15m_pct:.0f}%",
         ("روند BTC هم‌جهت" if btc_direction == direction else
          "روند BTC مخالف" if btc_direction in (LONG, SHORT) else "روند BTC خنثی"),
     ]
     candidate = {
-        "symbol": symbol, "direction": direction, "ticker": ticker,
+        "symbol": symbol, "direction": direction, "strategy_type": strategy_type, "ticker": ticker,
         "consensus": consensus, "support": support_sum, "metrics": metrics,
         "risk": default_option["risk"], "entry_type": default_option["entry_type"],
         "entry_options": options, "oi_change": oi_change,
         "quality_score": master_score,
         "master_vote": {"direction": direction, "passed": True,
                         "consensus_pct": master_score, "components": components},
-        "triggers": ["weighted_1h_4h"], "signal_reasons": reasons,
+        "triggers": [f"weighted_1h_4h_{strategy_type.lower()}"], "signal_reasons": reasons,
         "weighted_score": round(master_score, 1),
         "indicator_votes": dict(votes), "symbol_intel": symbol_intel or {},
         "market_context": market_context or {}, "btc_trend": btc,

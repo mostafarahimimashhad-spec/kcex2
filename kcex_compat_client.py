@@ -1,12 +1,8 @@
-"""Read-only public market-data client for KCEX (official public REST API).
+"""Read-only public futures client with MEXC default and KCEX optional source.
 
-Uses the documented KCEX public endpoints (no API key, free, GET only):
-  /api/v1/exchangeInfo, /api/v1/ticker/24hr, /api/v1/klines,
-  /api/v1/depth, /api/v1/trades, /api/v1/ping
-
-No order endpoints and no API keys are used anywhere in this project.
-The public method names and return shapes are unchanged, so the rest of the
-bot works as before.
+MEXC is used by default because KCEX can return HTTP 403 to cloud runners.
+Both integrations use public GET endpoints only; no trading keys or order
+endpoints are used. The return shapes remain normalized for the scanner.
 """
 
 from __future__ import annotations
@@ -53,8 +49,10 @@ class KcexClient:
         self.last_base = ""
         self._rate_lock = threading.Lock()
         self._next_slot = 0.0
-        self._primary_down = False
-        self.using_fallback = False
+        # MEXC public futures data is the default source. Set MARKET_DATA_PROVIDER=KCEX
+        # to try KCEX first, or AUTO to use KCEX with automatic MEXC fallback.
+        self._primary_down = config.MARKET_DATA_PROVIDER == "MEXC"
+        self.using_fallback = self._primary_down
 
     def _throttle(self) -> None:
         """Shared limiter so parallel threads never exceed MAX_REQUESTS_PER_SECOND."""
@@ -306,7 +304,19 @@ class KcexClient:
         return rows
 
     def _get_contracts_fb(self) -> list[dict[str, Any]]:
-        return self._fb_rows(self._get("/contract/detail", bases=config.FALLBACK_API_BASES), "contracts")
+        # Current MEXC documentation exposes /detail/country. Keep the legacy
+        # /detail endpoint as a compatibility fallback for older deployments.
+        try:
+            payload = self._get("/contract/detail/country", bases=config.FALLBACK_API_BASES)
+            return self._fb_rows(payload, "contracts")
+        except KcexAPIError as current_error:
+            try:
+                payload = self._get("/contract/detail", bases=config.FALLBACK_API_BASES)
+                return self._fb_rows(payload, "contracts")
+            except KcexAPIError as legacy_error:
+                raise KcexAPIError(
+                    f"MEXC contract list unavailable: current={current_error}; legacy={legacy_error}"
+                ) from legacy_error
 
     def _get_tickers_fb(self) -> list[dict[str, Any]]:
         return self._fb_rows(self._get("/contract/ticker", bases=config.FALLBACK_API_BASES), "tickers")

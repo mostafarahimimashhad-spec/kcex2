@@ -1,23 +1,42 @@
-اتصال به KCEX
-==============
-علت احتمالی خطا: KCEX برای آمریکا بسته است و سرورهای GitHub Actions در آمریکا هستند؛
-پس فایروال KCEX درخواست را رد می‌کند (HTTP 403 یا 451).
+اتصال و منبع داده ربات
+======================
 
-راه حل‌ها (از ساده به مطمئن):
+منبع پیش‌فرض
+------------
+- مقدار پیش‌فرض `MARKET_DATA_PROVIDER=MEXC` است.
+- داده عمومی Futures از `https://contract.mexc.com/api/v1` دریافت می‌شود.
+- این مسیر برای GitHub Actions انتخاب شده تا مشکل HTTP 403 فایروال KCEX مانع اسکن و رهگیری نشود.
+- کلید API صرافی لازم نیست؛ مسیرهای خصوصی و ثبت سفارش فراخوانی نمی‌شوند.
 
-۱) فال‌بک خودکار (در این نسخه فعال است)
-   اگر KCEX در دسترس نباشد، ربات خودش به API عمومی MEXC (همان فرمت فیوچرز) می‌رود.
-   قیمت‌ها نزدیک‌اند ولی دقیقاً KCEX نیستند؛ در پیام سیگنال «منبع داده: MEXC» نوشته می‌شود.
-   غیرفعال کردن: متغیر FALLBACK_API_BASES=none
+تغییر منبع
+----------
+در GitHub → Settings → Secrets and variables → Actions → Variables می‌توانی تعریف کنی:
 
-۲) Cloudflare Worker رایگان (ممکن است باز هم IP آمریکا ببیند؛ تضمینی نیست)
-   cloudflare_worker.js را در Workers بساز، سپس در GitHub > Settings > Secrets and variables >
-   Actions > Variables: KCEX_API_BASES = https://NAME.ACCOUNT.workers.dev/api/v1
+`FALLBACK_API_BASES=https://contract.mexc.com/api/v1`
 
-۳) تنها راه مطمئن برای داده دقیق KCEX: اجرا از خارج آمریکا
-   - کامپیوتر/لپ‌تاپ یا گوشی (Termux):   python scripts/run_local.py
-     (قبلش TELEGRAM_TOKEN و TELEGRAM_CHAT_ID را export کن؛ هر ۱۰ دقیقه اجرا می‌شود)
-   - سرور رایگان در اروپا (مثلاً Oracle Cloud Always Free) با همان دستور.
-   - یا Self-hosted runner گیت‌هاب روی همان کامپیوتر: در main.yml مقدار runs-on را self-hosted بگذار.
+برای استفاده آزمایشی از KCEX در صورت دسترسی:
 
-تست اتصال: python scripts/test_connection.py (خط «data source» منبع را نشان می‌دهد)
+`MARKET_DATA_PROVIDER=KCEX`
+
+در حالت KCEX، اگر مسیر عمومی KCEX در دسترس نباشد و `FALLBACK_API_BASES` فعال باشد، ربات خودکار به MEXC برمی‌گردد. برای حالت AUTO نیز مقدار `MARKET_DATA_PROVIDER=AUTO` را بگذار.
+
+تست اتصال
+---------
+با اجرای دستی workflow، مرحله `Test public futures data connection` اجرا می‌شود. برای اجرای محلی:
+
+    python -u bot.py --test-api
+
+رهگیری
+------
+- زمان‌بندی workflow هر ۵ دقیقه است تا بررسی TP/SL زودتر انجام شود.
+- `SCAN_INTERVAL_SECONDS=600` باعث می‌شود کشف سیگنال جدید هر ۱۰ دقیقه انجام شود و اجرای بینابینی صرفاً رهگیری کند.
+- state را پاک نکن؛ `state.json` وضعیت سیگنال‌های باز، TPهای ثبت‌شده و پیام‌های تلگرام ارسال‌نشده را نگه می‌دارد.
+- `DAILY_FLATTEN_ENABLED=false` پیش‌فرض است؛ سیگنال فعال به‌خاطر نیمه‌شب به‌اجبار بسته نمی‌شود.
+
+تنظیم تلگرام
+-------------
+در GitHub → Settings → Secrets and variables → Actions این دو Secret الزامی‌اند:
+- `TELEGRAM_TOKEN`
+- `TELEGRAM_CHAT_ID`
+
+اگر پیام رویداد TP/SL به‌خاطر خطای موقت تلگرام ارسال نشود، در صف محلی ذخیره می‌شود تا اجرای بعدی دوباره ارسالش کند.

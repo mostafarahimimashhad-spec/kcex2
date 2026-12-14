@@ -150,6 +150,9 @@ def make_pullback_limit_entry(
     support: float,
     resistance: float,
     live_price: float,
+    risk_atr: float | None = None,
+    risk_support: float | None = None,
+    risk_resistance: float | None = None,
 ) -> dict[str, Any] | None:
     """Build one optional retest limit plan from the nearest 15m S/R level.
 
@@ -181,7 +184,12 @@ def make_pullback_limit_entry(
     if not (config.LIMIT_MIN_DISTANCE_ATR <= distance_atr <= config.LIMIT_MAX_DISTANCE_ATR):
         return None
 
-    risk = make_risk_levels(direction, entry, atr_value, support, resistance)
+    # The pullback distance is measured with 15m ATR; the protective stop is
+    # calculated with the slower 1h ATR and 1h/4h structure.
+    stop_atr = float(risk_atr) if risk_atr is not None else atr_value
+    stop_support = float(risk_support) if risk_support is not None else support
+    stop_resistance = float(risk_resistance) if risk_resistance is not None else resistance
+    risk = make_risk_levels(direction, entry, stop_atr, stop_support, stop_resistance)
     if not risk:
         return None
 

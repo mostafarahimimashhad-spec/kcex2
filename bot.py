@@ -70,7 +70,7 @@ def contract_is_active(contract: dict[str, Any]) -> bool:
 def eligible_contracts(contracts: list[dict[str, Any]]) -> tuple[dict[str, dict[str, Any]], dict[str, int]]:
     """Return every active USDT-settled USDT-quoted contract, without allowlisting."""
     result: dict[str, dict[str, Any]] = {}
-    reasons = {"inactive": 0, "not_usdt_contract": 0, "missing_symbol": 0}
+    reasons = {"inactive": 0, "not_usdt_contract": 0, "missing_symbol": 0, "non_crypto_instrument": 0}
     for contract in contracts:
         raw_symbol = contract_symbol(contract)
         symbol = normalize_symbol(raw_symbol)
@@ -82,6 +82,12 @@ def eligible_contracts(contracts: list[dict[str, Any]]) -> tuple[dict[str, dict[
             continue
         if config.is_excluded_symbol(symbol):
             reasons["excluded_bitcoin"] = reasons.get("excluded_bitcoin", 0) + 1
+            continue
+        # MEXC's contract metadata labels TradFi/stock-style products separately.
+        # Do not mix those symbols into a crypto-perpetual scan; keep unknown labels.
+        type_label = contract.get("typeLabel", contract.get("type_label"))
+        if type_label not in (None, "") and str(type_label).strip() in {"1", "2"}:
+            reasons["non_crypto_instrument"] += 1
             continue
 
         quote = str(contract.get("quoteCoin", contract.get("quote", ""))).upper().strip()
@@ -188,6 +194,7 @@ def build_signal_message(
     support: dict[str, Any] | None = None,
     entry_type: str = "MARKET",
     signal_reasons: list[str] | None = None,
+    strategy_type: str = "CONTINUATION",
 ) -> str:
     """Telegram signal card with the four requested weighted vote groups."""
     direction = str(consensus.get("direction", NEUTRAL))
@@ -221,11 +228,11 @@ def build_signal_message(
     indicator_pct = float(components.get("indicators_pct", 0.0) or 0.0)
     lines = [
         f"{emoji} <b>{direction} · {symbol}</b>",
+        f"🧭 نوع ستاپ: {'بازگشت روند' if strategy_type == 'REVERSAL' else 'ادامه روند'}",
         (f"⚖️ اجماع: <b>{total:.0f}/100</b> · امتیاز وزنی اندیکاتورها {indicator_points:.0f}/20 ({indicator_pct:.0f}%) "
          f"· حمایت/مقاومت {sr_points:.0f}/40 · BTC {btc_points:.0f}/10 · روند {trend_points:.0f}/30"),
         support_line,
         "🔎 دلایل سیگنال: " + ("؛ ".join((signal_reasons or [])[:4]) if signal_reasons else "هم‌جهتی ۱H و ۴H"),
-        "ℹ️ درصدها هم‌جهتی شواهد هستند، نه احتمال سود.",
         "",
         entry_line,
         f"⛔ حد ضرر ساختاری: <code>{fmt_price(float(risk['sl']))}</code> ({signed_pct(sl_pct)})",
@@ -375,15 +382,25 @@ def run_tracking_only(client: KcexClient) -> int:
     """Run the TP/SL monitor without scanning for new setups."""
     state = load_state()
     tracked_events = 0
-    if not config.TRACKING_ENABLED or (not live_signals(state) and not state.get("active_batch_id")):
+    has_pending_notices = any(
+        isinstance(sig, dict) and sig.get("pending_notifications")
+        for sig in (state.get("tracked_signals", {}) or {}).values()
+    )
+    if not config.TRACKING_ENABLED or (not live_signals(state) and not state.get("active_batch_id") and not has_pending_notices):
         print("TRACKER | no open or pending signals")
         return 0
     tickers_by_symbol: dict[str, dict[str, Any]] = {}
     try:
-        for raw in client.get_tickers():
+        ticker_rows = client.get_tickers()
+        for raw in ticker_rows:
             normalized = normalize_ticker(raw)
             if normalized:
                 tickers_by_symbol[normalized["symbol"]] = normalized
+    except Exception as exc:
+        # Kline data is sufficient to detect TP/SL; a ticker outage must not
+        # disable tracking for otherwise available symbols.
+        print(f"TRACK TICKER UNAVAILABLE | {type(exc).__name__}: {exc}")
+    try:
         tracked_events = check_tracked(state, client, tickers_by_symbol, send_with_retry)
     except Exception as exc:
         print(f"TRACKING ERROR | {type(exc).__name__}: {exc}")
@@ -460,33 +477,51 @@ def run_scan(client: KcexClient) -> tuple[int, int, int]:
     deadline = started + max(60, config.SCAN_TIME_BUDGET_SECONDS)
     state = load_state()
     state["last_scan_at"] = started
-    contracts_raw = client.get_contracts()
-    ticker_raw = client.get_tickers()
-    contracts, contract_reasons = eligible_contracts(contracts_raw)
+    tracked_events = 0
 
+    # Track existing signals before any discovery endpoint is called. A broken
+    # contracts/ticker endpoint must never skip TP/SL checks.
+    ticker_raw: list[dict[str, Any]] = []
     tickers_by_symbol: dict[str, dict[str, Any]] = {}
-    for raw in ticker_raw:
-        normalized = normalize_ticker(raw)
-        if not normalized:
-            continue
-        old = tickers_by_symbol.get(normalized["symbol"])
-        if old is None or (normalized.get("timestamp") or 0) >= (old.get("timestamp") or 0):
-            tickers_by_symbol[normalized["symbol"]] = normalized
+    ticker_error: Exception | None = None
+    try:
+        ticker_raw = client.get_tickers()
+        for raw in ticker_raw:
+            normalized = normalize_ticker(raw)
+            if not normalized:
+                continue
+            old = tickers_by_symbol.get(normalized["symbol"])
+            if old is None or (normalized.get("timestamp") or 0) >= (old.get("timestamp") or 0):
+                tickers_by_symbol[normalized["symbol"]] = normalized
+    except Exception as exc:
+        ticker_error = exc
+        print(f"SCAN TICKER ERROR | {type(exc).__name__}: {exc}")
+
+    if config.TRACKING_ENABLED:
+        try:
+            tracked_events = check_tracked(state, client, tickers_by_symbol, send_with_retry)
+        except Exception as exc:
+            print(f"TRACKING ERROR | {type(exc).__name__}: {exc}")
+        finally:
+            save_state(state)
+
+    if ticker_error is not None:
+        print("SCAN SKIPPED | fresh ticker snapshot unavailable; tracking completed first")
+        return 0, tracked_events, 1
+
+    try:
+        contracts_raw = client.get_contracts()
+    except Exception:
+        # State and tracker events have already been saved above.
+        save_state(state)
+        raise
+    contracts, contract_reasons = eligible_contracts(contracts_raw)
 
     # BTC is not a signal symbol; fetch it once as the requested 10% market filter.
     btc_trend = fetch_btc_trend(client, contracts_raw) if config.BTC_FILTER_ENABLED else {
         "direction": NEUTRAL, "1h": NEUTRAL, "4h": NEUTRAL,
         "1h_change_pct": 0.0, "4h_change_pct": 0.0,
     }
-
-    # 1) Follow up on open signals first: announce TP / SL hits.
-    tracked_events = 0
-    if config.TRACKING_ENABLED:
-        try:
-            tracked_events = check_tracked(state, client, tickers_by_symbol, send_with_retry)
-            save_state(state)
-        except Exception as exc:
-            print(f"TRACKING ERROR | {type(exc).__name__}: {exc}")
 
     # Existing signals are handled above. Do not open fresh trades at/after
     # the configured local end-of-day cutoff.
@@ -673,24 +708,32 @@ def run_scan(client: KcexClient) -> tuple[int, int, int]:
             print("END OF DAY | stopping signal delivery at local cutoff")
             break
         symbol, direction = item["symbol"], item["direction"]
+        track_id = None
+        telegram_delivered = False
         message = build_signal_message(
             symbol, item["ticker"], item["consensus"], item["metrics"], item["risk"],
             support=item.get("support"), entry_type=item.get("entry_type", "MARKET"),
             signal_reasons=item.get("signal_reasons"),
+            strategy_type=item.get("strategy_type", "CONTINUATION"),
         )
         try:
             # Each scan has its own batch id. Existing positions continue to be
             # monitored while fresh, different symbols remain eligible.
             if getattr(client, "using_fallback", False):
                 message += f"\nℹ️ منبع داده: {config.FALLBACK_NAME}"
-            send_with_retry(message)
-            mark_signal_sent(state, symbol, direction)
+            track_id = None
             if config.TRACKING_ENABLED:
+                # Create the state record before delivery so the alert cannot
+                # be sent without a corresponding TP/SL tracker record.
                 track_id = add_tracked(
                     state, symbol, item["api_symbol"], direction, item["risk"],
                     batch_id=batch_id, entry_type=item.get("entry_type", "MARKET"),
                 )
                 state["active_batch_id"] = batch_id
+            send_with_retry(message)
+            telegram_delivered = True
+            mark_signal_sent(state, symbol, direction)
+            if config.TRACKING_ENABLED and track_id:
                 try:
                     m = item["metrics"]
                     tk = item["ticker"]
@@ -721,6 +764,8 @@ def run_scan(client: KcexClient) -> tuple[int, int, int]:
             time.sleep(config.TELEGRAM_SEND_DELAY_SECONDS)
         except Exception as exc:
             stats["errors"] += 1
+            if config.TRACKING_ENABLED and track_id and not telegram_delivered:
+                state.get("tracked_signals", {}).pop(track_id, None)
             print(f"TELEGRAM ERROR | {symbol}: {type(exc).__name__}: {exc}")
 
     save_state(state)
@@ -743,7 +788,7 @@ def run_scan(client: KcexClient) -> tuple[int, int, int]:
 
 def main() -> int:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--test-api", action="store_true", help="test public KCEX market-data endpoints")
+    parser.add_argument("--test-api", action="store_true", help="test configured public futures market-data endpoints")
     parser.add_argument("--force-scan", action="store_true", help="scan for new signals now, ignoring the interval")
     parser.add_argument("--track-only", action="store_true", help="check existing signals only")
     args = parser.parse_args()

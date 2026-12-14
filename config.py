@@ -24,18 +24,17 @@ def env_bool(name: str, default: bool) -> bool:
     return os.getenv(name, str(default)).strip().lower() in {"1", "true", "yes", "on"}
 
 
-# Official public KCEX REST API (free, no key). Override with KCEX_API_BASES
-# (comma-separated), e.g. a free Cloudflare Worker relay if the firewall blocks GitHub.
+# Public futures market data. MEXC is the default provider because the supplied
+# GitHub runner receives HTTP 403 from KCEX. No API key or private endpoint is used.
+MARKET_DATA_PROVIDER = os.getenv("MARKET_DATA_PROVIDER", "MEXC").strip().upper()
 API_BASES = [
     item.strip().rstrip("/")
-    for item in (
-        os.getenv("KCEX_API_BASES")
-        or "https://api.kcex.com/api/v1,https://api.kcex.com/api/v3"
-    ).split(",")
+    for item in (os.getenv("KCEX_API_BASES") or
+                 "https://api.kcex.com/api/v1,https://api.kcex.com/api/v3").split(",")
     if item.strip()
 ]
-# Automatic fallback when KCEX is unreachable (KCEX blocks US IPs; GitHub runners are in the US).
-# Same futures data format as KCEX. Set FALLBACK_API_BASES=none to disable.
+# MEXC public futures endpoints. Override with FALLBACK_API_BASES if required;
+# set it to `none` only when intentionally disabling MEXC.
 _fb = (os.getenv("FALLBACK_API_BASES") or "https://contract.mexc.com/api/v1").strip()
 FALLBACK_API_BASES = [] if _fb.lower() == "none" else [x.strip().rstrip("/") for x in _fb.split(",") if x.strip()]
 FALLBACK_NAME = "MEXC"
@@ -69,8 +68,8 @@ TELEGRAM_SEND_DELAY_SECONDS = env_float("TELEGRAM_SEND_DELAY_SECONDS", 0.35)
 # Status report to Telegram when no signal was sent for this many hours (0 = off).
 HEARTBEAT_HOURS = env_float("HEARTBEAT_HOURS", 3.0)
 SIGNAL_COOLDOWN_MINUTES = env_int("SIGNAL_COOLDOWN_MINUTES", 90)
-# The workflow wakes every 5m; new market discovery runs at most every 4 minutes.
-SCAN_INTERVAL_SECONDS = max(240, env_int("SCAN_INTERVAL_SECONDS", 240))
+# Workflow wakes every 5m; tracking runs each cycle, fresh discovery every 10m by default.
+SCAN_INTERVAL_SECONDS = max(300, env_int("SCAN_INTERVAL_SECONDS", 600))
 TRACK_CHECK_INTERVAL_SECONDS = max(300, env_int("TRACK_CHECK_INTERVAL_SECONDS", 300))
 MAX_SIGNALS_PER_SCAN = min(10, max(1, env_int("MAX_SIGNALS_PER_SCAN", 10)))
 
@@ -95,7 +94,7 @@ INDICATOR_VOTE_WEIGHT = env_float("INDICATOR_VOTE_WEIGHT", 20.0)
 SR_VOTE_WEIGHT = env_float("SR_VOTE_WEIGHT", 40.0)
 BTC_VOTE_WEIGHT = env_float("BTC_VOTE_WEIGHT", 10.0)
 TREND_VOTE_WEIGHT = env_float("TREND_VOTE_WEIGHT", 30.0)
-MIN_MASTER_SCORE = env_float("MIN_MASTER_SCORE", 70.0)
+MIN_MASTER_SCORE = env_float("MIN_MASTER_SCORE", 75.0)
 MIN_HTF_INDICATOR_VOTES = env_int("MIN_HTF_INDICATOR_VOTES", 30)
 
 # Legacy analysis thresholds remain for backward compatibility. The active
@@ -156,6 +155,10 @@ MIN_15M_VOLUME_RATIO = env_float("MIN_15M_VOLUME_RATIO", 1.15)
 LIMIT_MIN_DISTANCE_ATR = env_float("LIMIT_MIN_DISTANCE_ATR", 0.15)
 LIMIT_MAX_DISTANCE_ATR = env_float("LIMIT_MAX_DISTANCE_ATR", 1.20)
 LIMIT_ENTRY_BUFFER_ATR = env_float("LIMIT_ENTRY_BUFFER_ATR", 0.10)
+MIN_SR_QUALITY = env_float("MIN_SR_QUALITY", 50.0)
+MARKET_ENTRY_MIN_15M_CONFIRMATION = env_float("MARKET_ENTRY_MIN_15M_CONFIRMATION", 58.0)
+REVERSAL_MIN_15M_CONFIRMATION = env_float("REVERSAL_MIN_15M_CONFIRMATION", 60.0)
+REVERSAL_MAX_LEVEL_DISTANCE_ATR = env_float("REVERSAL_MAX_LEVEL_DISTANCE_ATR", 1.0)
 
 # Compatibility settings for strategy.py and scripts retained in this checkout.
 # Keep these aliases in one place so older modules use the current thresholds.
@@ -205,9 +208,12 @@ EARLY_MIN_VOLUME_RATIO = env_float("EARLY_MIN_VOLUME_RATIO", 1.3)
 ATR_STOP_MULT = env_float("ATR_STOP_MULT", 1.8)
 STRUCTURE_GATE_RELAXED = env_bool("STRUCTURE_GATE_RELAXED", True)
 
-# ---- Open-signal tracking (SL / TP notifications) ----
+# ---- Persistent open-signal tracking (TP / SL / BE notifications) ----
 TRACKING_ENABLED = env_bool("TRACKING_ENABLED", True)
-TRACK_MOVE_SL_TO_BE_AFTER_TP1 = True  # protect the remaining 60% after TP1
+TRACK_MOVE_SL_TO_BE_AFTER_TP1 = True  # protect the remaining open size after TP1
+TRACK_KLINE_LOOKBACK = max(120, min(500, env_int("TRACK_KLINE_LOOKBACK", 500)))
+DAILY_FLATTEN_ENABLED = env_bool("DAILY_FLATTEN_ENABLED", False)
+DAILY_REPORTS_ENABLED = env_bool("DAILY_REPORTS_ENABLED", False)
 TRACK_CLOSED_KEEP_HOURS = env_float("TRACK_CLOSED_KEEP_HOURS", 72.0)
 MAX_TRACKED_SIGNALS = env_int("MAX_TRACKED_SIGNALS", 100)
 
@@ -295,7 +301,7 @@ PUBLIC_TELEGRAM_CHANNELS = os.getenv("PUBLIC_TELEGRAM_CHANNELS", "").strip()
 ANALYST_RSS_FEEDS = os.getenv("ANALYST_RSS_FEEDS", "").strip()
 
 
-# Daily flattening: all remaining active signals are closed at the local cutoff.
+# Daily flattening is disabled by default: live alerts remain tracked until TP/SL.
 REPORT_TIMEZONE = os.getenv("REPORT_TIMEZONE", "Europe/Helsinki").strip() or "Europe/Helsinki"
 DAILY_FLAT_HOUR = min(23, max(0, env_int("DAILY_FLAT_HOUR", 23)))
 DAILY_FLAT_MINUTE = min(59, max(0, env_int("DAILY_FLAT_MINUTE", 55)))
