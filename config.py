@@ -39,6 +39,11 @@ API_BASES = [
 _fb = (os.getenv("FALLBACK_API_BASES") or "https://contract.mexc.com/api/v1").strip()
 FALLBACK_API_BASES = [] if _fb.lower() == "none" else [x.strip().rstrip("/") for x in _fb.split(",") if x.strip()]
 FALLBACK_NAME = "MEXC"
+# Default to MEXC public futures data because KCEX can return HTTP 403 to cloud runners.
+# Values: MEXC (default), KCEX (try KCEX first then fallback), or AUTO (same behavior as KCEX).
+MARKET_DATA_PROVIDER = os.getenv("MARKET_DATA_PROVIDER", "MEXC").strip().upper() or "MEXC"
+if MARKET_DATA_PROVIDER not in {"MEXC", "KCEX", "AUTO"}:
+    MARKET_DATA_PROVIDER = "MEXC"
 TELEGRAM_TOKEN = os.getenv("TELEGRAM_TOKEN", "").strip()
 TELEGRAM_CHAT_ID = os.getenv("TELEGRAM_CHAT_ID", "").strip()
 
@@ -81,7 +86,7 @@ MIN_TREND_VOTERS = env_int("MIN_TREND_VOTERS", 50)
 # the slow charts (1h+4h) must not be mostly against it, and price must not be stretched.
 EARLY_FAST_MIN_PCT = env_float("EARLY_FAST_MIN_PCT", 55.0)
 EARLY_HTF_MAX_OPPOSE_PCT = env_float("EARLY_HTF_MAX_OPPOSE_PCT", 50.0)
-COUNCIL_MAX_EXT_ATR = env_float("COUNCIL_MAX_EXT_ATR", 1.5)
+COUNCIL_MAX_EXT_ATR = env_float("COUNCIL_MAX_EXT_ATR", 2.0)
 COUNCIL_MAX_RSI_15M = env_float("COUNCIL_MAX_RSI_15M", 80.0)
 # Supporting components are shown on the card; they only veto on critical news.
 MIN_SUPPORT_ACTIVE = env_int("MIN_SUPPORT_ACTIVE", 8)
@@ -267,6 +272,8 @@ MIN_TREND_SCORE = env_float("MIN_TREND_SCORE", 58.0)
 # Bitcoin strongly against the trade (score at or below this) blocks it outright.
 BTC_HARD_BLOCK_SCORE = env_float("BTC_HARD_BLOCK_SCORE", 15.0)
 SIGNALS_PER_SCAN_LIMIT = env_int("SIGNALS_PER_SCAN_LIMIT", 10)
+# Legacy scanner name used by bot.py; this is the hard per-run send cap.
+MAX_SIGNALS_PER_SCAN = max(0, env_int("MAX_SIGNALS_PER_SCAN", SIGNALS_PER_SCAN_LIMIT))
 KLINE_LIMIT_1H = env_int("KLINE_LIMIT_1H", 300)
 KLINE_LIMIT_4H = env_int("KLINE_LIMIT_4H", 160)
 MAX_ATR_1H_PCT = env_float("MAX_ATR_1H_PCT", 7.0)
@@ -304,6 +311,14 @@ REVERSAL_MAX_LEVEL_DISTANCE_ATR = env_float("REVERSAL_MAX_LEVEL_DISTANCE_ATR", 0
 # closes every open trade at market, cancels unfilled limits and sends the day's report.
 DAY_UTC_OFFSET_MINUTES = env_int("DAY_UTC_OFFSET_MINUTES", 210)
 DAY_END_LOCAL = os.getenv("DAY_END_LOCAL", "23:50").strip()
+# Daily flattening/reporting are disabled by default: live alerts remain tracked
+# until TP/SL. These options only affect local simulated tracking, never exchange orders.
+DAILY_FLATTEN_ENABLED = env_bool("DAILY_FLATTEN_ENABLED", False)
+DAILY_REPORTS_ENABLED = env_bool("DAILY_REPORTS_ENABLED", False)
+REPORT_TIMEZONE = os.getenv("REPORT_TIMEZONE", "Europe/Helsinki").strip() or "Europe/Helsinki"
+DAILY_FLAT_HOUR = min(23, max(0, env_int("DAILY_FLAT_HOUR", 23)))
+DAILY_FLAT_MINUTE = min(59, max(0, env_int("DAILY_FLAT_MINUTE", 55)))
+TRACK_KLINE_LOOKBACK = max(100, env_int("TRACK_KLINE_LOOKBACK", 500))
 
 STATE_FILE = os.getenv("STATE_FILE", "state.json")
 

@@ -314,12 +314,18 @@ def fetch_bundle(client: KcexClient, external_client: Any, symbol: str, api_symb
     bundle["c1h"] = client.get_klines(api_symbol, "Min60", config.KLINE_LIMIT)
     bundle["depth"] = bundle["trades"] = None
     if symbol in native_flow_symbols:
-        try:
-            bundle["depth"] = client.get_orderbook(api_symbol, 50)
-            time.sleep(delay)
-            bundle["trades"] = client.get_recent_trades(api_symbol)
-        except Exception as flow_exc:
-            print(f"KCEX FLOW UNAVAILABLE | {symbol}: {type(flow_exc).__name__}")
+        # Some read-only adapters (and test doubles) expose candles/tickers but
+        # not native order-book/trade endpoints. Treat that feed as optional;
+        # never fail an otherwise valid scan because an optional method is absent.
+        get_orderbook = getattr(client, "get_orderbook", None)
+        get_recent_trades = getattr(client, "get_recent_trades", None)
+        if callable(get_orderbook) and callable(get_recent_trades):
+            try:
+                bundle["depth"] = get_orderbook(api_symbol, 50)
+                time.sleep(delay)
+                bundle["trades"] = get_recent_trades(api_symbol)
+            except Exception as flow_exc:
+                print(f"KCEX FLOW UNAVAILABLE | {symbol}: {type(flow_exc).__name__}: {str(flow_exc)[:180]}")
     bundle["external"] = {}
     if external_client is not None and symbol in external_flow_symbols:
         try:
