@@ -185,6 +185,104 @@ def recommended_leverage(change_pct: float | None, atr_pct: float) -> int:
     return config.LEVERAGE_LOW_VOL
 
 
+
+def reverse_final_signal_output(item: dict[str, Any]) -> str:
+    """Reverse only the side delivered to Telegram; keep analysis/selection untouched.
+
+    Risk and target distances are mirrored around the delivered entry so the
+    stop and take-profit levels remain on the correct side of the new direction.
+    For a LIMIT setup, the entry is mirrored around the current market price so
+    the opposite-side limit remains a pullback-style alert.
+
+    Returns the original analytical direction for unchanged cooldown handling.
+    """
+    original_direction = str(item.get("direction", "")).upper()
+    if original_direction not in (LONG, SHORT):
+        raise ValueError(f"cannot reverse unsupported direction: {original_direction!r}")
+    output_direction = SHORT if original_direction == LONG else LONG
+
+    risk = dict(item.get("risk") or {})
+    try:
+        old_entry = float(risk["entry"])
+        old_stop = float(risk["sl"])
+    except (KeyError, TypeError, ValueError) as exc:
+        raise ValueError("signal requires valid entry and stop before reversal") from exc
+    if not all(math.isfinite(x) and x > 0 for x in (old_entry, old_stop)):
+        raise ValueError("signal entry/stop must be finite positive prices")
+
+    new_entry = old_entry
+    entry_type = str(item.get("entry_type", "MARKET") or "MARKET").upper()
+    if entry_type == "LIMIT":
+        ticker = item.get("ticker") or {}
+        try:
+            market_price = float(ticker.get("last_price"))
+        except (TypeError, ValueError):
+            market_price = 0.0
+        # Reflect the pullback entry across spot: LONG limit below market
+        # becomes SHORT limit above market, and vice versa.
+        if math.isfinite(market_price) and market_price > 0:
+            mirrored_entry = 2.0 * market_price - old_entry
+            if math.isfinite(mirrored_entry) and mirrored_entry > 0:
+                new_entry = mirrored_entry
+
+    stop_distance = abs(old_entry - old_stop)
+    if stop_distance <= 0:
+        raise ValueError("signal stop distance must be positive")
+    risk["entry"] = new_entry
+    risk["sl"] = new_entry + stop_distance if output_direction == SHORT else new_entry - stop_distance
+    risk["risk_pct"] = stop_distance / new_entry * 100.0
+
+    target_count = 0
+    for index in (1, 2, 3):
+        key = f"tp{index}"
+        raw_target = risk.get(key)
+        if raw_target in (None, ""):
+            break
+        try:
+            old_target = float(raw_target)
+        except (TypeError, ValueError) as exc:
+            raise ValueError(f"invalid {key} before reversal") from exc
+        if not math.isfinite(old_target) or old_target <= 0:
+            raise ValueError(f"invalid {key} before reversal")
+        distance = abs(old_target - old_entry)
+        if distance <= 0:
+            raise ValueError(f"{key} distance must be positive")
+        risk[key] = new_entry - distance if output_direction == SHORT else new_entry + distance
+        if risk[key] <= 0:
+            raise ValueError(f"reversed {key} is not a valid positive price")
+        target_count += 1
+    if target_count == 0:
+        raise ValueError("signal requires TP1 before reversal")
+
+    # Structure metadata belongs to the opposite side after mirroring.
+    if "structure_level" in risk or "opposing_level" in risk:
+        old_structure = risk.get("structure_level")
+        old_opposing = risk.get("opposing_level")
+        risk["structure_level"] = old_opposing
+        risk["opposing_level"] = old_structure
+
+    item["analysis_direction"] = original_direction
+    item["direction"] = output_direction
+    item["risk"] = risk
+
+    consensus = dict(item.get("consensus") or {})
+    consensus["analysis_direction"] = original_direction
+    consensus["direction"] = output_direction
+    item["consensus"] = consensus
+
+    master_vote = dict(item.get("master_vote") or {})
+    master_vote["analysis_direction"] = original_direction
+    master_vote["direction"] = output_direction
+    item["master_vote"] = master_vote
+
+    support = dict(item.get("support") or {})
+    if "agree_pct" in support or "oppose_pct" in support:
+        support["agree_pct"], support["oppose_pct"] = (
+            support.get("oppose_pct", 0.0), support.get("agree_pct", 0.0)
+        )
+    item["support"] = support
+    return original_direction
+
 def build_signal_message(
     symbol: str,
     ticker: dict[str, Any],
@@ -198,6 +296,8 @@ def build_signal_message(
 ) -> str:
     """Telegram signal card with the four requested weighted vote groups."""
     direction = str(consensus.get("direction", NEUTRAL))
+    analysis_direction = str(consensus.get("analysis_direction") or direction)
+    is_reversed_output = analysis_direction != direction
     is_long = direction == LONG
     emoji = "🟢" if is_long else "🔴"
     entry = float(risk["entry"])
@@ -228,11 +328,12 @@ def build_signal_message(
     indicator_pct = float(components.get("indicators_pct", 0.0) or 0.0)
     lines = [
         f"{emoji} <b>{direction} · {symbol}</b>",
+        *([f"🔁 خروجی معکوس رأی تحلیل اصلی: {analysis_direction} → {direction}"] if is_reversed_output else []),
         f"🧭 نوع ستاپ: {'بازگشت روند' if strategy_type == 'REVERSAL' else 'ادامه روند'}",
-        (f"⚖️ اجماع: <b>{total:.0f}/100</b> · امتیاز وزنی اندیکاتورها {indicator_points:.0f}/20 ({indicator_pct:.0f}%) "
+        (f"⚖️ امتیاز اجماع تحلیل اصلی: <b>{total:.0f}/100</b> · امتیاز وزنی اندیکاتورها {indicator_points:.0f}/20 ({indicator_pct:.0f}%) "
          f"· حمایت/مقاومت {sr_points:.0f}/40 · BTC {btc_points:.0f}/10 · روند {trend_points:.0f}/30"),
         support_line,
-        "🔎 دلایل سیگنال: " + ("؛ ".join((signal_reasons or [])[:4]) if signal_reasons else "هم‌جهتی ۱H و ۴H"),
+        "🔎 دلایل سیگنال (تحلیل اصلی): " + ("؛ ".join((signal_reasons or [])[:4]) if signal_reasons else "هم‌جهتی ۱H و ۴H"),
         "",
         entry_line,
         f"⛔ حد ضرر ساختاری: <code>{fmt_price(float(risk['sl']))}</code> ({signed_pct(sl_pct)})",
@@ -700,6 +801,11 @@ def run_scan(client: KcexClient) -> tuple[int, int, int]:
     # At most ten Telegram alerts per scan; keep the highest master scores.
     signals_to_send = signals_to_send[:config.MAX_SIGNALS_PER_SCAN]
 
+    # The complete analysis, gates, ranking and scan cap above are unchanged.
+    # Only the final delivered direction is inverted here.
+    for item in signals_to_send:
+        reverse_final_signal_output(item)
+
     selected_evaluation_ids = {str(item.get("evaluation_id") or "") for item in signals_to_send}
     for row in evaluation_records:
         row["selected"] = str(row.get("evaluation_id") or "") in selected_evaluation_ids
@@ -738,7 +844,7 @@ def run_scan(client: KcexClient) -> tuple[int, int, int]:
                 state["active_batch_id"] = batch_id
             send_with_retry(message)
             telegram_delivered = True
-            mark_signal_sent(state, symbol, direction)
+            mark_signal_sent(state, symbol, str(item.get("analysis_direction") or direction))
             if config.TRACKING_ENABLED and track_id:
                 try:
                     m = item["metrics"]

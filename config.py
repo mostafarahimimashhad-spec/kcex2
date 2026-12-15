@@ -93,9 +93,6 @@ MIN_SUPPORT_ACTIVE = env_int("MIN_SUPPORT_ACTIVE", 8)
 # Directional share required from the weighted core indicators.
 MIN_WEIGHTED_DIRECTION_PCT = min(75.0, max(50.0, env_float("MIN_WEIGHTED_DIRECTION_PCT", 55.0)))
 
-# Reverse only the final emitted signal direction (analysis and filters stay unchanged).
-INVERT_FINAL_SIGNAL = env_bool("INVERT_FINAL_SIGNAL", True)
-
 # Legacy analysis thresholds remain for backward compatibility. The active
 # trend-first signal pipeline does not use indicator ballots as entry gates.
 MIN_CONSENSUS_PCT = min(100.0, max(0.0, env_float("MIN_CONSENSUS_PCT", 60.0)))

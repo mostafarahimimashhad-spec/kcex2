@@ -490,48 +490,7 @@ def evaluate_symbol(
         "support": support, "resistance": resistance,
         "min_turnover": config.MIN_24H_TURNOVER_USDT, "now": evaluation_time,
     }
-    # Contrarian output mode: keep the complete original analysis and its gates,
-    # but reverse the direction only at the final signal-construction stage.
-    original_direction = direction
-    signal_direction = (SHORT if direction == LONG else LONG) if config.INVERT_FINAL_SIGNAL else direction
-
-    if config.INVERT_FINAL_SIGNAL:
-        reversed_options: list[dict[str, Any]] = []
-        reversed_market_risk = make_risk_levels(
-            signal_direction, live_price, atr_1h, support, resistance
-        )
-        if reversed_market_risk:
-            reversed_options.append({
-                "entry_type": "MARKET", "risk": reversed_market_risk,
-                "quality_adjustment": 0.0, "distance_atr": 0.0,
-            })
-
-        reversed_atr_15m = atr(c15)
-        if reversed_atr_15m:
-            reversed_support_15m, reversed_resistance_15m, _, _ = _structure_levels(
-                c15, [], live_price, reversed_atr_15m
-            )
-            reversed_limit = make_pullback_limit_entry(
-                signal_direction, c15, reversed_atr_15m,
-                reversed_support_15m, reversed_resistance_15m, live_price,
-                risk_atr=atr_1h, risk_support=support, risk_resistance=resistance,
-            )
-            if reversed_limit:
-                gap = float(reversed_limit.get("distance_atr", 0.0))
-                reversed_options.append({
-                    "entry_type": "LIMIT", "risk": dict(reversed_limit["risk"]),
-                    "quality_adjustment": max(0.0, 2.5 - abs(gap - 0.55) * 2.0),
-                    "distance_atr": gap,
-                })
-
-        if not reversed_options:
-            return finish(None, "inverted_risk_or_room_rejected",
-                          "no valid risk/target geometry for the opposite direction",
-                          signal_direction)
-        options = reversed_options
-        direction = signal_direction
-
-    support_votes = build_support_votes(ctx, signal_direction)
+    support_votes = build_support_votes(ctx, direction)
     support_sum = summarize_support(support_votes)
 
     for option in options:
@@ -547,9 +506,9 @@ def evaluate_symbol(
     legacy_long = float(legacy.get("long_pct", 0.0))
     legacy_short = float(legacy.get("short_pct", 0.0))
     consensus = {
-        "direction": signal_direction,
-        "long_pct": indicator_short_pct if config.INVERT_FINAL_SIGNAL else indicator_long_pct,
-        "short_pct": indicator_long_pct if config.INVERT_FINAL_SIGNAL else indicator_short_pct,
+        "direction": direction,
+        "long_pct": indicator_long_pct,
+        "short_pct": indicator_short_pct,
         "neutral_pct": max(0.0, 100.0 - indicator_pct),
         "valid_votes": int(legacy.get("valid", 0)),
         "total_slots": int(legacy.get("total_slots", 0)),
@@ -568,24 +527,19 @@ def evaluate_symbol(
         **sr_detail,
     }
     reasons = [
-        ("جهت سیگنال در مرحله نهایی معکوس شد" if config.INVERT_FINAL_SIGNAL
-         else "جهت سیگنال مطابق تحلیل اصلی است"),
-        (f"جهت تحلیل اصلی: {original_direction} · استراتژی {strategy_type}"),
+        (f"استراتژی {strategy_type}: روند ۱H/۴H و ساختار تایید کردند"),
         f"ساختار حمایت/مقاومت: {sr_pct:.0f}/100",
         f"رأی اندیکاتورها: {indicator_pct:.0f}% · تایید ۱۵m: {confirm_15m_pct:.0f}%",
         ("روند BTC هم‌جهت" if btc_direction == direction else
          "روند BTC مخالف" if btc_direction in (LONG, SHORT) else "روند BTC خنثی"),
     ]
     candidate = {
-        "symbol": symbol, "direction": signal_direction,
-        "original_direction": original_direction,
-        "signal_mode": "CONTRARIAN" if config.INVERT_FINAL_SIGNAL else "STANDARD",
-        "strategy_type": strategy_type, "ticker": ticker,
+        "symbol": symbol, "direction": direction, "strategy_type": strategy_type, "ticker": ticker,
         "consensus": consensus, "support": support_sum, "metrics": metrics,
         "risk": default_option["risk"], "entry_type": default_option["entry_type"],
         "entry_options": options, "oi_change": oi_change,
         "quality_score": master_score,
-        "master_vote": {"direction": signal_direction, "analysis_direction": original_direction, "passed": True,
+        "master_vote": {"direction": direction, "passed": True,
                         "consensus_pct": master_score, "components": components},
         "triggers": [f"weighted_1h_4h_{strategy_type.lower()}"], "signal_reasons": reasons,
         "weighted_score": round(master_score, 1),

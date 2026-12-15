@@ -12,6 +12,7 @@ import config
 
 _STATE_LOCK = threading.RLock()
 STATE_SCHEMA_VERSION = 5
+SIGNAL_MEMORY_RESET_VERSION = 1
 
 
 def _normalize_symbol_key(value: str) -> str:
@@ -26,35 +27,69 @@ def _find_legacy_mapping_value(mapping: dict[str, Any], key: str) -> Any:
     return None
 
 
-def load_state() -> dict[str, Any]:
+def _clear_signal_journals_once() -> None:
+    """Erase previous signal/outcome and indicator-vote history on migration."""
     try:
-        with open(config.STATE_FILE, "r", encoding="utf-8") as handle:
-            state = json.load(handle)
-        if isinstance(state, dict):
-            state.setdefault("open_interest", {})
-            state.setdefault("signals", {})
-            if not isinstance(state.get("tracked_signals"), dict):
-                state["tracked_signals"] = {}  # legacy list format
-            if not isinstance(state.get("stats"), dict):
-                state["stats"] = {}
-            state.setdefault("active_batch_id", None)
-            state.setdefault("completed_batches", [])
-            if not isinstance(state.get("daily_reported_dates"), list):
-                state["daily_reported_dates"] = []
-            # The pullback "stand-by" stage was removed; drop any leftovers.
-            state.pop("pending_setups", None)
-            state["schema_version"] = STATE_SCHEMA_VERSION
-            state.pop("discovery_signals", None)
-            state.pop("radar_watchlist", None)
-            state.pop("radar_watchlist_tombstones", None)
-            return state
-    except (OSError, json.JSONDecodeError):
-        pass
+        import signal_log
+        import evaluation_log
+
+        signal_log.write_rows([])
+        evaluation_log.write_rows([], evaluation_log.DEFAULT_PATH)
+        print("SIGNAL MEMORY RESET | old signal history and vote journal cleared")
+    except Exception as exc:
+        # Do not silently retain stale files: surface the reset problem in logs.
+        print(f"SIGNAL MEMORY RESET WARNING | {type(exc).__name__}: {exc}")
+
+
+def _empty_state() -> dict[str, Any]:
     return {
         "open_interest": {}, "signals": {}, "tracked_signals": {}, "stats": {},
         "active_batch_id": None, "completed_batches": [], "daily_reported_dates": [],
+        "sl_lock": {}, "pause_until": 0.0, "last_scan_at": 0.0,
+        "last_signal_or_heartbeat_at": 0.0,
         "schema_version": STATE_SCHEMA_VERSION,
+        "signal_memory_reset_version": SIGNAL_MEMORY_RESET_VERSION,
     }
+
+
+def load_state() -> dict[str, Any]:
+    try:
+        with open(config.STATE_FILE, "r", encoding="utf-8") as handle:
+            loaded = json.load(handle)
+        state = loaded if isinstance(loaded, dict) else {}
+    except (OSError, json.JSONDecodeError):
+        state = {}
+
+    try:
+        reset_version = int(state.get("signal_memory_reset_version", 0) or 0)
+    except (TypeError, ValueError):
+        reset_version = 0
+
+    if reset_version < SIGNAL_MEMORY_RESET_VERSION:
+        # This is deliberately one-time: old positions/cooldowns cannot affect
+        # the new reversed-output run, and the journals are reset only once.
+        fresh = _empty_state()
+        _clear_signal_journals_once()
+        save_state(fresh)
+        return fresh
+
+    state.setdefault("open_interest", {})
+    state.setdefault("signals", {})
+    if not isinstance(state.get("tracked_signals"), dict):
+        state["tracked_signals"] = {}  # legacy list format
+    if not isinstance(state.get("stats"), dict):
+        state["stats"] = {}
+    state.setdefault("active_batch_id", None)
+    state.setdefault("completed_batches", [])
+    if not isinstance(state.get("daily_reported_dates"), list):
+        state["daily_reported_dates"] = []
+    # The pullback "stand-by" stage was removed; drop any leftovers.
+    state.pop("pending_setups", None)
+    state["schema_version"] = STATE_SCHEMA_VERSION
+    state.pop("discovery_signals", None)
+    state.pop("radar_watchlist", None)
+    state.pop("radar_watchlist_tombstones", None)
+    return state
 
 
 def _merge_tracked(current: Any, incoming: Any) -> dict[str, Any]:
@@ -104,6 +139,13 @@ def _merge_stats(current: Any, incoming: Any) -> dict[str, int]:
 
 def _merge_state(current: dict[str, Any], incoming: dict[str, Any]) -> dict[str, Any]:
     """Merge scanner state: OI history, cooldown timestamps, tracked signals, stats."""
+    try:
+        current_reset = int(current.get("signal_memory_reset_version", 0) or 0)
+        incoming_reset = int(incoming.get("signal_memory_reset_version", 0) or 0)
+    except (TypeError, ValueError):
+        current_reset, incoming_reset = 0, 0
+    if incoming_reset > current_reset:
+        current = {}  # A newer explicit reset must beat every legacy state field.
     merged = dict(current)
     merged.update(incoming)
     values: dict[str, float] = {}
