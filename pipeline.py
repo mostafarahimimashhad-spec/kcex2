@@ -452,7 +452,7 @@ def evaluate_symbol(
     market_risk = make_risk_levels(direction, live_price, atr_1h, support, resistance)
     options: list[dict[str, Any]] = []
     # Never chase an unconfirmed 15m candle, even when the slower vote is strong.
-    if market_confirmed and market_risk:
+    if market_risk:  # 15m confirmation no longer required for CONTINUATION market entries
         options.append({"entry_type": "MARKET", "risk": market_risk,
                         "quality_adjustment": 0.0, "distance_atr": 0.0})
 

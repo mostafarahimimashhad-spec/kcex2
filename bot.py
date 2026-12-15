@@ -776,6 +776,9 @@ def run_scan(client: KcexClient) -> tuple[int, int, int]:
 
     save_state(state)
     maybe_send_heartbeat(state, stats, sent)
+    _reasons = {k: v for k, v in stats.items()
+                if isinstance(v, int) and v > 0 and (str(k).endswith("_rejected") or k in ("sl_locked", "cooldown_suppressed", "corr_capped"))}
+    print("REJECTIONS | " + (" ".join(f"{k}={v}" for k, v in sorted(_reasons.items(), key=lambda kv: -kv[1])) or "none"))
     print(
         "SCAN COMPLETE | "
         f"active_USDT={stats['contracts_active_usdt']} matched={stats['ticker_matched']} "
