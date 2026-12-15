@@ -152,12 +152,11 @@ class PipelineTests(unittest.TestCase):
         self.assertGreater(cand["risk"]["entry"], cand["risk"]["sl"])
         self.assertGreater(cand["risk"]["tp1"], cand["risk"]["entry"])
 
-    def test_stretched_move_is_not_an_early_signal(self):
-        # A long, strong run ends far above EMA20: the entry is late and is refused.
+    def test_stretched_move_is_no_longer_filtered_as_late(self):
+        # Late-entry / stretch filters were removed on request; a stretched move may signal.
         c5, c15, c1h = market(0.0025, seed=3)
         cand, reason, _ = evaluate_symbol("TESTUSDT", self._ticker(c15), c5, c15, c1h, {}, None)
-        self.assertIsNone(cand)
-        self.assertIn(reason, {"late_entry_rejected", "early_rejected", "risk_or_room_rejected"})
+        self.assertNotIn(reason, {"late_entry_rejected", "spike_rejected", "volatility_rejected"})
 
     def test_telegram_card_is_short_and_has_both_percentages(self):
         import bot
