@@ -393,24 +393,8 @@ def evaluate_symbol(
     if atr_1h is None or not math.isfinite(atr_1h) or atr_1h <= 0:
         return finish(None, "volatility_rejected", "1h ATR unavailable", direction)
     atr_pct = atr_1h / live_price * 100.0
-    if atr_pct > config.MAX_ATR_PCT:
-        return finish(None, "volatility_rejected", f"1h ATR={atr_pct:.2f}%", direction)
-
     closes_1h = ind.closes(c1h)
-    ema20 = ind.ema_list(closes_1h, 20)[-1]
-    if ema20 is not None:
-        extension = (live_price - ema20) / atr_1h * (1 if direction == LONG else -1)
-        if extension > config.COUNCIL_MAX_EXT_ATR:
-            return finish(None, "late_entry_rejected", f"1h extension={extension:.2f} ATR", direction)
-    rsi_1h = ind.rsi_list(closes_1h)[-1]
-    if rsi_1h is not None and (
-        (direction == LONG and rsi_1h > config.COUNCIL_MAX_RSI_1H)
-        or (direction == SHORT and rsi_1h < 100.0 - config.COUNCIL_MAX_RSI_1H)
-    ):
-        return finish(None, "late_entry_rejected", f"1h RSI={rsi_1h:.0f}", direction)
-    last_range = float(c1h[-1]["high"]) - float(c1h[-1]["low"])
-    if last_range > 2.5 * atr_1h:
-        return finish(None, "spike_rejected", "1h candle range exceeds 2.5 ATR", direction)
+    rsi_1h = ind.rsi_list(closes_1h)[-1]  # info only, no filter
 
     support, resistance, support_touches, resistance_touches = _structure_levels(
         c1h, c4h, live_price, atr_1h
@@ -469,10 +453,8 @@ def evaluate_symbol(
     options: list[dict[str, Any]] = []
     # Never chase an unconfirmed 15m candle, even when the slower vote is strong.
     if market_confirmed and market_risk:
-        _, cost_ratio = trade_cost_ratio(ticker, market_risk, "MARKET")
-        if cost_ratio <= config.MAX_COST_RISK_RATIO:
-            options.append({"entry_type": "MARKET", "risk": market_risk,
-                            "quality_adjustment": 0.0, "distance_atr": 0.0})
+        options.append({"entry_type": "MARKET", "risk": market_risk,
+                        "quality_adjustment": 0.0, "distance_atr": 0.0})
 
     # A resting alert-only pullback uses 15m levels/ATR for its entry distance,
     # while the stop continues to use the 1h ATR and higher-timeframe structure.
@@ -487,12 +469,10 @@ def evaluate_symbol(
         limit_plan = None
     if limit_plan:
         limit_risk = dict(limit_plan["risk"])
-        _, limit_cost = trade_cost_ratio(ticker, limit_risk, "LIMIT")
-        if limit_cost <= config.MAX_COST_RISK_RATIO:
-            gap = float(limit_plan.get("distance_atr", 0.0))
-            options.append({"entry_type": "LIMIT", "risk": limit_risk,
-                            "quality_adjustment": max(0.0, 2.5 - abs(gap - 0.55) * 2.0),
-                            "distance_atr": gap})
+        gap = float(limit_plan.get("distance_atr", 0.0))
+        options.append({"entry_type": "LIMIT", "risk": limit_risk,
+                        "quality_adjustment": max(0.0, 2.5 - abs(gap - 0.55) * 2.0),
+                        "distance_atr": gap})
 
     if not options:
         return finish(None, "risk_or_room_rejected", "no valid entry / insufficient room for TP1", direction)
