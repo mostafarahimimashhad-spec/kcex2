@@ -38,7 +38,6 @@ jobs:
       BTC_VOTE_WEIGHT: "10"
       TREND_VOTE_WEIGHT: "30"
       MIN_HTF_INDICATOR_VOTES: "3"
-      COUNCIL_MAX_EXT_ATR: "2.0"
       MAX_SIGNALS_PER_SCAN: "10"
       BTC_FILTER_ENABLED: "true"
       TRACKING_ENABLED: "true"
