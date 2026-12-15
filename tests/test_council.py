@@ -132,25 +132,29 @@ class PipelineTests(unittest.TestCase):
         ticker["last_price"] = c1h[-1]["close"]
         # This synthetic market intentionally has limited opposing-level room;
         # isolate the council/ranking assertions from the independent risk gate.
-        synthetic_risk = {
-            "entry": ticker["last_price"], "sl": ticker["last_price"] * 0.98,
-            "tp1": ticker["last_price"] * 1.028, "risk_pct": 2.0,
-            "stop_atr": 2.0, "target_count": 1.0,
-        }
+        def synthetic_risk(direction, entry, atr_value, support, resistance):
+            is_long = direction == LONG
+            return {
+                "entry": entry, "sl": entry * (0.98 if is_long else 1.02),
+                "tp1": entry * (1.028 if is_long else 0.972),
+                "risk_pct": 2.0, "stop_atr": 2.0, "target_count": 1.0,
+            }
         from unittest.mock import patch
-        with patch("pipeline.make_risk_levels", return_value=synthetic_risk), \
+        with patch("pipeline.make_risk_levels", side_effect=synthetic_risk), \
              patch("pipeline.make_pullback_limit_entry", return_value=None):
             cand, reason, _ = evaluate_symbol(
                 "TESTUSDT", ticker, c5, c15, c1h, {}, None,
                 btc_trend={"direction": LONG, "1h": LONG, "4h": LONG},
             )
         self.assertIsNone(reason)
-        self.assertEqual(cand["direction"], LONG)
-        self.assertGreaterEqual(cand["consensus"]["long_pct"], 60.0)
+        self.assertEqual(cand["direction"], SHORT)
+        self.assertEqual(cand["original_direction"], LONG)
+        self.assertEqual(cand["signal_mode"], "CONTRARIAN")
+        self.assertGreaterEqual(cand["consensus"]["short_pct"], 60.0)
         self.assertGreaterEqual(cand["consensus"]["valid_votes"], 100)
         self.assertIn("agree_pct", cand["support"])
-        self.assertGreater(cand["risk"]["entry"], cand["risk"]["sl"])
-        self.assertGreater(cand["risk"]["tp1"], cand["risk"]["entry"])
+        self.assertLess(cand["risk"]["entry"], cand["risk"]["sl"])
+        self.assertLess(cand["risk"]["tp1"], cand["risk"]["entry"])
 
     def test_stretched_move_is_no_longer_filtered_as_late(self):
         # Late-entry / stretch filters were removed on request; a stretched move may signal.
@@ -163,13 +167,15 @@ class PipelineTests(unittest.TestCase):
         c5, c15, c1h = market(0.0005, seed=113)
         ticker = self._ticker(c15)
         ticker["last_price"] = c1h[-1]["close"]
-        synthetic_risk = {
-            "entry": ticker["last_price"], "sl": ticker["last_price"] * 0.98,
-            "tp1": ticker["last_price"] * 1.028, "risk_pct": 2.0,
-            "stop_atr": 2.0, "target_count": 1.0,
-        }
+        def synthetic_risk(direction, entry, atr_value, support, resistance):
+            is_long = direction == LONG
+            return {
+                "entry": entry, "sl": entry * (0.98 if is_long else 1.02),
+                "tp1": entry * (1.028 if is_long else 0.972),
+                "risk_pct": 2.0, "stop_atr": 2.0, "target_count": 1.0,
+            }
         from unittest.mock import patch
-        with patch("pipeline.make_risk_levels", return_value=synthetic_risk), \
+        with patch("pipeline.make_risk_levels", side_effect=synthetic_risk), \
              patch("pipeline.make_pullback_limit_entry", return_value=None):
             cand, _, _ = evaluate_symbol(
                 "TESTUSDT", ticker, c5, c15, c1h, {}, None,

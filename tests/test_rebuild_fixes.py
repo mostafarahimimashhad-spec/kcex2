@@ -26,7 +26,7 @@ class WeightedStrategyTests(unittest.TestCase):
         self.assertEqual(config.SR_VOTE_WEIGHT, 40.0)
         self.assertEqual(config.BTC_VOTE_WEIGHT, 10.0)
         self.assertEqual(config.TREND_VOTE_WEIGHT, 30.0)
-        self.assertGreaterEqual(config.MIN_MASTER_SCORE, 70.0)
+        self.assertGreaterEqual(config.MIN_MASTER_SCORE, 75.0)
 
     def test_continuation_setup_requires_directional_htf_alignment(self):
         setup = _select_setup(
