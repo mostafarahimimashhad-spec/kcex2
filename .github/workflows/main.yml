@@ -46,7 +46,7 @@ jobs:
       KCEX_API_BASES: ${{ vars.KCEX_API_BASES }}
       FALLBACK_API_BASES: ${{ vars.FALLBACK_API_BASES }}
       DAILY_FLATTEN_ENABLED: "false"
-      DAILY_REPORTS_ENABLED: "false"
+      DAILY_REPORTS_ENABLED: "true"
       REPORT_TIMEZONE: "Europe/Helsinki"
       DAILY_FLAT_HOUR: "23"
       DAILY_FLAT_MINUTE: "55"
