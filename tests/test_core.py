@@ -58,8 +58,10 @@ class RiskTests(unittest.TestCase):
         for index, multiple in enumerate(config.TP_R_MULTIPLIERS, start=1):
             self.assertAlmostEqual((100.0 - r[f"tp{index}"]) / risk, multiple, places=6)
 
-    def test_rejects_when_no_room_to_target(self):
-        self.assertIsNone(make_risk_levels(LONG, 100.0, 1.0, 98.0, 100.5))
+    def test_no_room_does_not_reject_and_keeps_tp1(self):
+        r = make_risk_levels(LONG, 100.0, 1.0, 98.0, 100.5)
+        self.assertIsNotNone(r)
+        self.assertIn("tp1", r)
 
     def test_tp2_and_tp3_are_optional_when_structure_room_is_limited(self):
         baseline = make_risk_levels(LONG, 100.0, 1.0, 99.0, 150.0)
