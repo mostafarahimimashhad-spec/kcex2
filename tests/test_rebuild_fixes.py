@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import unittest
+import os
 from unittest.mock import patch
 
 import config
@@ -26,7 +27,11 @@ class WeightedStrategyTests(unittest.TestCase):
         self.assertEqual(config.SR_VOTE_WEIGHT, 40.0)
         self.assertEqual(config.BTC_VOTE_WEIGHT, 10.0)
         self.assertEqual(config.TREND_VOTE_WEIGHT, 30.0)
-        self.assertGreaterEqual(config.MIN_MASTER_SCORE, 75.0)
+        # The workflow intentionally supplies its own threshold (70); the
+        # runtime must honor that value rather than silently overriding it.
+        self.assertAlmostEqual(
+            config.MIN_MASTER_SCORE, float(os.getenv("MIN_MASTER_SCORE", "75"))
+        )
 
     def test_continuation_setup_requires_directional_htf_alignment(self):
         setup = _select_setup(
