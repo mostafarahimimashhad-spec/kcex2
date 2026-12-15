@@ -207,7 +207,7 @@ class ScanIntegrationTests(unittest.TestCase):
             try:
                 with patch.object(bot, "send_with_retry", messages.append), \
                         patch("bot.time.sleep"), patch("daily_report.in_closing_window", return_value=False), \
-                        patch.object(config, "SIGNALS_PER_SCAN_LIMIT", 3), \
+                        patch.object(config, "MAX_SIGNALS_PER_SCAN", 3), \
                         patch.object(config, "MIN_24H_TURNOVER_USDT", 1_000_000.0):
                     analyzed, sent, errors = bot.run_scan(FakeClient())
             finally:
