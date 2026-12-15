@@ -984,7 +984,7 @@ def make_risk_levels(direction: str, entry: float, atr_value: float,
 
     if config.SINGLE_TARGET_MODE:
         target_distance = risk * config.TARGET_RR
-        if target_distance <= 0 or room < target_distance * config.SINGLE_TARGET_ROOM_FACTOR:
+        if target_distance <= 0:
             return None
         target_distances = [target_distance]
     else:
@@ -994,9 +994,7 @@ def make_risk_levels(direction: str, entry: float, atr_value: float,
         room_factor = max(0.0, float(config.MULTI_TARGET_ROOM_FACTOR))
         # TP1 is mandatory. Reject if either the minimum room rule or TP1's
         # configured R-multiple cannot be met.
-        required_tp1_room = max(float(config.MIN_TP1_ROOM_R), multiples[0] * room_factor) * risk
-        if room < required_tp1_room:
-            return None
+        # No minimum-room rejection: TP1 is always placed at its R-multiple.
         target_distances = [risk * multiples[0]]
         for multiple in multiples[1:]:
             distance = risk * multiple
