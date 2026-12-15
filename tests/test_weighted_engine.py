@@ -215,7 +215,7 @@ class ScanIntegrationTests(unittest.TestCase):
         self.assertGreater(analyzed, 5)
         self.assertEqual(errors, 0)
         self.assertLessEqual(sent, 3)
-        cards = [m for m in messages if "امتیاز کل" in m]
+        cards = [m for m in messages if "اجماع" in m]
         self.assertEqual(len(cards), sent)
         for card in cards:
             self.assertIn("حد ضرر", card)
