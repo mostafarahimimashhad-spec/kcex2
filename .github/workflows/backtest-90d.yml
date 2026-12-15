@@ -1,0 +1,71 @@
+name: KCEX 90-Day Backtest
+
+on:
+  workflow_dispatch:
+    inputs:
+      days:
+        description: 'Backtest period in days'
+        required: true
+        default: '90'
+        type: string
+      top:
+        description: 'Maximum number of symbols (15 recommended; 0 = all eligible symbols)'
+        required: true
+        default: '15'
+        type: string
+      step_min:
+        description: 'Signal scan interval in minutes'
+        required: true
+        default: '15'
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: kcex-90d-backtest
+  cancel-in-progress: false
+
+jobs:
+  backtest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: requirements.txt
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Verify backtest options
+        run: python backtest.py --help
+
+      - name: Run 90-day original vs reverse comparison
+        env:
+          PYTHONUNBUFFERED: '1'
+        run: |
+          python -u backtest.py \
+            --days "${{ inputs.days }}" \
+            --top "${{ inputs.top }}" \
+            --step-min "${{ inputs.step_min }}" \
+            --compare-reverse \
+            --out backtest_out
+
+      - name: Upload backtest reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: kcex-backtest-${{ inputs.days }}d
+          path: backtest_out/
+          if-no-files-found: warn
+          retention-days: 30
