@@ -253,7 +253,8 @@ def _slim(cand: dict[str, Any], t: float) -> dict[str, Any]:
         ],
         "quality_score": cand.get("quality_score", 0.0),
         "master_vote": {"consensus_pct": float((cand.get("master_vote") or {}).get("consensus_pct", 0.0))},
-        "ticker": {"turnover_usdt": float((cand.get("ticker") or {}).get("turnover_usdt") or 0.0)},
+        "ticker": {"turnover_usdt": float((cand.get("ticker") or {}).get("turnover_usdt") or 0.0),
+                    "last_price": float((cand.get("ticker") or {}).get("last_price") or 0.0)},
         "support": {k: support.get(k) for k in ("agree_pct", "oppose_pct", "active")},
         "signal_reasons": list(cand.get("signal_reasons") or [])[:6],
         "indicator_votes": dict(cand.get("indicator_votes") or {}),
@@ -426,10 +427,48 @@ def simulate_trade(item: dict[str, Any], t: float, data: SymbolData,
 
 
 # ----------------------------------------------------------------------------
+# معکوس‌سازی خروجی نهایی (همان تابع bot.reverse_final_signal_output)
+# فقط برای آزمایش خلاف‌واقع؛ منطق تولید/انتخاب کاندیدها دست‌نخورده می‌ماند.
+# ----------------------------------------------------------------------------
+def reverse_selected_output(item: dict[str, Any]) -> dict[str, Any]:
+    out = dict(item)
+    risk = dict(item.get("risk") or {})
+    old_entry = float(risk["entry"])
+    old_stop = float(risk["sl"])
+    old_direction = str(item["direction"]).upper()
+    new_direction = SHORT if old_direction == LONG else LONG
+    entry_type = str(item.get("entry_type", "MARKET")).upper()
+    new_entry = old_entry
+    if entry_type == "LIMIT":
+        market_price = float((item.get("ticker") or {}).get("last_price") or 0.0)
+        if market_price > 0:
+            mirrored = 2.0 * market_price - old_entry
+            if mirrored > 0:
+                new_entry = mirrored
+    stop_distance = abs(old_entry - old_stop)
+    risk["entry"] = new_entry
+    risk["sl"] = new_entry + stop_distance if new_direction == SHORT else new_entry - stop_distance
+    risk["risk_pct"] = stop_distance / new_entry * 100.0
+    for index in (1, 2, 3):
+        key = f"tp{index}"
+        if risk.get(key) in (None, ""):
+            break
+        distance = abs(float(risk[key]) - old_entry)
+        risk[key] = new_entry - distance if new_direction == SHORT else new_entry + distance
+        if risk[key] <= 0:
+            raise ValueError(f"reversed {key} is not a valid positive price")
+    out["analysis_direction"] = old_direction
+    out["direction"] = new_direction
+    out["risk"] = risk
+    return out
+
+
+# ----------------------------------------------------------------------------
 # بازپخش ترتیبی (محدودیت‌های مدیریت ریسک ربات)
 # ----------------------------------------------------------------------------
 def replay(cands: list[dict[str, Any]], datas: dict[str, SymbolData],
-           fee_pct: float, slip_pct: float, data_end: float) -> tuple[list[dict[str, Any]], Counter]:
+           fee_pct: float, slip_pct: float, data_end: float,
+           reverse_output: bool = False) -> tuple[list[dict[str, Any]], Counter]:
     by_t: dict[float, list[dict[str, Any]]] = defaultdict(list)
     for c in cands:
         by_t[c["t"]].append(c)
@@ -484,7 +523,10 @@ def replay(cands: list[dict[str, Any]], datas: dict[str, SymbolData],
             continue
         ranked = rank_entry_options(usable)
         chosen, _ = select_ranked_options(ranked)
-        for item in chosen:
+        for selected in chosen:
+            # Cooldown/selection remain based on the original analytical direction.
+            # Only after selection do we mirror the final delivered signal, matching bot.py.
+            item = reverse_selected_output(selected) if reverse_output else selected
             tr = simulate_trade(item, t, datas[item["symbol"]], fee_pct, slip_pct, data_end)
             if tr is None:
                 notes["invalid_levels"] += 1
@@ -741,6 +783,8 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     p.add_argument("--offline", action="store_true", help="فقط از کش دیسکی (بدون اینترنت)")
     p.add_argument("--synthetic", action="store_true", help="داده‌ی مصنوعی برای تست سلامت")
     p.add_argument("--telegram", action="store_true", help="ارسال خلاصه به تلگرام")
+    p.add_argument("--compare-reverse", action="store_true",
+                   help="اجرای مقایسه‌ی سیگنال عادی و خروجی معکوس روی همان کاندیدها؛ پیش‌فرض ۹۰ روز")
     args = p.parse_args(argv)
     args.step_min = max(5, (args.step_min // 5) * 5)
     return args
@@ -868,6 +912,41 @@ def main(argv: list[str] | None = None) -> int:
     write_outputs(args.out, report, summary, trades)
     print("\n" + report)
     print(f"\nفایل‌ها در: {args.out}  (report.txt, trades.csv, indicator_analysis.csv, equity.csv, summary.json)")
+
+    if args.compare_reverse:
+        reverse_trades, reverse_notes = replay(
+            cands, datas, args.fee_pct, args.slip_pct, data_end, reverse_output=True
+        )
+        reverse_summary = summarize(reverse_trades)
+        reverse_report = build_report(
+            args, reverse_summary, reverse_trades, reverse_notes, rejects,
+            t_start, t_end, sorted(rows_by_symbol), evaluated
+        )
+        write_outputs(os.path.join(args.out, "reverse"), reverse_report, reverse_summary, reverse_trades)
+
+        def metric_line(label: str, stats: dict[str, Any]) -> str:
+            if not stats.get("filled"):
+                return f"{label}: معامله‌ی بسته‌شده‌ای وجود ندارد."
+            pfv = stats.get("profit_factor", 0.0)
+            pf_text = "∞" if math.isinf(pfv) else f"{pfv:.2f}"
+            return (f"{label}: تعداد={stats['filled']} | برد={stats['win_rate_pct']:.1f}% | "
+                    f"TP1={stats['tp1_reached_pct']:.1f}% | SL={stats['sl_pct']:.1f}% | "
+                    f"میانگین={stats['avg_r_net']:+.3f}R | مجموع={stats['total_r_net']:+.1f}R | PF={pf_text}")
+        comparison = "\n".join([
+            "مقایسه‌ی سه‌ماهه: خروجی اصلی در برابر خروجی معکوس",
+            f"بازه: {_fmt_ts(t_start)} تا {_fmt_ts(t_end)} UTC",
+            "هر دو حالت از همان کاندیدها، زمان‌ها، انتخاب‌ها و هزینه‌ها استفاده می‌کنند؛ "
+            "در حالت معکوس فقط پس از انتخاب نهایی، جهت و سطوح ورود/SL/TP آینه‌ای می‌شوند.",
+            "",
+            metric_line("اصلی", summary),
+            metric_line("معکوس", reverse_summary),
+            "",
+            "فایل گزارش معکوس: reverse/report.txt",
+            "فایل معاملات معکوس: reverse/trades.csv",
+        ])
+        with open(os.path.join(args.out, "comparison.txt"), "w", encoding="utf-8") as fh:
+            fh.write(comparison + "\n")
+        print("\n" + comparison)
 
     if args.telegram:
         try:
