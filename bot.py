@@ -841,6 +841,8 @@ def run_scan(client: KcexClient) -> tuple[int, int, int]:
                     state, symbol, item["api_symbol"], direction, item["risk"],
                     batch_id=batch_id, entry_type=item.get("entry_type", "MARKET"),
                 )
+                tracked_record = state.get("tracked_signals", {}).get(track_id, {})
+                message += f"\\n🆔 <b>شماره سیگنال امروز: #{int(tracked_record.get('signal_no', 0)):03d}</b>"
                 state["active_batch_id"] = batch_id
             send_with_retry(message)
             telegram_delivered = True
@@ -851,7 +853,10 @@ def run_scan(client: KcexClient) -> tuple[int, int, int]:
                     tk = item["ticker"]
                     rk = item["risk"]
                     signal_log.add_open({
-                        "id": track_id, "symbol": symbol, "group": signal_log.symbol_group(symbol),
+                        "id": track_id,
+                        "daily_no": state.get("tracked_signals", {}).get(track_id, {}).get("signal_no", ""),
+                        "trade_date": state.get("tracked_signals", {}).get(track_id, {}).get("trade_date", ""),
+                        "symbol": symbol, "group": signal_log.symbol_group(symbol),
                         "evaluation_id": item.get("evaluation_id", ""),
                         "indicator_votes": item.get("indicator_votes", {}),
                         "direction": direction, "entry_type": item.get("entry_type", "MARKET"),

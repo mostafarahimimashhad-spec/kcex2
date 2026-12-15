@@ -151,8 +151,18 @@ def add_tracked(state: dict[str, Any], symbol: str, api_symbol: str, direction: 
     if (direction == LONG and stop >= entry) or (direction == SHORT and stop <= entry):
         raise ValueError("stop must be on the loss side of entry")
 
+    trade_date = _local_datetime(now).date().isoformat()
+    daily_sequences = state.setdefault("daily_signal_sequences", {})
+    try:
+        daily_number = int(daily_sequences.get(trade_date, 0) or 0) + 1
+    except (TypeError, ValueError):
+        daily_number = 1
+    daily_sequences[trade_date] = daily_number
+
     key = track_key(symbol, direction, now)
     record = {
+        "signal_no": daily_number,
+        "signal_label": f"{trade_date} · #{daily_number:03d}",
         "symbol": symbol, "api_symbol": api_symbol, "direction": direction,
         "entry_type": entry_type, "entry": entry,
         "sl": stop, "sl_initial": stop,
@@ -160,7 +170,7 @@ def add_tracked(state: dict[str, Any], symbol: str, api_symbol: str, direction: 
         "activated_at": now if status == OPEN else None,
         "checked_until": now, "rev": now, "closed_at": None,
         "result": None, "exit_price": None, "batch_id": batch_id,
-        "trade_date": _local_datetime(now).date().isoformat(),
+        "trade_date": trade_date,
     }
     for index, target in enumerate(targets, start=1):
         record[f"tp{index}"] = target
@@ -339,6 +349,7 @@ def limit_activation_message(sig: dict[str, Any]) -> str:
     lines = [
         "━━━━━━━━━━━━━━━━━━━━━━",
         "✅ <b>سفارش لیمیت فعال شد؛ پیگیری معامله آغاز شد</b>",
+        f"🆔 <b>{sig.get('trade_date', '')} · #{int(sig.get('signal_no', 0)):03d}</b>",
         f"{emoji} <b>{sig['symbol']}</b> · {direction}",
         f"ورود │ <code>{_fmt(float(sig['entry']))}</code>",
         f"حد ضرر │ <code>{_fmt(float(sig['sl']))}</code>",
@@ -357,6 +368,7 @@ def limit_cancel_message(sig: dict[str, Any], reason: str) -> str:
     return "\n".join([
         "━━━━━━━━━━━━━━━━━━━━━━",
         "⛔ <b>سیگنال ورود لیمیت لغو شد</b>",
+        f"🆔 <b>{sig.get('trade_date', '')} · #{int(sig.get('signal_no', 0)):03d}</b>",
         f"<b>{sig['symbol']}</b> · {sig['direction']}",
         f"ورود مورد انتظار │ <code>{_fmt(float(sig['entry']))}</code>",
         why,
@@ -389,6 +401,7 @@ def build_event_message(sig: dict[str, Any], name: str, price: float,
         }.get(name, f"<b>{name}</b>")
     lines = [
         "━━━━━━━━━━━━━━━━━━━━━━", head,
+        f"🆔 <b>{sig.get('trade_date', '')} · #{int(sig.get('signal_no', 0)):03d}</b>",
         f"{emoji} <b>{sig['symbol']}</b> · {direction}",
         f"ورود │ <code>{_fmt(float(sig['entry']))}</code>",
         f"قیمت رویداد │ <code>{_fmt(price)}</code> <b>({pct:+.2f}٪)</b>",
@@ -468,7 +481,7 @@ def _batch_summary(state: dict[str, Any], batch_id: str) -> str | None:
         if result.startswith("LIMIT_CANCELLED"):
             cancelled += 1
             label = "لیمیت فعال نشد / لغو شد"
-            lines.append(f"• {sig['symbol']} · {sig['direction']} · <b>{label}</b>")
+            lines.append(f"• #{int(sig.get('signal_no', 0)):03d} · {sig['symbol']} · {sig['direction']} · <b>{label}</b>")
             continue
         price = float(sig.get("exit_price") or sig.get("entry") or 0.0)
         r = r_multiple(sig, result, price)
@@ -485,7 +498,7 @@ def _batch_summary(state: dict[str, Any], batch_id: str) -> str | None:
             "TIME_EXIT": "خروج زمانی", "TP": "تارگت",
         }
         label = label_map.get(result, result)
-        lines.append(f"• {sig['symbol']} · {sig['direction']} · {label} · <b>{r:+.2f}R</b>")
+        lines.append(f"• #{int(sig.get('signal_no', 0)):03d} · {sig['symbol']} · {sig['direction']} · {label} · <b>{r:+.2f}R</b>")
 
     completed_trades = len(rows) - cancelled
     lines.extend([
@@ -534,41 +547,60 @@ def _daily_summary_message(state: dict[str, Any], trade_day: str) -> str:
     tracked = state.get("tracked_signals", {})
     rows = [(key, sig) for key, sig in tracked.items()
             if isinstance(sig, dict) and _signal_trade_date(sig) == trade_day]
-    closed = [(key, sig) for key, sig in rows if sig.get("status") == CLOSED]
-    cancelled = [(key, sig) for key, sig in rows if sig.get("status") == CANCELLED]
-    wins = losses = flats = 0
+    rows.sort(key=lambda item: (int(item[1].get("signal_no") or 0),
+                                float(item[1].get("created_at") or 0)))
+    wins = losses = flats = cancelled = live_count = 0
     total_r = 0.0
     lines = [
         "━━━━━━━━━━━━━━━━━━━━━━",
-        f"📊 <b>گزارش پایان روز · {trade_day}</b>",
-        f"تعداد معاملات فعال‌شده: <b>{len(closed)}</b> | ورودهای فعال‌نشده/لغوشده: <b>{len(cancelled)}</b>",
+        f"📊 <b>گزارش پایان روز · {trade_day} (فهرست روزانه سیگنال‌ها)</b>",
+        f"تعداد کل سیگنال‌ها: <b>{len(rows)}</b>",
+        "",
+        "<b>فهرست سیگنال‌ها</b>",
     ]
-    for _key, sig in sorted(closed, key=lambda item: float(item[1].get("closed_at") or 0)):
-        result = str(sig.get("result") or "نامشخص")
-        exit_price = float(sig.get("exit_price") or sig.get("entry") or 0.0)
-        realized = r_multiple(sig, result, exit_price)
-        total_r += realized
-        if realized > 1e-9:
-            wins += 1
-        elif realized < -1e-9:
-            losses += 1
+    labels = {
+        "TP1": "TP1 نهایی", "TP2": "TP2 نهایی", "TP3": "TP3 کامل",
+        "SL": "حد ضرر", "BE": "سربه‌سر پس از هدف",
+        "DAY_END": "خروج پایان روز", "TIME_EXIT": "خروج زمانی", "TP": "تارگت",
+    }
+    for _key, sig in rows:
+        number = int(sig.get("signal_no") or 0)
+        prefix = f"#{number:03d} · {sig.get('symbol', '?')} · {sig.get('direction', '')}"
+        status = sig.get("status")
+        if status in (OPEN, PENDING):
+            live_count += 1
+            state_label = "در حال معامله" if status == OPEN else "در انتظار فعال‌شدن ورود"
+            tp_hit = int(sig.get("tp_hit", 0) or 0)
+            target_count = len(target_prices(sig))
+            lines.append(f"🟡 {prefix} · <b>{state_label}</b> · اهداف {tp_hit}/{target_count}")
+        elif status == CANCELLED:
+            cancelled += 1
+            lines.append(f"⚪ {prefix} · <b>ورود فعال نشد / لغو شد</b>")
+        elif status == CLOSED:
+            result = str(sig.get("result") or "نامشخص")
+            exit_price = float(sig.get("exit_price") or sig.get("entry") or 0.0)
+            realized = r_multiple(sig, result, exit_price)
+            total_r += realized
+            if realized > 1e-9:
+                wins += 1
+            elif realized < -1e-9:
+                losses += 1
+            else:
+                flats += 1
+            emoji = "🟢" if realized > 0 else "🔴" if realized < 0 else "⚖️"
+            lines.append(f"{emoji} {prefix} · <b>{labels.get(result, result)}</b> · {realized:+.2f}R")
         else:
-            flats += 1
-        labels = {
-            "TP1": "TP1 نهایی", "TP2": "TP2 نهایی", "TP3": "TP3 نهایی",
-            "SL": "حد ضرر", "BE": "سربه‌سر پس از هدف",
-            "DAY_END": "خروج پایان روز", "TIME_EXIT": "خروج زمانی",
-        }
-        lines.append(f"• {sig.get('symbol', '?')} {sig.get('direction', '')} · {labels.get(result, result)} · <b>{realized:+.2f}R</b>")
-    for _key, sig in cancelled:
-        lines.append(f"• {sig.get('symbol', '?')} {sig.get('direction', '')} · ورود فعال نشد؛ معامله محسوب نشد")
-    total = len(closed)
-    win_rate = (wins / total * 100.0) if total else 0.0
+            lines.append(f"⚪ {prefix} · <b>وضعیت نامشخص</b>")
+    closed = wins + losses + flats
+    win_rate = wins / closed * 100.0 if closed else 0.0
     lines.extend([
         "",
-        f"مثبت: <b>{wins}</b> | منفی: <b>{losses}</b> | سربه‌سر: <b>{flats}</b> | نرخ برد: <b>{win_rate:.1f}%</b>",
+        "<b>خلاصه عملکرد</b>",
+        f"بسته‌شده: <b>{closed}</b> | در حال معامله: <b>{live_count}</b> | لغوشده: <b>{cancelled}</b>",
+        f"مثبت: <b>{wins}</b> | منفی: <b>{losses}</b> | سربه‌سر: <b>{flats}</b>",
+        f"نرخ برد معاملات بسته‌شده: <b>{win_rate:.1f}%</b>",
         f"مجموع نتیجه تحقق‌یافته: <b>{total_r:+.2f}R</b>",
-        "✅ تمام معاملات این روز بسته و نتیجه‌ها ثبت شدند.",
+        "ℹ️ سیگنال‌های باز همچنان پیگیری می‌شوند و در گزارش روزهای بعد هم دیده خواهند شد.",
         "━━━━━━━━━━━━━━━━━━━━━━",
     ])
     return "\n".join(lines)
@@ -609,12 +641,6 @@ def _send_ready_daily_reports(state: dict[str, Any], send: Any, now: float) -> i
     sent_count = 0
     for day in sorted(eligible_days):
         if day in reported or (day == today and local < cutoff) or day > today:
-            continue
-        still_live = any(
-            isinstance(sig, dict) and _signal_trade_date(sig) == day and sig.get("status") in (OPEN, PENDING)
-            for sig in state.get("tracked_signals", {}).values()
-        )
-        if still_live:
             continue
         try:
             report = _daily_summary_message(state, day)

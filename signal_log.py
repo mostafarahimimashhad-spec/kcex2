@@ -11,7 +11,7 @@ import config
 from evaluation_log import VOTE_FIELDS
 
 FIELDS = [
-    "id", "time_utc", "hour_utc", "symbol", "group", "direction", "entry_type", "batch_id",
+    "id", "daily_no", "trade_date", "time_utc", "hour_utc", "symbol", "group", "direction", "entry_type", "batch_id",
     "entry", "sl", "tp1", "tp2", "tp3", "risk_pct", "votes_pct", "quality", "triggers", "atr_pct", "btc_1h_pct", "turnover_usdt",
     "change_24h_pct", "spread_pct", "cost_ratio", "evaluation_id",
     "result", "r_multiple", "tp_hit", "closed_utc",

@@ -44,6 +44,7 @@ def _clear_signal_journals_once() -> None:
 def _empty_state() -> dict[str, Any]:
     return {
         "open_interest": {}, "signals": {}, "tracked_signals": {}, "stats": {},
+        "daily_signal_sequences": {},
         "active_batch_id": None, "completed_batches": [], "daily_reported_dates": [],
         "sl_lock": {}, "pause_until": 0.0, "last_scan_at": 0.0,
         "last_signal_or_heartbeat_at": 0.0,
@@ -75,6 +76,8 @@ def load_state() -> dict[str, Any]:
 
     state.setdefault("open_interest", {})
     state.setdefault("signals", {})
+    if not isinstance(state.get("daily_signal_sequences"), dict):
+        state["daily_signal_sequences"] = {}
     if not isinstance(state.get("tracked_signals"), dict):
         state["tracked_signals"] = {}  # legacy list format
     if not isinstance(state.get("stats"), dict):
@@ -164,6 +167,15 @@ def _merge_state(current: dict[str, Any], incoming: dict[str, Any]) -> dict[str,
         oi.update(incoming["open_interest"])
     merged["open_interest"] = oi
     merged["tracked_signals"] = _merge_tracked(current.get("tracked_signals"), incoming.get("tracked_signals"))
+    daily_sequences: dict[str, int] = {}
+    for source in (current.get("daily_signal_sequences", {}), incoming.get("daily_signal_sequences", {})):
+        if isinstance(source, dict):
+            for day, number in source.items():
+                try:
+                    daily_sequences[str(day)] = max(daily_sequences.get(str(day), 0), int(number))
+                except (TypeError, ValueError):
+                    continue
+    merged["daily_signal_sequences"] = daily_sequences
     completed_batches = []
     for source in (current.get("completed_batches", []), incoming.get("completed_batches", [])):
         if isinstance(source, list):
