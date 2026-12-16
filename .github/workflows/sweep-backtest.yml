@@ -1,0 +1,46 @@
+name: Sweep Backtest
+
+on:
+  workflow_dispatch:
+    inputs:
+      days:
+        description: 'Backtest period in days'
+        required: true
+        default: '365'
+        type: string
+      max_symbols:
+        description: 'Number of symbols from kcex_symbols.txt (0 = all)'
+        required: true
+        default: '30'
+        type: string
+      fee_pct:
+        description: 'Round-trip fee + slippage in percent of price'
+        required: true
+        default: '0.12'
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  sweep:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install
+        run: pip install -r requirements.txt numpy
+      - name: Run sweep backtest
+        run: |
+          python sweep_backtest.py \
+            --days "${{ inputs.days }}" \
+            --max-symbols "${{ inputs.max_symbols }}" \
+            --fee-pct "${{ inputs.fee_pct }}"
+      - name: Upload results
+        uses: actions/upload-artifact@v4
+        with:
+          name: sweep-results
+          path: sweep_results/
