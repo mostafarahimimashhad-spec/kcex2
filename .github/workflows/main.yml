@@ -38,7 +38,7 @@ jobs:
       BTC_VOTE_WEIGHT: "10"
       TREND_VOTE_WEIGHT: "30"
       MIN_HTF_INDICATOR_VOTES: "3"
-      MAX_SIGNALS_PER_SCAN: "10"
+      MAX_SIGNALS_PER_SCAN: "20"
       BTC_FILTER_ENABLED: "true"
       TRACKING_ENABLED: "true"
       TRACK_KLINE_LOOKBACK: "500"
@@ -50,7 +50,6 @@ jobs:
       REPORT_TIMEZONE: "Europe/Helsinki"
       DAILY_FLAT_HOUR: "23"
       DAILY_FLAT_MINUTE: "55"
-      MIN_TP1_ROOM_R: "1.4"
       MIN_STOP_ATR_MULT: "1.5"
       MAX_STOP_ATR_MULT: "3.0"
 
