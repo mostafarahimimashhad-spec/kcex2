@@ -14,7 +14,7 @@ on:
         default: '15'
         type: string
       step_min:
-        description: 'Signal scan interval in minutes'
+        description: 'Signal scan interval in minutes (multiple of 5)'
         required: true
         default: '15'
         type: string
@@ -30,6 +30,26 @@ jobs:
   backtest:
     runs-on: ubuntu-latest
     timeout-minutes: 180
+
+    # Same strategy settings as the live bot (main.yml) so the backtest matches what is sent.
+    env:
+      PYTHONUNBUFFERED: '1'
+      EXCLUDED_BASES: "BTC,WBTC,BTCDOM"
+      MIN_24H_TURNOVER_USDT: "5000000"
+      MIN_MASTER_SCORE: "70"
+      INDICATOR_VOTE_WEIGHT: "20"
+      SR_VOTE_WEIGHT: "40"
+      BTC_VOTE_WEIGHT: "10"
+      TREND_VOTE_WEIGHT: "30"
+      MIN_HTF_INDICATOR_VOTES: "3"
+      MAX_SIGNALS_PER_SCAN: "20"
+      BTC_FILTER_ENABLED: "true"
+      MIN_STOP_ATR_MULT: "1.5"
+      MAX_STOP_ATR_MULT: "3.0"
+      DAILY_FLATTEN_ENABLED: "false"
+      MARKET_DATA_PROVIDER: ${{ vars.MARKET_DATA_PROVIDER || 'MEXC' }}
+      KCEX_API_BASES: ${{ vars.KCEX_API_BASES }}
+      FALLBACK_API_BASES: ${{ vars.FALLBACK_API_BASES }}
 
     steps:
       - name: Checkout repository
@@ -47,17 +67,19 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt
 
-      - name: Verify backtest options
-        run: python backtest.py --help
+      - name: Run unit tests
+        run: python -m unittest discover -s tests
 
-      - name: Run 90-day original vs reverse comparison
+      - name: Run original vs reverse comparison
         env:
-          PYTHONUNBUFFERED: '1'
+          BT_DAYS: ${{ inputs.days }}
+          BT_TOP: ${{ inputs.top }}
+          BT_STEP: ${{ inputs.step_min }}
         run: |
           python -u backtest.py \
-            --days "${{ inputs.days }}" \
-            --top "${{ inputs.top }}" \
-            --step-min "${{ inputs.step_min }}" \
+            --days "$BT_DAYS" \
+            --top "$BT_TOP" \
+            --step-min "$BT_STEP" \
             --compare-reverse \
             --out backtest_out
 
