@@ -260,6 +260,9 @@ def _slim(cand: dict[str, Any], t: float) -> dict[str, Any]:
         "indicator_votes": dict(cand.get("indicator_votes") or {}),
         "weighted_score": cand.get("weighted_score"),
         "atr_pct": (cand.get("metrics") or {}).get("atr_pct"),
+        # Levels/ATR needed to place the delivered entry on support/resistance (bot.py logic).
+        "metrics": {k: (cand.get("metrics") or {}).get(k)
+                    for k in ("atr", "atr_pct", "recent_support", "recent_resistance")},
     }
 
 
@@ -431,35 +434,10 @@ def simulate_trade(item: dict[str, Any], t: float, data: SymbolData,
 # فقط برای آزمایش خلاف‌واقع؛ منطق تولید/انتخاب کاندیدها دست‌نخورده می‌ماند.
 # ----------------------------------------------------------------------------
 def reverse_selected_output(item: dict[str, Any]) -> dict[str, Any]:
+    """Use the exact bot.py output logic (flip side, entry on S/R level, TP1-TP3)."""
+    import bot  # lazy: bot pulls in the live-scan modules only when this is needed
     out = dict(item)
-    risk = dict(item.get("risk") or {})
-    old_entry = float(risk["entry"])
-    old_stop = float(risk["sl"])
-    old_direction = str(item["direction"]).upper()
-    new_direction = SHORT if old_direction == LONG else LONG
-    entry_type = str(item.get("entry_type", "MARKET")).upper()
-    new_entry = old_entry
-    if entry_type == "LIMIT":
-        market_price = float((item.get("ticker") or {}).get("last_price") or 0.0)
-        if market_price > 0:
-            mirrored = 2.0 * market_price - old_entry
-            if mirrored > 0:
-                new_entry = mirrored
-    stop_distance = abs(old_entry - old_stop)
-    risk["entry"] = new_entry
-    risk["sl"] = new_entry + stop_distance if new_direction == SHORT else new_entry - stop_distance
-    risk["risk_pct"] = stop_distance / new_entry * 100.0
-    for index in (1, 2, 3):
-        key = f"tp{index}"
-        if risk.get(key) in (None, ""):
-            break
-        distance = abs(float(risk[key]) - old_entry)
-        risk[key] = new_entry - distance if new_direction == SHORT else new_entry + distance
-        if risk[key] <= 0:
-            raise ValueError(f"reversed {key} is not a valid positive price")
-    out["analysis_direction"] = old_direction
-    out["direction"] = new_direction
-    out["risk"] = risk
+    bot.reverse_final_signal_output(out)
     return out
 
 
@@ -523,6 +501,7 @@ def replay(cands: list[dict[str, Any]], datas: dict[str, SymbolData],
             continue
         ranked = rank_entry_options(usable)
         chosen, _ = select_ranked_options(ranked)
+        chosen = chosen[:max(0, int(config.MAX_SIGNALS_PER_SCAN))]  # same per-scan cap as bot.py
         for selected in chosen:
             # Cooldown/selection remain based on the original analytical direction.
             # Only after selection do we mirror the final delivered signal, matching bot.py.
