@@ -399,6 +399,9 @@ def build_event_message(sig: dict[str, Any], name: str, price: float,
             "BE": "⚖️ <b>حد ضرر باقی‌مانده به نقطه ورود خورد</b>",
             "DAY_END": "🌙 <b>پایان روز؛ باقی معامله با قیمت بازار بسته شد</b>",
         }.get(name, f"<b>{name}</b>")
+    if (name == "TP1" and target_count > 1 and config.TRACK_MOVE_SL_TO_BE_AFTER_TP1
+            and sig.get("status") not in TERMINAL):
+        head += "\n🛡 حد ضرر باقی‌مانده به نقطه ورود منتقل شد"
     lines = [
         "━━━━━━━━━━━━━━━━━━━━━━", head,
         f"🆔 <b>{sig.get('trade_date', '')} · #{int(sig.get('signal_no', 0)):03d}</b>",

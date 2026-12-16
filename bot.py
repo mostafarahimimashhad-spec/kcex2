@@ -186,6 +186,63 @@ def recommended_leverage(change_pct: float | None, atr_pct: float) -> int:
 
 
 
+def _level_entry_for_output(item: dict[str, Any], output_direction: str) -> dict[str, Any] | None:
+    """Entry for the delivered side on the nearest peak/resistance (SHORT) or trough/support (LONG).
+
+    Uses the 1h/4h structure levels already computed by the analysis; analysis,
+    scoring and selection are not changed. Returns None when no usable level exists
+    (the caller then keeps the plain mirrored entry).
+    """
+    if not config.LEVEL_ENTRY_ENABLED:
+        return None
+    metrics = item.get("metrics") or {}
+    risk = item.get("risk") or {}
+    try:
+        price = float((item.get("ticker") or {}).get("last_price"))
+    except (TypeError, ValueError):
+        return None
+    if not math.isfinite(price) or price <= 0:
+        return None
+    levels: list[float] = []
+    for raw in (metrics.get("recent_support"), metrics.get("recent_resistance"),
+                risk.get("structure_level"), risk.get("opposing_level")):
+        try:
+            value = float(raw)
+        except (TypeError, ValueError):
+            continue
+        if math.isfinite(value) and value > 0:
+            levels.append(value)
+    try:
+        atr_value = float(metrics.get("atr"))
+    except (TypeError, ValueError):
+        atr_value = 0.0
+    if not math.isfinite(atr_value) or atr_value <= 0:
+        atr_value = price * 0.002
+    buffer = config.LEVEL_ENTRY_BUFFER_ATR * atr_value
+
+    if output_direction == SHORT:
+        above = [x for x in levels if x > price]
+        if not above:
+            return None
+        level, kind = min(above), "RESISTANCE"
+        distance_atr = (level - price) / atr_value
+        entry = level - buffer
+        at_level = entry <= price
+    else:
+        below = [x for x in levels if x < price]
+        if not below:
+            return None
+        level, kind = max(below), "SUPPORT"
+        distance_atr = (price - level) / atr_value
+        entry = level + buffer
+        at_level = entry >= price
+    if config.LEVEL_ENTRY_MAX_ATR > 0 and distance_atr > config.LEVEL_ENTRY_MAX_ATR:
+        return None
+    if at_level:  # price is already sitting on the level
+        return {"entry": price, "entry_type": "MARKET", "level": level, "kind": kind}
+    return {"entry": entry, "entry_type": "LIMIT", "level": level, "kind": kind}
+
+
 def reverse_final_signal_output(item: dict[str, Any]) -> str:
     """Reverse only the side delivered to Telegram; keep analysis/selection untouched.
 
@@ -225,6 +282,14 @@ def reverse_final_signal_output(item: dict[str, Any]) -> str:
             if math.isfinite(mirrored_entry) and mirrored_entry > 0:
                 new_entry = mirrored_entry
 
+    new_entry_type = entry_type
+    level_entry = _level_entry_for_output(item, output_direction)
+    if level_entry is not None:
+        new_entry = float(level_entry["entry"])
+        new_entry_type = str(level_entry["entry_type"])
+        risk["entry_level"] = float(level_entry["level"])
+        risk["entry_level_kind"] = str(level_entry["kind"])
+
     stop_distance = abs(old_entry - old_stop)
     if stop_distance <= 0:
         raise ValueError("signal stop distance must be positive")
@@ -253,6 +318,13 @@ def reverse_final_signal_output(item: dict[str, Any]) -> str:
         target_count += 1
     if target_count == 0:
         raise ValueError("signal requires TP1 before reversal")
+    # TP1, TP2 and TP3 are always delivered; fill any missing one from the R ladder.
+    for index in range(target_count + 1, 4):
+        multiple = float(config.TP_R_MULTIPLIERS[index - 1])
+        filled = (new_entry - stop_distance * multiple if output_direction == SHORT
+                  else new_entry + stop_distance * multiple)
+        if filled > 0:
+            risk[f"tp{index}"] = filled
 
     # Structure metadata belongs to the opposite side after mirroring.
     if "structure_level" in risk or "opposing_level" in risk:
@@ -263,6 +335,7 @@ def reverse_final_signal_output(item: dict[str, Any]) -> str:
 
     item["analysis_direction"] = original_direction
     item["direction"] = output_direction
+    item["entry_type"] = new_entry_type
     item["risk"] = risk
 
     consensus = dict(item.get("consensus") or {})
@@ -308,8 +381,16 @@ def build_signal_message(
         atr_pct if isinstance(atr_pct, (int, float)) and math.isfinite(float(atr_pct)) else 99.0,
     )
     is_limit = str(entry_type).upper() == "LIMIT"
-    entry_line = (f"⏳ ورود پیشنهادی روی پولبک: <code>{fmt_price(entry)}</code>"
-                  if is_limit else f"⚡ ورود: <code>{fmt_price(entry)}</code>")
+    level_kind = str(risk.get("entry_level_kind") or "")
+    level_name = {"RESISTANCE": "مقاومت/سقف", "SUPPORT": "حمایت/کف"}.get(level_kind, "")
+    if is_limit and level_name:
+        entry_line = f"⏳ ورود لیمیت روی {level_name}: <code>{fmt_price(entry)}</code>"
+    elif is_limit:
+        entry_line = f"⏳ ورود پیشنهادی روی پولبک: <code>{fmt_price(entry)}</code>"
+    elif level_name:
+        entry_line = f"⚡ ورود روی {level_name}: <code>{fmt_price(entry)}</code>"
+    else:
+        entry_line = f"⚡ ورود: <code>{fmt_price(entry)}</code>"
     support = support or {}
     if int(support.get("active", 0) or 0) >= config.MIN_SUPPORT_ACTIVE:
         support_line = (f"✅ تأییدیه‌ها: <b>{float(support['agree_pct']):.0f}%</b> موافق"
@@ -842,7 +923,7 @@ def run_scan(client: KcexClient) -> tuple[int, int, int]:
                     batch_id=batch_id, entry_type=item.get("entry_type", "MARKET"),
                 )
                 tracked_record = state.get("tracked_signals", {}).get(track_id, {})
-                message += f"\\n🆔 <b>شماره سیگنال امروز: #{int(tracked_record.get('signal_no', 0)):03d}</b>"
+                message += f"\n🆔 <b>شماره سیگنال امروز: #{int(tracked_record.get('signal_no', 0)):03d}</b>"
                 state["active_batch_id"] = batch_id
             send_with_retry(message)
             telegram_delivered = True

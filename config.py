@@ -229,7 +229,8 @@ MIN_STOP_PCT = env_float("MIN_STOP_PCT", 0.5)
 # Reject when estimated round-trip cost is above this share of the risk (1R).
 TAKER_FEE_PCT = env_float("TAKER_FEE_PCT", 0.01)
 ASSUMED_SLIPPAGE_PCT = env_float("ASSUMED_SLIPPAGE_PCT", 0.03)
-MAX_COST_RISK_RATIO = env_float("MAX_COST_RISK_RATIO", 0.15)
+# Cost never rejects a signal by default (set a small value such as 0.15 to re-enable).
+MAX_COST_RISK_RATIO = env_float("MAX_COST_RISK_RATIO", 1000.0)
 # Correlation cap: open trades in one direction behave like one big BTC bet.
 # Loss protection.
 SYMBOL_SL_LOCK_HOURS = env_float("SYMBOL_SL_LOCK_HOURS", 1.5)
@@ -241,7 +242,8 @@ LOSS_STREAK_PAUSE_MINUTES = env_int("LOSS_STREAK_PAUSE_MINUTES", 60)
 SINGLE_TARGET_MODE = False
 TP_R_MULTIPLIERS = (1.0, 1.8, 2.6)
 TP_ALLOCATION = (0.40, 0.30, 0.30)
-MULTI_TARGET_ROOM_FACTOR = env_float("MULTI_TARGET_ROOM_FACTOR", 1.00)
+# 0 = TP1, TP2 and TP3 are always issued; limited room never removes a target.
+MULTI_TARGET_ROOM_FACTOR = env_float("MULTI_TARGET_ROOM_FACTOR", 0.0)
 TARGET_RR = env_float("TARGET_RR", 2.0)  # retained for legacy reports/backtests
 SINGLE_TARGET_ROOM_FACTOR = env_float("SINGLE_TARGET_ROOM_FACTOR", 0.9)
 BTC_FILTER_SOFT_PENALTY = env_float("BTC_FILTER_SOFT_PENALTY", 8.0)
@@ -271,12 +273,21 @@ MIN_FINAL_SCORE = env_float("MIN_FINAL_SCORE", 75.0)
 MIN_TREND_SCORE = env_float("MIN_TREND_SCORE", 58.0)
 # Bitcoin strongly against the trade (score at or below this) blocks it outright.
 BTC_HARD_BLOCK_SCORE = env_float("BTC_HARD_BLOCK_SCORE", 15.0)
-SIGNALS_PER_SCAN_LIMIT = env_int("SIGNALS_PER_SCAN_LIMIT", 10)
+SIGNALS_PER_SCAN_LIMIT = env_int("SIGNALS_PER_SCAN_LIMIT", 20)
 # Legacy scanner name used by bot.py; this is the hard per-run send cap.
 MAX_SIGNALS_PER_SCAN = max(0, env_int("MAX_SIGNALS_PER_SCAN", SIGNALS_PER_SCAN_LIMIT))
 KLINE_LIMIT_1H = env_int("KLINE_LIMIT_1H", 300)
 KLINE_LIMIT_4H = env_int("KLINE_LIMIT_4H", 160)
 MAX_ATR_1H_PCT = env_float("MAX_ATR_1H_PCT", 7.0)
+
+# ---- Delivered entry placed on the peak / resistance (SHORT) or trough / support (LONG) ----
+# The entry of the signal that reaches Telegram sits on the nearest 1h/4h level on the
+# entry side of price (resistance or high for SHORT, support or low for LONG). If price is
+# already at that level the entry stays MARKET, otherwise it is a LIMIT at the level.
+# LEVEL_ENTRY_MAX_ATR = 0 means no distance cap (nothing is rejected for being far/late).
+LEVEL_ENTRY_ENABLED = env_bool("LEVEL_ENTRY_ENABLED", True)
+LEVEL_ENTRY_BUFFER_ATR = env_float("LEVEL_ENTRY_BUFFER_ATR", 0.05)
+LEVEL_ENTRY_MAX_ATR = env_float("LEVEL_ENTRY_MAX_ATR", 10.0)
 
 # Entry: market when price is close to the supporting level, otherwise a limit order at it.
 ENTRY_MARKET_MAX_ATR = env_float("ENTRY_MARKET_MAX_ATR", 1.0)
