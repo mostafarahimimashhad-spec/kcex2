@@ -1,22 +1,18 @@
-"""Support/resistance + trend strategy.
-
-Analysis: 1h and 4h (levels + trend). Entry timing: 15m.
-Returns either an EARLY signal (price already at the level and 15m confirms)
-or a LIMIT signal (price is approaching a strong level: place a limit order there).
+"""SHORT-only trend + high-volume support-break + retest strategy.
+All decisions use completed candles. No fees/slippage are applied by design.
 """
-import config
-
-LONG, SHORT = "LONG", "SHORT"
+from __future__ import annotations
+from statistics import mean
 
 
 def ema(values, period):
     if len(values) < period:
         return None
-    alpha = 2 / (period + 1)
-    value = sum(values[:period]) / period
+    alpha = 2.0 / (period + 1)
+    out = sum(values[:period]) / period
     for x in values[period:]:
-        value = alpha * x + (1 - alpha) * value
-    return value
+        out = alpha * x + (1 - alpha) * out
+    return out
 
 
 def atr(candles, period=14):
@@ -24,144 +20,69 @@ def atr(candles, period=14):
         return 0.0
     tr = []
     for i in range(1, len(candles)):
-        c, p = candles[i], candles[i - 1]
-        tr.append(max(c["high"] - c["low"], abs(c["high"] - p["close"]), abs(c["low"] - p["close"])))
-    return sum(tr[-period:]) / period
+        p, c = candles[i-1], candles[i]
+        tr.append(max(c['high']-c['low'], abs(c['high']-p['close']), abs(c['low']-p['close'])))
+    return mean(tr[-period:])
 
 
-def trend(candles):
-    closes = [float(c["close"]) for c in candles]
+def trend_down(candles):
+    closes = [c['close'] for c in candles]
     e20, e50 = ema(closes, 20), ema(closes, 50)
-    if e20 is None or e50 is None:
-        return 0
-    if closes[-1] > e20 > e50:
-        return 1
-    if closes[-1] < e20 < e50:
-        return -1
-    return 0
+    return e20 is not None and closes[-1] < e20 < e50
 
 
-def pivots(candles, key, left=3, right=3):
-    vals = [float(c[key]) for c in candles]
-    out = []
-    for i in range(left, len(vals) - right):
-        window = vals[i - left:i + right + 1]
-        extreme = max(window) if key == "high" else min(window)
-        if vals[i] == extreme and window.count(extreme) == 1:
-            out.append(vals[i])
-    return out
+def breakout_level(candles, lookback=20):
+    """Prior support; current breakout candle is deliberately excluded."""
+    if len(candles) < lookback + 2:
+        return None
+    return min(c['low'] for c in candles[-lookback-1:-1])
 
 
-def zones(h1, h4, tol):
-    """Cluster pivot highs/lows of 1h (weight 1) and 4h (weight 2) into levels."""
-    pts = []
-    for candles, w in ((h1[-200:], 1), (h4[-120:], 2)):
-        for key in ("high", "low"):
-            pts += [(p, w) for p in pivots(candles, key)]
-    pts.sort()
-    groups = []
-    for p, w in pts:
-        if groups and p - groups[-1]["last"] <= tol:
-            g = groups[-1]
-            g["sum"] += p * w
-            g["w"] += w
-            g["last"] = p
-        else:
-            groups.append({"sum": p * w, "w": w, "last": p})
-    return [{"price": g["sum"] / g["w"], "score": g["w"]} for g in groups]
-
-
-def _confirm(k, d, level, a1):
-    """15m confirmation using closed candles only."""
-    if len(k) < 4:
-        return False
-    recent = k[-3:]
-    if d == LONG:
-        touched = any(c["low"] <= level + 0.25 * a1 for c in recent)
-        broken = any(c["close"] < level - 0.3 * a1 for c in recent)
-    else:
-        touched = any(c["high"] >= level - 0.25 * a1 for c in recent)
-        broken = any(c["close"] > level + 0.3 * a1 for c in recent)
-    if not touched or broken:
-        return False
-    last, prev = k[-1], k[-2]
-    span = max(last["high"] - last["low"], 1e-12)
-    if d == LONG:
-        return last["close"] > last["open"] and (
-            last["close"] > prev["high"] or (last["close"] - last["low"]) / span >= 0.5)
-    return last["close"] < last["open"] and (
-        last["close"] < prev["low"] or (last["high"] - last["close"]) / span >= 0.5)
-
-
-def analyze(c15, c1h, c4h):
-    """Return (setup | None, reject_reason). Last candle of each list may be unfinished."""
-    if len(c15) < 60 or len(c1h) < 120 or len(c4h) < 60:
-        return None, "no_data"
-    k, h1, h4 = c15[:-1], c1h[:-1], c4h[:-1]
-    price = float(c15[-1]["close"])
-    a1 = atr(h1)
-    if price <= 0 or a1 <= 0:
-        return None, "no_data"
-
-    t1, t4 = trend(h1), trend(h4)
-    if t4 == 1 and t1 >= 0:
-        d = LONG
-    elif t4 == -1 and t1 <= 0:
-        d = SHORT
-    else:
-        return None, "no_trend"
-    s = 1 if d == LONG else -1
-
-    tol = max(0.35 * a1, price * 0.001)
-    zs = zones(h1, h4, tol)
-    if d == LONG:
-        cands = [z for z in zs if z["price"] < price and z["score"] >= config.MIN_LEVEL_SCORE]
-        level = max(cands, key=lambda z: z["price"]) if cands else None
-        opp = [z for z in zs if z["price"] > price]
-        target = min(opp, key=lambda z: z["price"]) if opp else None
-    else:
-        cands = [z for z in zs if z["price"] > price and z["score"] >= config.MIN_LEVEL_SCORE]
-        level = min(cands, key=lambda z: z["price"]) if cands else None
-        opp = [z for z in zs if z["price"] < price]
-        target = max(opp, key=lambda z: z["price"]) if opp else None
-    if not level:
-        return None, "no_level"
-
-    lvl = level["price"]
-    dist = abs(price - lvl)
-    if dist <= config.NEAR_ATR * a1:
-        if not _confirm(k, d, lvl, a1):
-            return None, "no_confirmation"
-        kind = "EARLY"
-        entry = price
-        extreme = min(c["low"] for c in k[-3:]) if d == LONG else max(c["high"] for c in k[-3:])
-        base = min(lvl, extreme) if d == LONG else max(lvl, extreme)
-        sl = base - s * config.SL_BUFFER_ATR * a1
-    elif dist <= config.LIMIT_MAX_ATR * a1:
-        kind = "LIMIT"
-        entry = lvl + s * config.LIMIT_OFFSET_ATR * a1
-        sl = lvl - s * config.SL_BUFFER_ATR * a1
-    else:
-        return None, "far_from_level"
-
-    risk = abs(entry - sl)
-    risk_pct = risk / entry * 100
-    if risk <= 0 or not (config.MIN_RISK_PCT <= risk_pct <= config.MAX_RISK_PCT):
-        return None, "risk_out_of_range"
-    if target:
-        tp = target["price"] - s * 0.1 * a1
-        if (tp - entry) * s <= 0:
-            return None, "no_room"
-    else:
-        tp = entry + s * 2 * risk
-    rr = abs(tp - entry) / risk
-    if rr < config.MIN_RR:
-        return None, "rr_low"
-
-    return {
-        "kind": kind, "direction": d, "entry": entry, "sl": sl, "tp": tp,
-        "rr": round(rr, 2), "risk_pct": round(risk_pct, 2),
-        "level": lvl, "level_score": level["score"],
-        "target_level": target["price"] if target else None,
-        "trend_1h": t1, "trend_4h": t4, "atr_1h": a1, "price": price,
-    }, None
+def find_setup(c15, c1h, c4h, i, *, lookback=20, volume_mult=1.8,
+               retest_bars=8, retest_atr=0.20, stop_atr=0.50, rr=2.0):
+    """At index i, detect prior confirmed breakdown and a bearish retest entry.
+    Breakout must occur 1..retest_bars bars ago. Uses only data <= i.
+    """
+    if i < max(lookback + 25, 55) or len(c1h) < 60 or len(c4h) < 60:
+        return None
+    if not trend_down(c1h) or not trend_down(c4h):
+        return None
+    a = atr(c15[:i+1])
+    if a <= 0:
+        return None
+    last = c15[i]
+    start = max(lookback, i - retest_bars)
+    for b in range(i-1, start-1, -1):
+        hist = c15[:b+1]
+        level = breakout_level(hist, lookback)
+        if level is None:
+            continue
+        br = c15[b]
+        prior_vols = [x['volume'] for x in c15[max(0,b-20):b]]
+        if len(prior_vols) < 15 or mean(prior_vols) <= 0:
+            continue
+        body = br['open'] - br['close']
+        span = max(br['high'] - br['low'], 1e-12)
+        # Strong close below support, bearish candle and relative volume expansion.
+        if not (br['close'] < level - 0.05 * a and br['close'] < br['open']
+                and body / span >= 0.45
+                and br['volume'] >= mean(prior_vols) * volume_mult):
+            continue
+        # Retest after breakdown: price trades near broken support and rejects it.
+        if last['high'] < level - retest_atr*a or last['high'] > level + retest_atr*a:
+            continue
+        if not (last['close'] < last['open'] and last['close'] < level
+                and (last['high'] - last['close']) / max(last['high']-last['low'],1e-12) >= 0.55):
+            continue
+        entry = last['close']
+        # Stop above the retest candle and broken support with ATR buffer.
+        stop = max(last['high'], level) + stop_atr*a
+        risk = stop-entry
+        if risk <= 0 or risk/entry > 0.08:
+            continue
+        target = entry - rr*risk
+        return {'direction':'SHORT','entry':entry,'sl':stop,'tp':target,
+                'level':level,'breakout_index':b,'entry_index':i,
+                'volume_ratio':br['volume']/mean(prior_vols),
+                'atr':a,'rr':rr}
+    return None
