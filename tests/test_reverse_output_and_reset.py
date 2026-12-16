@@ -63,6 +63,78 @@ class ReverseOutputTests(unittest.TestCase):
         self.assertEqual(item["risk"]["tp1"], 103.0)
 
 
+class LevelEntryTests(unittest.TestCase):
+    def _long_item(self, price=100.0):
+        return {
+            "direction": "LONG", "entry_type": "MARKET",
+            "ticker": {"last_price": price},
+            "metrics": {"atr": 1.0, "recent_support": 97.0, "recent_resistance": 104.0},
+            "risk": {"entry": price, "sl": price - 2.0, "tp1": price + 2.0,
+                     "tp2": price + 3.6, "tp3": price + 5.2, "risk_pct": 2.0,
+                     "structure_level": 97.0, "opposing_level": 104.0},
+            "consensus": {"direction": "LONG"},
+        }
+
+    def test_short_output_enters_limit_on_resistance(self):
+        item = self._long_item()
+        bot.reverse_final_signal_output(item)
+        self.assertEqual(item["direction"], "SHORT")
+        self.assertEqual(item["entry_type"], "LIMIT")
+        entry = item["risk"]["entry"]
+        self.assertAlmostEqual(entry, 104.0 - config.LEVEL_ENTRY_BUFFER_ATR * 1.0, places=6)
+        self.assertEqual(item["risk"]["entry_level_kind"], "RESISTANCE")
+        self.assertAlmostEqual(item["risk"]["sl"], entry + 2.0, places=6)
+        self.assertAlmostEqual(item["risk"]["tp1"], entry - 2.0, places=6)
+        self.assertAlmostEqual(item["risk"]["tp2"], entry - 3.6, places=6)
+        self.assertAlmostEqual(item["risk"]["tp3"], entry - 5.2, places=6)
+
+    def test_long_output_enters_limit_on_support(self):
+        item = self._long_item()
+        item["direction"] = "SHORT"
+        item["risk"] = {"entry": 100.0, "sl": 102.0, "tp1": 98.0, "tp2": 96.4, "tp3": 94.8,
+                        "risk_pct": 2.0, "structure_level": 104.0, "opposing_level": 97.0}
+        bot.reverse_final_signal_output(item)
+        self.assertEqual(item["direction"], "LONG")
+        self.assertEqual(item["entry_type"], "LIMIT")
+        self.assertAlmostEqual(item["risk"]["entry"], 97.0 + config.LEVEL_ENTRY_BUFFER_ATR, places=6)
+        self.assertEqual(item["risk"]["entry_level_kind"], "SUPPORT")
+        self.assertLess(item["risk"]["sl"], item["risk"]["entry"])
+        self.assertGreater(item["risk"]["tp3"], item["risk"]["tp2"])
+
+    def test_price_already_on_level_stays_market(self):
+        item = self._long_item(price=103.98)
+        item["metrics"]["recent_resistance"] = 104.0
+        bot.reverse_final_signal_output(item)
+        self.assertEqual(item["entry_type"], "MARKET")
+        self.assertAlmostEqual(item["risk"]["entry"], 103.98, places=6)
+
+    def test_missing_tp2_tp3_are_filled_from_r_ladder(self):
+        item = self._long_item()
+        item["risk"].pop("tp2")
+        item["risk"].pop("tp3")
+        bot.reverse_final_signal_output(item)
+        entry = item["risk"]["entry"]
+        for index, multiple in enumerate(config.TP_R_MULTIPLIERS, start=1):
+            if index == 1:
+                continue
+            self.assertAlmostEqual(item["risk"][f"tp{index}"], entry - 2.0 * multiple, places=6)
+
+    def test_level_entry_can_be_disabled(self):
+        item = self._long_item()
+        with patch.object(config, "LEVEL_ENTRY_ENABLED", False):
+            bot.reverse_final_signal_output(item)
+        self.assertEqual(item["entry_type"], "MARKET")
+        self.assertEqual(item["risk"]["entry"], 100.0)
+
+    def test_signal_message_names_the_level(self):
+        item = self._long_item()
+        bot.reverse_final_signal_output(item)
+        text = bot.build_signal_message("TESTUSDT", item["ticker"], item["consensus"], item["metrics"],
+                                        item["risk"], entry_type=item["entry_type"])
+        self.assertIn("مقاومت", text)
+        self.assertIn("TP3", text)
+
+
 class SignalMemoryResetTests(unittest.TestCase):
     def test_legacy_signal_memory_and_journals_clear_once(self):
         with tempfile.TemporaryDirectory() as temp_dir:

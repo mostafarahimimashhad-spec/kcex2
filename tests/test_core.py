@@ -63,24 +63,22 @@ class RiskTests(unittest.TestCase):
         self.assertIsNotNone(r)
         self.assertIn("tp1", r)
 
-    def test_tp2_and_tp3_are_optional_when_structure_room_is_limited(self):
+    def test_all_three_targets_are_issued_even_when_room_is_limited(self):
         baseline = make_risk_levels(LONG, 100.0, 1.0, 99.0, 150.0)
         self.assertIsNotNone(baseline)
         risk = 100.0 - baseline["sl"]
         limited = make_risk_levels(LONG, 100.0, 1.0, 99.0, 100.0 + risk * 1.5)
         self.assertIsNotNone(limited)
+        for name in ("tp1", "tp2", "tp3"):
+            self.assertIn(name, limited)
+
+    def test_room_factor_can_still_trim_targets_when_enabled(self):
+        baseline = make_risk_levels(LONG, 100.0, 1.0, 99.0, 150.0)
+        risk = 100.0 - baseline["sl"]
+        with patch.object(config, "MULTI_TARGET_ROOM_FACTOR", 1.0):
+            limited = make_risk_levels(LONG, 100.0, 1.0, 99.0, 100.0 + risk * 1.5)
         self.assertIn("tp1", limited)
         self.assertNotIn("tp2", limited)
-        self.assertNotIn("tp3", limited)
-
-    def test_tp2_can_exist_without_tp3(self):
-        baseline = make_risk_levels(SHORT, 100.0, 1.0, 50.0, 101.0)
-        self.assertIsNotNone(baseline)
-        risk = baseline["sl"] - 100.0
-        limited = make_risk_levels(SHORT, 100.0, 1.0, 100.0 - risk * 2.0, 101.0)
-        self.assertIsNotNone(limited)
-        self.assertIn("tp1", limited)
-        self.assertIn("tp2", limited)
         self.assertNotIn("tp3", limited)
 
     def test_invalid_input(self):
@@ -406,8 +404,8 @@ class PersistenceTests(unittest.TestCase):
 
 
 class ConfigTests(unittest.TestCase):
-    def test_maximum_ten_signals_per_scan_is_configurable(self):
-        self.assertEqual(config.MAX_SIGNALS_PER_SCAN, 10)
+    def test_maximum_twenty_signals_per_scan_is_configurable(self):
+        self.assertEqual(config.MAX_SIGNALS_PER_SCAN, 20)
         for name in ("MAX_LIMIT_SIGNALS_PER_SCAN", "MAX_CANDIDATES_PER_SCAN",
                      "MAX_OPEN_SAME_DIRECTION"):
             self.assertFalse(hasattr(config, name))
