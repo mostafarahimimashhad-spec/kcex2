@@ -25,6 +25,21 @@ API_TIMEOUT_SECONDS = max(5, int(os.getenv("API_TIMEOUT_SECONDS", "25")))
 TELEGRAM_SEND_DELAY_SECONDS = max(0.0, float(os.getenv("TELEGRAM_SEND_DELAY_SECONDS", "1.05")))
 STOP_ATR_MULTIPLIER = max(0.1, float(os.getenv("STOP_ATR_MULTIPLIER", "1.5")))
 SIGNAL_TIMEZONE = os.getenv("SIGNAL_TIMEZONE", "Europe/Berlin").strip() or "UTC"
+# Minimum number of strategies (out of 4) that must agree with the signal direction.
+MIN_AGREEING_STRATEGIES = max(1, int(os.getenv("MIN_AGREEING_STRATEGIES", "3")))
+# Setup filter: volume + support/resistance (floors and ceilings).
+USE_SETUP_FILTER = os.getenv("USE_SETUP_FILTER", "1").strip().lower() not in ("0", "false", "no", "")
+# Volume is a helper, never a blocker: if buying/selling pressure agrees with the
+# indicators, fewer agreeing strategies are needed.
+MIN_AGREEING_WITH_VOLUME = max(1, int(os.getenv("MIN_AGREEING_WITH_VOLUME", "2")))
+VOLUME_HELP_RATIO = max(0.0, float(os.getenv("VOLUME_HELP_RATIO", "1.0")))  # last-3-candle volume / prior-20 average
+VOLUME_NET_MIN = max(0.0, float(os.getenv("VOLUME_NET_MIN", "0.2")))        # net buy/sell share of volume
+ZONE_ATR = max(0.1, float(os.getenv("ZONE_ATR", "1.0")))                  # max distance from the S/R level, in ATR
+MIN_ROOM_R = max(0.0, float(os.getenv("MIN_ROOM_R", "1.0")))              # free room to the opposite level, in R
+SR_STOP_BUFFER_ATR = max(0.0, float(os.getenv("SR_STOP_BUFFER_ATR", "0.3")))
+USE_SR_STOP = os.getenv("USE_SR_STOP", "1").strip().lower() not in ("0", "false", "no", "")
+# The per-scan "open signals status" message is off by default.
+SEND_SCAN_STATUS = os.getenv("SEND_SCAN_STATUS", "0").strip().lower() in ("1", "true", "yes")
 
 SYMBOLS = [
     s.strip().upper()
@@ -98,13 +113,16 @@ def state_from_entries(entry_long: pd.Series, entry_short: pd.Series) -> pd.Seri
 
 
 
-def build_trade_levels(entry: float, direction: str, atr: float) -> dict[str, float]:
-    """Build alert-only levels using 1.5 ATR risk and 1R/2R/3R targets."""
+def build_trade_levels(entry: float, direction: str, atr: float, risk: float | None = None) -> dict[str, float]:
+    """Build alert-only levels: 1.5 ATR risk (or an explicit S/R-based risk) and 1R/2R/3R targets."""
     if not np.isfinite(entry) or entry <= 0:
         raise ValueError(f"Invalid entry price: {entry}")
     if not np.isfinite(atr) or atr <= 0:
         raise ValueError(f"Invalid ATR value: {atr}")
-    risk = atr * STOP_ATR_MULTIPLIER
+    if risk is None:
+        risk = atr * STOP_ATR_MULTIPLIER
+    if not np.isfinite(risk) or risk <= 0:
+        raise ValueError(f"Invalid risk distance: {risk}")
     if direction == "LONG":
         levels = {
             "entry": entry,
@@ -145,6 +163,170 @@ def vote_percentages(votes: dict[str, int]) -> dict[str, float]:
         "short_pct": round(100.0 * short_count / total, 1),
         "neutral_pct": round(100.0 * neutral_count / total, 1),
     }
+
+def volume_pressure(h4: pd.DataFrame) -> dict[str, Any]:
+    """Volume helper: who is pushing with real volume over the last 3 closed 4H candles.
+
+    vote = +1 (buying pressure), -1 (selling pressure) or 0 (unclear / thin volume).
+    """
+    volume = h4["volume"].astype(float)
+    last = h4.iloc[-3:]
+    vol = last["volume"].astype(float).to_numpy()
+    sign = np.sign((last["close"].astype(float) - last["open"].astype(float)).to_numpy())
+    total = float(vol.sum())
+    net = float((vol * sign).sum() / total) if total > 0 else 0.0
+    base = float(volume.iloc[-23:-3].mean())
+    ratio = float(vol.mean()) / base if base > 0 else 0.0
+    vote = 0
+    if ratio >= VOLUME_HELP_RATIO:
+        if net >= VOLUME_NET_MIN:
+            vote = 1
+        elif net <= -VOLUME_NET_MIN:
+            vote = -1
+    return {"vote": vote, "net": round(net, 2), "ratio": round(ratio, 2)}
+
+
+def filter_by_vote_majority(
+    signals: list[dict[str, Any]],
+    votes: dict[str, int],
+    min_agree: int | None = None,
+    volume_vote: int = 0,
+    min_agree_with_volume: int | None = None,
+) -> list[dict[str, Any]]:
+    """Allow only one direction per symbol: the side with more strategy votes.
+
+    - LONG votes == SHORT votes (e.g. 2-2 or 1-1)  -> no signal at all.
+    - Otherwise only signals in the majority direction survive, so LONG and
+      SHORT are never sent together for the same symbol.
+    - The majority side needs `min_agree` votes, or only `min_agree_with_volume`
+      when the volume pressure agrees with that direction (volume helps, never blocks).
+    """
+    need = MIN_AGREEING_STRATEGIES if min_agree is None else max(1, min_agree)
+    need_vol = MIN_AGREEING_WITH_VOLUME if min_agree_with_volume is None else max(1, min_agree_with_volume)
+    long_count = sum(1 for key in STRATEGIES if votes.get(key, 0) == 1)
+    short_count = sum(1 for key in STRATEGIES if votes.get(key, 0) == -1)
+    if long_count == short_count:
+        return []
+    direction = "LONG" if long_count > short_count else "SHORT"
+    if volume_vote == (1 if direction == "LONG" else -1):
+        need = min(need, need_vol)
+    if max(long_count, short_count) < need:
+        return []
+    return [signal for signal in signals if signal["direction"] == direction]
+
+
+def swing_levels(df: pd.DataFrame, window: int, lookback: int) -> tuple[list[float], list[float]]:
+    """Confirmed swing highs/lows (fractals) over the last `lookback` closed candles."""
+    part = df.iloc[-lookback:]
+    hi = part["high"].to_numpy(dtype=float)
+    lo = part["low"].to_numpy(dtype=float)
+    highs: list[float] = []
+    lows: list[float] = []
+    for i in range(window, len(part) - window):
+        if hi[i] >= hi[i - window:i + window + 1].max():
+            highs.append(float(hi[i]))
+        if lo[i] <= lo[i - window:i + window + 1].min():
+            lows.append(float(lo[i]))
+    return highs, lows
+
+
+def find_sr_levels(h4: pd.DataFrame, daily: pd.DataFrame) -> tuple[list[float], list[float]]:
+    """Return (resistance/ceiling levels, support/floor levels).
+
+    Swing highs/lows on 4H and daily, plus the floor/ceiling of the last
+    20 days, the last 7 days (4H) and yesterday's low/high.
+    """
+    h4_hi, h4_lo = swing_levels(h4, 5, 250)
+    d_hi, d_lo = swing_levels(daily, 3, 120)
+    d20 = daily.iloc[-20:]
+    w7 = h4.iloc[-42:]
+    highs = h4_hi + d_hi + [
+        float(d20["high"].max()), float(w7["high"].max()), float(daily["high"].iloc[-1]),
+    ]
+    lows = h4_lo + d_lo + [
+        float(d20["low"].min()), float(w7["low"].min()), float(daily["low"].iloc[-1]),
+    ]
+    return highs, lows
+
+
+def analyze_setup(direction: str, close: float, atr: float, h4: pd.DataFrame, daily: pd.DataFrame) -> dict[str, Any]:
+    """Check support/resistance for one direction (volume is reported, never a blocker).
+
+    LONG needs price at/just above a support (floor) with free room up to the
+    next resistance; SHORT is the mirror image.
+    """
+    pressure = volume_pressure(h4)
+    highs, lows = find_sr_levels(h4, daily)
+    result: dict[str, Any] = {
+        "ok": False, "reason": "", "volume_ratio": pressure["ratio"],
+        "volume_vote": pressure["vote"], "volume_net": pressure["net"],
+        "support": None, "resistance": None, "risk": None, "room_r": None, "zone_atr": None,
+    }
+
+    if direction == "LONG":
+        near = [x for x in lows if x <= close + 0.3 * atr]
+        level = max(near) if near else None
+        far = [x for x in highs if x > close]
+        opposite = min(far) if far else None
+        if level is None:
+            result["reason"] = "no_support_below_price"
+            return result
+        distance = (close - level) / atr
+        stop = level - SR_STOP_BUFFER_ATR * atr
+        result["support"], result["resistance"] = level, opposite
+    else:
+        near = [x for x in highs if x >= close - 0.3 * atr]
+        level = min(near) if near else None
+        far = [x for x in lows if x < close]
+        opposite = max(far) if far else None
+        if level is None:
+            result["reason"] = "no_resistance_above_price"
+            return result
+        distance = (level - close) / atr
+        stop = level + SR_STOP_BUFFER_ATR * atr
+        result["resistance"], result["support"] = level, opposite
+
+    result["zone_atr"] = round(distance, 2)
+    if USE_SR_STOP:
+        risk = min(max(abs(close - stop), 1.0 * atr), 2.5 * atr)
+    else:
+        risk = atr * STOP_ATR_MULTIPLIER
+    result["risk"] = risk
+    if opposite is not None:
+        result["room_r"] = round(abs(opposite - close) / risk, 2)
+
+    if distance > ZONE_ATR:
+        result["reason"] = f"far_from_level {distance:.2f} ATR > {ZONE_ATR}"
+    elif result["room_r"] is not None and result["room_r"] < MIN_ROOM_R:
+        result["reason"] = f"no_room_to_opposite_level {result['room_r']}R < {MIN_ROOM_R}R"
+    else:
+        result["ok"] = True
+    return result
+
+
+def build_analysis_text(direction: str, agree: int, analysis: dict[str, Any]) -> str:
+    """One short Persian analysis line set shown under the signal."""
+    side = "لانگ" if direction == "LONG" else "شورت"
+    level_name = "حمایت" if direction == "LONG" else "مقاومت"
+    level = analysis.get("support") if direction == "LONG" else analysis.get("resistance")
+    opposite_name = "مقاومت" if direction == "LONG" else "حمایت"
+    opposite = analysis.get("resistance") if direction == "LONG" else analysis.get("support")
+    parts = [f"{agree} از ۴ استراتژی {side}"]
+    if level is not None:
+        parts.append(f"قیمت نزدیک {level_name} <code>{level:.8g}</code> ({analysis.get('zone_atr', 0):.2f} ATR)")
+    want = 1 if direction == "LONG" else -1
+    vote = analysis.get("volume_vote", 0)
+    if vote == want:
+        helper = "حجم تأییدکننده است"
+    elif vote == -want:
+        helper = "حجم خلاف جهت است ⚠️"
+    else:
+        helper = "حجم خنثی"
+    parts.append(f"{helper} ({analysis.get('volume_ratio', 0):.2f}× میانگین)")
+    if opposite is not None and analysis.get("room_r") is not None:
+        parts.append(f"تا {opposite_name} <code>{opposite:.8g}</code> حدود {analysis['room_r']}R جا هست")
+    return "تحلیل: " + "، ".join(parts)
+
 
 def _request_kline(url: str, params: dict[str, int | str], symbol: str, interval: str) -> dict[str, Any]:
     """Request MEXC candles with bounded retries for transient errors/rate limits."""
@@ -368,10 +550,44 @@ def evaluate_symbol(
         if len(series.dropna())
     }
     vote_stats = vote_percentages(latest_votes)
+    before = len(signals)
+    helper = volume_pressure(h4)
+    signals = filter_by_vote_majority(signals, latest_votes, volume_vote=helper["vote"])
+    if len(signals) != before:
+        print(
+            f"[DIAG] {symbol} | vote_filter dropped {before - len(signals)} signal(s) "
+            f"(LONG {vote_stats['long_pct']}% / SHORT {vote_stats['short_pct']}% | volume_vote={helper['vote']})"
+        )
     market = LATEST_MARKET[symbol]
+    analyses: dict[str, dict[str, Any]] = {}
+    if USE_SETUP_FILTER:
+        kept: list[dict[str, Any]] = []
+        for signal in signals:
+            direction = signal["direction"]
+            if direction not in analyses:
+                analyses[direction] = analyze_setup(direction, market["close"], market["atr"], h4, daily)
+                a = analyses[direction]
+                print(
+                    f"[DIAG] {symbol} | setup {direction} ok={a['ok']} {a['reason']} "
+                    f"vol={a['volume_ratio']}x support={a['support']} resistance={a['resistance']} "
+                    f"zone_atr={a['zone_atr']} room_r={a['room_r']}"
+                )
+            if analyses[direction]["ok"]:
+                kept.append(signal)
+        signals = kept
     for signal in signals:
-        levels = build_trade_levels(market["close"], signal["direction"], market["atr"])
+        analysis = analyses.get(signal["direction"])
+        levels = build_trade_levels(
+            market["close"], signal["direction"], market["atr"],
+            risk=analysis["risk"] if analysis and USE_SETUP_FILTER else None,
+        )
         signal.update(levels)
+        if analysis:
+            agree = sum(1 for key in STRATEGIES if latest_votes.get(key, 0) == (1 if signal["direction"] == "LONG" else -1))
+            signal["analysis_text"] = build_analysis_text(signal["direction"], agree, analysis)
+            signal["volume_ratio"] = analysis["volume_ratio"]
+            signal["support"] = analysis["support"]
+            signal["resistance"] = analysis["resistance"]
         signal.update(vote_stats)
         signal["strategy_votes"] = dict(latest_votes)
         signal["entry_candle_time"] = market["candle_time"]
@@ -475,6 +691,7 @@ def build_trade_packets(symbol: str, signals: list[dict[str, Any]], day: str, fi
             "strategy_labels": list(dict.fromkeys(item["strategy_label"] for item in members)),
             "entry_candle_time": lead["entry_candle_time"],
             "atr_4h": lead["atr_4h"],
+            "analysis_text": lead.get("analysis_text", ""),
         })
     return packets, counter
 
@@ -496,7 +713,8 @@ def format_group(symbol: str, packets: list[dict[str, Any]]) -> str:
             f"TP3: <code>{packet['tp3']:.8g}</code>\n"
             f"هم‌جهتی ۴ استراتژی: LONG {packet['long_pct']:.1f}% | "
             f"SHORT {packet['short_pct']:.1f}% | خنثی {packet['neutral_pct']:.1f}%\n"
-            f"کندل ورود: {packet['entry_candle_time']}\n"
+            + (f"{packet['analysis_text']}\n" if packet.get("analysis_text") else "")
+            + f"کندل ورود: {packet['entry_candle_time']}\n"
             f"پیگیری: بررسی TP و SL پس از بسته‌شدن هر کندل 4H"
         )
     return "\n\n".join(blocks) + "\n\n" + (
@@ -541,7 +759,7 @@ def _archive_trade(state: dict[str, Any], trade_key: str, trade: dict[str, Any],
     archived = dict(trade)
     archived["status"] = status
     archived["closed_at"] = candle_time
-    archived["closed_level"] = "SL" if status == "SL_HIT" else "TP3"
+    archived["closed_level"] = {"SL_HIT": "SL", "TP3_HIT": "TP3"}.get(status, status)
     state.setdefault("trade_history", []).append(archived)
     state["trade_history"] = state["trade_history"][-1000:]
     state.setdefault("active_trades", {}).pop(trade_key, None)
@@ -680,6 +898,37 @@ def send_scan_status(state: dict[str, Any]) -> None:
             break
 
 
+def open_trades_for(state: dict[str, Any], symbol: str) -> list[tuple[str, dict[str, Any]]]:
+    return [
+        (key, trade) for key, trade in state.get("active_trades", {}).items()
+        if trade.get("symbol") == symbol and trade.get("status", "OPEN") == "OPEN"
+    ]
+
+
+def format_close_suggestion(symbol: str, new_direction: str, opposite: list[tuple[str, dict[str, Any]]], agree_text: str) -> str:
+    """Message telling the user to close the open trade because the market flipped."""
+    market = LATEST_MARKET.get(symbol) or {}
+    price = market.get("close")
+    lines: list[str] = []
+    for _, trade in opposite:
+        entry = float(trade["entry"])
+        pnl = ""
+        if price and entry > 0:
+            move = (float(price) - entry) / entry * 100
+            pnl = f"\nنتیجه فعلی: <b>{move if trade['direction'] == 'LONG' else -move:+.2f}%</b>"
+        lines.append(
+            f"معامله باز: {trade['direction']} #{trade.get('number', '')} | ورود <code>{entry:.8g}</code>{pnl}"
+        )
+    now_price = f"\nقیمت فعلی: <code>{float(price):.8g}</code>" if price else ""
+    return (
+        f"🔄 <b>پیشنهاد بستن معامله</b> | <b>{symbol}</b>\n"
+        + "\n".join(lines)
+        + f"\nاستراتژی‌ها برگشتند به {new_direction} ({agree_text})."
+        + now_price
+        + "\nسیگنال جدید صادر نشد؛ فقط معامله قبلی را ببندید."
+    )
+
+
 def _signal_day_key() -> str:
     try:
         local_now = datetime.now(ZoneInfo(SIGNAL_TIMEZONE))
@@ -757,6 +1006,42 @@ def main() -> None:
         packets, proposed_counter = build_trade_packets(symbol, symbol_signals, day, day_counter)
         if not packets:
             continue
+
+        # Already holding the same direction -> do not open a duplicate.
+        open_now = open_trades_for(state, symbol)
+        packets = [p for p in packets if not any(t["direction"] == p["direction"] for _, t in open_now)]
+        if not packets:
+            for signal in symbol_signals:
+                sent_ids.add(signal["id"])
+                new_last_states[signal["_state_key"]] = signal["_state_value"]
+            continue
+
+        # Opposite open trade -> send a close suggestion instead of a new signal.
+        opposite = [(k, t) for k, t in open_now if t["direction"] != packets[0]["direction"]]
+        if opposite:
+            direction = packets[0]["direction"]
+            agree = round((packets[0]["long_pct"] if direction == "LONG" else packets[0]["short_pct"]) / 25)
+            try:
+                delivered = send_telegram(
+                    format_close_suggestion(symbol, direction, opposite, f"{agree} از ۴ رأی")
+                )
+            except Exception as exc:
+                send_failed_count += len(symbol_signals)
+                print(f"[ERROR] Telegram close suggestion failed for {symbol}: {type(exc).__name__}: {exc}")
+                continue
+            if delivered:
+                for trade_key, _ in opposite:
+                    trade = state["active_trades"].get(trade_key)
+                    if trade:
+                        _archive_trade(state, trade_key, trade, "REVERSED", packets[0]["entry_candle_time"])
+                for signal in symbol_signals:
+                    sent_ids.add(signal["id"])
+                    new_last_states[signal["_state_key"]] = signal["_state_value"]
+                print(f"[SENT] {symbol}: close suggestion for {len(opposite)} open trade(s); no new signal")
+            else:
+                send_failed_count += len(symbol_signals)
+            continue
+
         message = format_group(symbol, packets)
         try:
             delivered = send_telegram(message)
@@ -784,7 +1069,8 @@ def main() -> None:
         else:
             send_failed_count += len(symbol_signals)
 
-    send_scan_status(state)
+    if SEND_SCAN_STATUS:
+        send_scan_status(state)
 
     state["sent_ids"] = list(sent_ids)[-2500:]
     state["last_states"] = new_last_states
