@@ -15,7 +15,7 @@ from config import API_BASES, FALLBACK_API_BASES, HTTP_RETRIES, HTTP_TIMEOUT, MA
 STEP = {"Min1": 60, "Min5": 300, "Min15": 900, "Min60": 3600, "Hour1": 3600, "Hour4": 14400}
 KCEX_INTERVAL = {"Min1": "1m", "Min5": "5m", "Min15": "15m", "Min60": "60m", "Hour1": "60m", "Hour4": "4h"}
 CHUNK_CANDLES = 900  # candles per kline request (KCEX max is 1000)
-FALLBACK_INTERVAL = {"Min1": "Min1", "Min5": "Min5", "Min15": "Min15", "Min60": "Min60", "Hour1": "Min60", "Hour4": "Min240"}
+FALLBACK_INTERVAL = {"Min1": "Min1", "Min5": "Min5", "Min15": "Min15", "Min60": "Min60", "Hour1": "Min60", "Hour4": "Hour4"}
 FALLBACK_NAME = "MEXC"
 
 
