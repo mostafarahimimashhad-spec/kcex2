@@ -1,0 +1,21 @@
+name: Daily Trend 4H Signal Bot
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "7 */4 * * *"
+jobs:
+  signals:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt
+      - run: python bot.py
+        env:
+          TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          KCEX_API_BASES: ${{ secrets.KCEX_API_BASES }}
+          FALLBACK_API_BASES: ${{ secrets.FALLBACK_API_BASES }}
