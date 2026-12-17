@@ -1,1 +1,3 @@
-reports/\n__pycache__/\n*.pyc\n
+__pycache__/
+*.pyc
+.env
