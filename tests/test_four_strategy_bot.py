@@ -72,6 +72,70 @@ class FourStrategyBotTests(unittest.TestCase):
         self.assertEqual(repeated, [])
         self.assertEqual(observed_again, observed)
 
+    def test_format_refresh_reissues_active_states_even_when_direction_is_unchanged(self):
+        daily_index = pd.date_range("2025-01-01", periods=320, freq="D", tz="UTC")
+        h4_index = pd.date_range("2026-01-01", periods=360, freq="4h", tz="UTC")
+
+        def make_frame(index):
+            close = np.linspace(10.0, 100.0, len(index))
+            return pd.DataFrame(
+                {
+                    "open": close * 0.999,
+                    "high": close * 1.01,
+                    "low": close * 0.99,
+                    "close": close,
+                    "volume": np.full(len(index), 1000.0),
+                },
+                index=index,
+            )
+
+        daily, h4 = make_frame(daily_index), make_frame(h4_index)
+        bot.reset_diagnostics()
+        prior = {f"BTC_USDT:{key}": 1 for key in bot.STRATEGIES}
+        with patch("bot.fetch_klines", side_effect=[daily, h4]):
+            signals, observed = bot.evaluate_symbol("BTC_USDT", prior, force_refresh=True)
+        self.assertEqual(len(signals), 4)
+        self.assertTrue(all(signal["id"].endswith(":format-v2") for signal in signals))
+        self.assertTrue(all(signal["entry"] > 0 and signal["stop_loss"] > 0 for signal in signals))
+
+    def test_old_state_is_migrated_and_active_signals_are_reissued_once(self):
+        daily_index = pd.date_range("2025-01-01", periods=320, freq="D", tz="UTC")
+        h4_index = pd.date_range("2026-01-01", periods=360, freq="4h", tz="UTC")
+
+        def make_frame(index):
+            close = np.linspace(10.0, 100.0, len(index))
+            return pd.DataFrame(
+                {
+                    "open": close * 0.999,
+                    "high": close * 1.01,
+                    "low": close * 0.99,
+                    "close": close,
+                    "volume": np.full(len(index), 1000.0),
+                },
+                index=index,
+            )
+
+        daily, h4 = make_frame(daily_index), make_frame(h4_index)
+        with tempfile.TemporaryDirectory() as tmp:
+            state_path = Path(tmp) / "sent_signals.json"
+            old_state = {
+                "sent_ids": ["old-signal-id"],
+                "last_states": {f"BTC_USDT:{key}": 1 for key in bot.STRATEGIES},
+            }
+            state_path.write_text(json.dumps(old_state), encoding="utf-8")
+            with (
+                patch.object(bot, "STATE_PATH", state_path),
+                patch.object(bot, "SYMBOLS", ["BTC_USDT"]),
+                patch("bot.fetch_klines", side_effect=[daily, h4]),
+                patch("bot.send_telegram", return_value=True) as sender,
+            ):
+                bot.main()
+                sender.assert_called_once()
+            saved = json.loads(state_path.read_text(encoding="utf-8"))
+            self.assertEqual(saved["signal_format_version"], 2)
+            self.assertTrue(any(item.endswith(":format-v2") for item in saved["sent_ids"]))
+            self.assertEqual(len(saved["active_trades"]), 1)
+
     def test_main_saves_delivered_states_and_does_not_repeat_them(self):
         daily_index = pd.date_range("2025-01-01", periods=320, freq="D", tz="UTC")
         h4_index = pd.date_range("2026-01-01", periods=360, freq="4h", tz="UTC")
@@ -104,6 +168,7 @@ class FourStrategyBotTests(unittest.TestCase):
             saved = json.loads(state_path.read_text(encoding="utf-8"))
             self.assertEqual(len(saved["sent_ids"]), 4)
             self.assertEqual(len(saved["last_states"]), 4)
+            self.assertEqual(saved["signal_format_version"], 2)
 
             with (
                 patch.object(bot, "STATE_PATH", state_path),
