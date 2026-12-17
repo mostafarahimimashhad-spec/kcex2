@@ -1,4 +1,1 @@
-__pycache__/
-*.py[cod]
-backtest_cache/
-backtest_365d_results/
+reports/\n__pycache__/\n*.pyc\n

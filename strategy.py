@@ -1,88 +1,85 @@
-"""SHORT-only trend + high-volume support-break + retest strategy.
-All decisions use completed candles. No fees/slippage are applied by design.
-"""
+"""Daily trend regime + 4h Donchian breakout and ATR trailing stop."""
 from __future__ import annotations
-from statistics import mean
-
+from bisect import bisect_right
 
 def ema(values, period):
-    if len(values) < period:
-        return None
-    alpha = 2.0 / (period + 1)
-    out = sum(values[:period]) / period
-    for x in values[period:]:
-        out = alpha * x + (1 - alpha) * out
+    out=[None]*len(values)
+    if len(values)<period: return out
+    alpha=2/(period+1)
+    out[period-1]=sum(values[:period])/period
+    for i in range(period,len(values)):
+        out[i]=alpha*values[i]+(1-alpha)*out[i-1]
     return out
 
+def atr(rows, period=20):
+    tr=[]
+    for i,r in enumerate(rows):
+        if i==0: tr.append(r["high"]-r["low"])
+        else:
+            p=rows[i-1]["close"]
+            tr.append(max(r["high"]-r["low"],abs(r["high"]-p),abs(r["low"]-p)))
+    return ema(tr,period)
 
-def atr(candles, period=14):
-    if len(candles) < period + 1:
-        return 0.0
-    tr = []
-    for i in range(1, len(candles)):
-        p, c = candles[i-1], candles[i]
-        tr.append(max(c['high']-c['low'], abs(c['high']-p['close']), abs(c['low']-p['close'])))
-    return mean(tr[-period:])
+def aggregate_daily(rows4h):
+    buckets={}
+    for r in rows4h:
+        day=int(r["time"]//86400)*86400
+        buckets.setdefault(day,[]).append(r)
+    out=[]
+    for t,rs in sorted(buckets.items()):
+        rs=sorted(rs,key=lambda x:x["time"])
+        if len(rs)!=6: continue
+        out.append({"time":t,"open":rs[0]["open"],"high":max(x["high"] for x in rs),
+                    "low":min(x["low"] for x in rs),"close":rs[-1]["close"],
+                    "volume":sum(x["volume"] for x in rs)})
+    return out
 
+def daily_bias(daily_rows, at_time):
+    eligible=[r for r in daily_rows if r["time"]+86400<=at_time]
+    closes=[r["close"] for r in eligible]
+    e50,e200=ema(closes,50),ema(closes,200)
+    if not closes or e200[-1] is None: return 0
+    if closes[-1]>e200[-1] and e50[-1]>e200[-1]: return 1
+    if closes[-1]<e200[-1] and e50[-1]<e200[-1]: return -1
+    return 0
 
-def trend_down(candles):
-    closes = [c['close'] for c in candles]
-    e20, e50 = ema(closes, 20), ema(closes, 50)
-    return e20 is not None and closes[-1] < e20 < e50
+def daily_bias_series(daily_rows, rows4h):
+    closes=[r["close"] for r in daily_rows]
+    e50,e200=ema(closes,50),ema(closes,200)
+    d_times=[r["time"] for r in daily_rows]
+    out=[]
+    for r in rows4h:
+        j=bisect_right(d_times,r["time"]-86400)-1
+        if j<0 or e200[j] is None:
+            out.append(0)
+        elif closes[j]>e200[j] and e50[j]>e200[j]:
+            out.append(1)
+        elif closes[j]<e200[j] and e50[j]<e200[j]:
+            out.append(-1)
+        else:
+            out.append(0)
+    return out
 
-
-def breakout_level(candles, lookback=20):
-    """Prior support; current breakout candle is deliberately excluded."""
-    if len(candles) < lookback + 2:
-        return None
-    return min(c['low'] for c in candles[-lookback-1:-1])
-
-
-def find_setup(c15, c1h, c4h, i, *, lookback=20, volume_mult=1.8,
-               retest_bars=8, retest_atr=0.20, stop_atr=0.50, rr=2.0):
-    """At index i, detect prior confirmed breakdown and a bearish retest entry.
-    Breakout must occur 1..retest_bars bars ago. Uses only data <= i.
-    """
-    if i < max(lookback + 25, 55) or len(c1h) < 60 or len(c4h) < 60:
-        return None
-    if not trend_down(c1h) or not trend_down(c4h):
-        return None
-    a = atr(c15[:i+1])
-    if a <= 0:
-        return None
-    last = c15[i]
-    start = max(lookback, i - retest_bars)
-    for b in range(i-1, start-1, -1):
-        hist = c15[:b+1]
-        level = breakout_level(hist, lookback)
-        if level is None:
-            continue
-        br = c15[b]
-        prior_vols = [x['volume'] for x in c15[max(0,b-20):b]]
-        if len(prior_vols) < 15 or mean(prior_vols) <= 0:
-            continue
-        body = br['open'] - br['close']
-        span = max(br['high'] - br['low'], 1e-12)
-        # Strong close below support, bearish candle and relative volume expansion.
-        if not (br['close'] < level - 0.05 * a and br['close'] < br['open']
-                and body / span >= 0.45
-                and br['volume'] >= mean(prior_vols) * volume_mult):
-            continue
-        # Retest after breakdown: price trades near broken support and rejects it.
-        if last['high'] < level - retest_atr*a or last['high'] > level + retest_atr*a:
-            continue
-        if not (last['close'] < last['open'] and last['close'] < level
-                and (last['high'] - last['close']) / max(last['high']-last['low'],1e-12) >= 0.55):
-            continue
-        entry = last['close']
-        # Stop above the retest candle and broken support with ATR buffer.
-        stop = max(last['high'], level) + stop_atr*a
-        risk = stop-entry
-        if risk <= 0 or risk/entry > 0.08:
-            continue
-        target = entry - rr*risk
-        return {'direction':'SHORT','entry':entry,'sl':stop,'tp':target,
-                'level':level,'breakout_index':b,'entry_index':i,
-                'volume_ratio':br['volume']/mean(prior_vols),
-                'atr':a,'rr':rr}
+def signal_at(rows4h, daily_rows, i, channel=20, atr_period=20, atr_mult=3.0,
+              atr_value=None, bias=None):
+    """Signal on closed 4h candle i; entry is next candle open."""
+    if i<max(channel,atr_period)+1: return None
+    r=rows4h[i]
+    bias=daily_bias(daily_rows,r["time"]) if bias is None else bias
+    if not bias: return None
+    a=atr(rows4h[:i+1],atr_period)[-1] if atr_value is None else atr_value
+    if not a or a<=0: return None
+    prev=rows4h[i-channel:i]
+    upper=max(x["high"] for x in prev)
+    lower=min(x["low"] for x in prev)
+    if bias==1 and r["close"]>upper:
+        return {"side":"LONG","signal_time":r["time"],"entry_ref":r["close"],
+                "stop":r["close"]-atr_mult*a,"atr":a,"channel":upper}
+    if bias==-1 and r["close"]<lower:
+        return {"side":"SHORT","signal_time":r["time"],"entry_ref":r["close"],
+                "stop":r["close"]+atr_mult*a,"atr":a,"channel":lower}
     return None
+
+def update_trailing_stop(side,current_stop,highest_close,lowest_close,atr_value,mult=3.0):
+    if side=="LONG": return max(current_stop,highest_close-mult*atr_value)
+    return min(current_stop,lowest_close+mult*atr_value)

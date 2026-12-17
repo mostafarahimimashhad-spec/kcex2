@@ -1,114 +1,105 @@
-#!/usr/bin/env python3
-"""Historical SHORT strategy test using MEXC public futures 5m candles.
-Aggregates to 15m/1h/4h; fee model is intentionally zero per user request.
-"""
-from __future__ import annotations
-import argparse, csv, json, time
-from datetime import datetime, timezone, timedelta
-from pathlib import Path
-from statistics import mean
-import requests
-from strategy import find_setup
+"""One-year, same-signal backtest with next-open entries, fees and slippage."""
+import argparse, csv, json, math, os, statistics, time
+from datetime import datetime, timezone
+from kcex_client import KCEXClient
+from market_data import fetch_universe, fetch_4h_history
+from strategy import aggregate_daily, signal_at, atr, daily_bias_series
+from config import FEE_RATE, SLIPPAGE_RATE, INITIAL_EQUITY, MAX_SYMBOLS, MIN_24H_TURNOVER_USDT, RISK_PER_TRADE
 
-URL='https://contract.mexc.com/api/v1/contract/kline/'
+def run_symbol(symbol, rows, fee=FEE_RATE, slip=SLIPPAGE_RATE, risk=RISK_PER_TRADE):
+    daily=aggregate_daily(rows)
+    atr_values=atr(rows,20)
+    biases=daily_bias_series(daily,rows)
+    trades=[]; pos=None
+    for i in range(220, len(rows)-1):
+        r=rows[i]; nxt=rows[i+1]
+        av=atr_values[i]
+        if av is None: continue
+        if pos:
+            # Update chandelier stop using completed candle data; stop applies from next bar.
+            # Test the stop that was already active before this candle.
+            if pos["side"]=="LONG":
+                hit=r["low"]<=pos["stop"]
+            else:
+                hit=r["high"]>=pos["stop"]
+            if hit:
+                exit_px=pos["stop"]*(1-slip if pos["side"]=="LONG" else 1+slip)
+                gross=(exit_px-pos["entry"])/pos["entry"] if pos["side"]=="LONG" else (pos["entry"]-exit_px)/pos["entry"]
+                net=gross-2*fee
+                trades.append({"symbol":symbol,"side":pos["side"],"entry_time":pos["time"],
+                               "exit_time":r["time"],"entry":pos["entry"],"exit":exit_px,
+                               "net_return":net,"r_multiple":net/pos["risk_pct"] if pos["risk_pct"] else 0})
+                pos=None
+            else:
+                # A stop tightened using this candle's close becomes active next candle.
+                if pos["side"]=="LONG":
+                    pos["peak"]=max(pos["peak"],r["close"])
+                    pos["stop"]=max(pos["stop"],pos["peak"]-3*av)
+                else:
+                    pos["trough"]=min(pos["trough"],r["close"])
+                    pos["stop"]=min(pos["stop"],pos["trough"]+3*av)
+        if pos is None:
+            sig=signal_at(rows,daily,i,atr_value=av,bias=biases[i])
+            if sig:
+                entry=nxt["open"]*(1+slip if sig["side"]=="LONG" else 1-slip)
+                stop=sig["stop"]
+                risk_pct=abs(entry-stop)/entry
+                if 0.001<risk_pct<0.08:
+                    pos={"side":sig["side"],"entry":entry,"stop":stop,"time":nxt["time"],
+                         "peak":entry,"trough":entry,"risk_pct":risk_pct}
+    if pos:
+        r=rows[-1]; exit_px=r["close"]*(1-slip if pos["side"]=="LONG" else 1+slip)
+        gross=(exit_px-pos["entry"])/pos["entry"] if pos["side"]=="LONG" else (pos["entry"]-exit_px)/pos["entry"]
+        net=gross-2*fee
+        trades.append({"symbol":symbol,"side":pos["side"],"entry_time":pos["time"],"exit_time":r["time"],
+                       "entry":pos["entry"],"exit":exit_px,"net_return":net,
+                       "r_multiple":net/pos["risk_pct"] if pos["risk_pct"] else 0,"open_at_end":True})
+    return trades
 
-
-def fetch(symbol, start, end, cache, session):
-    cache.mkdir(parents=True,exist_ok=True); path=cache/f'{symbol}_{start}_{end}.csv'
-    if path.exists():
-        with path.open() as f: return list(csv.DictReader(f))
-    sym=symbol[:-4]+'_USDT' if symbol.endswith('USDT') else symbol
-    rows={}; cursor=start-(start%300); chunk=300*1800
-    while cursor < end:
-        stop=min(end,cursor+chunk)
-        r=session.get(URL+sym,params={'interval':'Min5','start':cursor,'end':stop},timeout=35); r.raise_for_status(); d=r.json().get('data',{})
-        if not isinstance(d,dict) or not isinstance(d.get('time'),list): raise RuntimeError(f'{symbol}: unexpected MEXC response {str(d)[:180]}')
-        for j,t in enumerate(d['time']):
-            try:
-                ts=int(t); ts=ts//1000 if ts>10**10 else ts
-                if start<=ts<end and ts+300<=end:
-                    v=float((d.get('vol') or [0]*len(d['time']))[j]); amount=float((d.get('amount') or [0]*len(d['time']))[j])
-                    rows[ts]={'time':ts,'open':float(d['open'][j]),'high':float(d['high'][j]),'low':float(d['low'][j]),'close':float(d['close'][j]),'volume':v,'quote_volume':amount}
-            except (ValueError,TypeError,IndexError): pass
-        cursor=stop+300; time.sleep(.12)
-    out=[rows[k] for k in sorted(rows)]
-    if out:
-        with path.open('w',newline='') as f:
-            w=csv.DictWriter(f,fieldnames=out[0].keys());w.writeheader();w.writerows(out)
-    return out
-
-
-def aggregate(rows,n):
-    sec=300*n; out=[]; bucket=[]
-    for r in rows:
-        if not bucket or int(r['time'])//sec==int(bucket[0]['time'])//sec:
-            bucket.append(r)
-        else:
-            if len(bucket)==n and int(bucket[0]['time'])%sec==0:
-                out.append(pack(bucket))
-            bucket=[r]
-    if len(bucket)==n and int(bucket[0]['time'])%sec==0: out.append(pack(bucket))
-    return out
-
-
-def pack(g):
-    return {'time':int(g[0]['time']),'open':float(g[0]['open']),'high':max(float(x['high']) for x in g),'low':min(float(x['low']) for x in g),'close':float(g[-1]['close']),'volume':sum(float(x['volume']) for x in g)}
-
-
-def align_htf(bars, tf_seconds):
-    # Most recent fully closed HTF candle at or before each 15m candle.
-    result=[]; j=0
-    for b in bars:
-        t=int(b['time'])+900
-        while j+1<len(htf) and int(htf[j+1]['time'])+tf_seconds<=t: j+=1
-        result.append(htf[:j+1])
-    return result
-
-
-def run_symbol(symbol, rows):
-    c15=aggregate(rows,3); c1=aggregate(rows,12); c4=aggregate(rows,48)
-    if len(c15)<120 or len(c1)<60 or len(c4)<60: return [], {'status':'insufficient_history','bars_5m':len(rows)}
-    trades=[]; active=None; signals=0
-    # Build completed HTF prefixes per 15m timestamp (no look-ahead).
-    j1=j4=0
-    for i in range(60,len(c15)):
-        now=int(c15[i]['time'])+900
-        while j1+1<len(c1) and int(c1[j1+1]['time'])+3600<=now: j1+=1
-        while j4+1<len(c4) and int(c4[j4+1]['time'])+14400<=now: j4+=1
-        if active:
-            b=c15[i]; outcome=None; price=None
-            # Conservative intrabar assumption: if SL and TP both touched, SL wins.
-            if b['high']>=active['sl']: outcome='SL';price=active['sl']
-            elif b['low']<=active['tp']: outcome='TP';price=active['tp']
-            if outcome:
-                risk=active['sl']-active['entry']; r=(active['entry']-price)/risk
-                trades.append({**active,'symbol':symbol,'entry_time':c15[active['entry_index']]['time'],'exit_time':b['time'],'exit':price,'result':outcome,'r':r})
-                active=None
-            continue
-        setup=find_setup(c15,c1[:j1+1],c4[:j4+1],i)
-        if setup:
-            signals+=1; active=setup
-    if active:
-        b=c15[-1]; trades.append({**active,'symbol':symbol,'entry_time':c15[active['entry_index']]['time'],'exit_time':b['time'],'exit':b['close'],'result':'OPEN','r':(active['entry']-b['close'])/(active['sl']-active['entry'])})
-    return trades, {'status':'ok','bars_5m':len(rows),'bars_15m':len(c15),'signals':signals}
+def summarize(trades):
+    if not trades:
+        return {"trades":0,"win_rate_pct":0,"profit_factor":0,"total_R":0,"average_R":0}
+    ordered=sorted(trades,key=lambda t:t["entry_time"])
+    rs=[t["r_multiple"] for t in ordered]
+    wins=sum(x for x in rs if x>0); losses=-sum(x for x in rs if x<0)
+    return {"trades":len(rs),
+            "win_rate_pct":round(sum(x>0 for x in rs)/len(rs)*100,2),
+            "profit_factor":round(wins/losses,3) if losses else None,
+            "total_R":round(sum(rs),2),
+            "average_R":round(statistics.mean(rs),3),
+            "estimated_sum_of_trade_returns_at_1pct_risk_pct":round(sum(rs)*RISK_PER_TRADE*100,2)}
 
 
 def main():
-    p=argparse.ArgumentParser();p.add_argument('--days',type=int,default=365);p.add_argument('--symbols',default='BTCUSDT,ETHUSDT,SOLUSDT,XRPUSDT,DOGEUSDT,BNBUSDT,ADAUSDT,LINKUSDT,AVAXUSDT,TRXUSDT');p.add_argument('--cache',default='cache');p.add_argument('--out',default='results');a=p.parse_args()
-    end=int(datetime.now(timezone.utc).timestamp()); start=end-a.days*86400; session=requests.Session();session.headers['User-Agent']='Mozilla/5.0 ShortVolumeBreakoutBacktest/1.0'
-    out=Path(a.out);out.mkdir(parents=True,exist_ok=True); alltr=[]; coverage={}
-    syms=[x.strip().upper() for x in a.symbols.split(',') if x.strip()]
-    for n,s in enumerate(syms,1):
+    ap=argparse.ArgumentParser()
+    ap.add_argument("--days",type=int,default=365)
+    ap.add_argument("--symbols",type=int,default=MAX_SYMBOLS)
+    ap.add_argument("--min-turnover",type=float,default=MIN_24H_TURNOVER_USDT)
+    ap.add_argument("--output",default="reports")
+    a=ap.parse_args()
+    os.makedirs(a.output,exist_ok=True)
+    client=KCEXClient(); universe=fetch_universe(client,a.symbols,a.min_turnover)
+    alltr=[]
+    end=int(time.time()); start=end-(a.days+240)*86400
+    for n,item in enumerate(universe,1):
+        sym=item["api_symbol"]
         try:
-            rows=fetch(s,start-35*86400,end,Path(a.cache),session); tr,meta=run_symbol(s,rows); alltr.extend([x for x in tr if int(x.get('entry_time',0))>=start]); coverage[s]=meta
-            print(f'[{n}/{len(syms)}] {s}: {len(rows):,} 5m bars, {len(tr)} trades')
-        except Exception as e: coverage[s]={'status':'error','error':str(e)};print(f'[{n}/{len(syms)}] {s}: ERROR {e}')
-    closed=[t for t in alltr if t['result']!='OPEN']; wins=[t for t in closed if t['r']>0]; losses=[t for t in closed if t['r']<0]
-    gp=sum(t['r'] for t in wins); gl=-sum(t['r'] for t in losses); net=sum(t['r'] for t in closed)
-    report={'period_days':a.days,'symbols':syms,'fees_included':False,'slippage_included':False,'trades_closed':len(closed),'open_trades':len(alltr)-len(closed),'wins':len(wins),'losses':len(losses),'win_rate_pct':round(100*len(wins)/len(closed),2) if closed else 0,'net_r':round(net,3),'avg_r':round(net/len(closed),4) if closed else 0,'profit_factor':round(gp/gl,3) if gl else None,'gross_profit_r':round(gp,3),'gross_loss_r':round(gl,3),'coverage':coverage}
-    with (out/'trades.csv').open('w',newline='') as f:
-        fields=['symbol','direction','entry_time','entry_index','entry','sl','tp','level','volume_ratio','exit_time','exit','result','r'];w=csv.DictWriter(f,fieldnames=fields);w.writeheader();w.writerows(alltr)
-    (out/'report.json').write_text(json.dumps(report,indent=2),encoding='utf-8')
-    (out/'REPORT_FA.txt').write_text('\n'.join([f"بک‌تست {a.days} روزه SHORT فقط",f"تعداد معاملات بسته: {len(closed)}",f"درصد برد: {report['win_rate_pct']}%",f"مجموع R: {report['net_r']}",f"میانگین R: {report['avg_r']}",f"Profit Factor: {report['profit_factor']}",'کارمزد: صفر (طبق درخواست)','اسلیپیج: صفر (برای واقع‌بینی باید جداگانه بررسی شود)']),encoding='utf-8')
-    print(json.dumps(report,indent=2)); return 0 if closed else 2
-if __name__=='__main__': raise SystemExit(main())
+            rows=fetch_4h_history(client,sym,a.days+240)
+            rows=[r for r in rows if r["time"]>=start]
+            if len(rows)<6*210: print(f"[{n}/{len(universe)}] {sym}: insufficient history"); continue
+            # Warm-up included, but trades counted only in requested evaluation window.
+            tr=run_symbol(sym,rows)
+            cutoff=end-a.days*86400
+            tr=[t for t in tr if t["entry_time"]>=cutoff]
+            alltr.extend(tr)
+            print(f"[{n}/{len(universe)}] {sym}: {len(tr)} trades")
+        except Exception as e: print(f"[{n}/{len(universe)}] {sym}: ERROR {e}")
+    report={"period_days":a.days,"symbols_requested":a.symbols,"symbols_scanned":len(universe),
+            "strategy":"Daily EMA50/EMA200 regime + 4h Donchian20 breakout + 3xATR trailing stop",
+            "fees_per_side":FEE_RATE,"slippage_per_side":SLIPPAGE_RATE,"risk_per_trade":RISK_PER_TRADE,
+            "results":summarize(alltr),"warning":"Trade-level statistics only. Cross-symbol overlapping positions, capital allocation, and portfolio equity curve are not simulated; 1% risk is a per-trade normalization, not an account-return forecast."}
+    with open(os.path.join(a.output,f"report_{a.days}d.json"),"w") as f: json.dump(report,f,indent=2)
+    with open(os.path.join(a.output,f"trades_{a.days}d.csv"),"w",newline="") as f:
+        w=csv.DictWriter(f,fieldnames=sorted({k for t in alltr for k in t})); w.writeheader(); w.writerows(alltr)
+    print(json.dumps(report,indent=2))
+if __name__=="__main__": main()
