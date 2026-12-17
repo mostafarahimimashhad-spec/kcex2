@@ -97,6 +97,42 @@ class ClientTests(unittest.TestCase):
         self.assertEqual(len(h1), 200)
         self.assertEqual(len(h4), 120)
 
+    def test_mexc_hour4_parameter_error_falls_back_to_hourly_aggregation(self):
+        import kcex_client
+        from kcex_client import KCEXError
+        c = KCEXClient()
+        start = 1_700_000_000
+        end = start + 8 * 3600
+        hourly = hour_rows(8, start=start - (start % 3600))
+
+        def fake_get(path, params=None, bases=None):
+            if params["interval"] == "Hour4":
+                raise KCEXError("API code=600 Parameter error params={}")
+            return {"success": True, "code": 0, "data": {
+                "time": [int(r["time"]) for r in hourly],
+                "open": [r["open"] for r in hourly],
+                "high": [r["high"] for r in hourly],
+                "low": [r["low"] for r in hourly],
+                "close": [r["close"] for r in hourly],
+                "vol": [r["volume"] for r in hourly],
+            }}
+
+        with patch.object(kcex_client, "FALLBACK_API_BASES", ["https://fb.example/api/v1"]), \
+             patch.object(c, "_get", side_effect=fake_get):
+            rows = c._range_fallback("BTCUSDT", "Hour4", start, end)
+        self.assertTrue(rows)
+        self.assertEqual(len(rows), 2)
+        self.assertEqual(rows[0]["volume"], 40.0)
+
+    def test_fallback_rejects_empty_candle_response(self):
+        import kcex_client
+        from kcex_client import KCEXError
+        c = KCEXClient()
+        with patch.object(kcex_client, "FALLBACK_API_BASES", ["https://fb.example/api/v1"]), \
+             patch.object(c, "_get", return_value={"success": True, "code": 0, "data": {"time": [], "open": [], "high": [], "low": [], "close": [], "vol": []}}):
+            with self.assertRaises(KCEXError):
+                c._range_fallback("BTCUSDT", "Hour4", 1_700_000_000, 1_700_100_000)
+
 
 if __name__ == "__main__":
     unittest.main()
