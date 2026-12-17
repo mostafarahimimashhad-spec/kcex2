@@ -130,7 +130,8 @@ class FourStrategyBotTests(unittest.TestCase):
                 patch("bot.send_telegram", return_value=True) as sender,
             ):
                 bot.main()
-                sender.assert_called_once()
+                # One signal message plus one short open-signal status message.
+                self.assertEqual(sender.call_count, 2)
             saved = json.loads(state_path.read_text(encoding="utf-8"))
             self.assertEqual(saved["signal_format_version"], 2)
             self.assertTrue(any(item.endswith(":format-v2") for item in saved["sent_ids"]))
@@ -163,7 +164,8 @@ class FourStrategyBotTests(unittest.TestCase):
                 patch("bot.send_telegram", return_value=True) as sender,
             ):
                 bot.main()
-                self.assertEqual(sender.call_count, 1)  # Four strategy alerts bundled for the symbol.
+                # Four strategy alerts bundled for the symbol + one status message.
+                self.assertEqual(sender.call_count, 2)
 
             saved = json.loads(state_path.read_text(encoding="utf-8"))
             self.assertEqual(len(saved["sent_ids"]), 4)
@@ -177,7 +179,9 @@ class FourStrategyBotTests(unittest.TestCase):
                 patch("bot.send_telegram", return_value=True) as sender,
             ):
                 bot.main()
-                sender.assert_not_called()
+                # No new signals; only the open-signal status message is sent.
+                self.assertEqual(sender.call_count, 1)
+                self.assertIn("وضعیت سیگنال‌های باز", sender.call_args[0][0])
 
 
 if __name__ == "__main__":
