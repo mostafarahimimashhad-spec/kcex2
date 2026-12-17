@@ -15,7 +15,7 @@ from config import API_BASES, FALLBACK_API_BASES, HTTP_RETRIES, HTTP_TIMEOUT, MA
 STEP = {"Min1": 60, "Min5": 300, "Min15": 900, "Min60": 3600, "Hour1": 3600, "Hour4": 14400}
 KCEX_INTERVAL = {"Min1": "1m", "Min5": "5m", "Min15": "15m", "Min60": "60m", "Hour1": "60m", "Hour4": "4h"}
 CHUNK_CANDLES = 900  # candles per kline request (KCEX max is 1000)
-FALLBACK_INTERVAL = {"Min1": "Min1", "Min5": "Min5", "Min15": "Min15", "Min60": "Min60", "Hour1": "Min60", "Hour4": "Min240"}
+FALLBACK_INTERVAL = {"Min1": "Min1", "Min5": "Min5", "Min15": "Min15", "Min60": "Min60", "Hour1": "Min60", "Hour4": "Hour4"}
 FALLBACK_NAME = "MEXC"
 
 
@@ -194,7 +194,11 @@ class KCEXClient:
                         if payload.get("success") is False or (
                                 code is not None and ("msg" in payload or "message" in payload)
                                 and str(code) not in {"0", "200"}):
-                            errors.append(f"{url}: API code={code} {payload.get('msg') or payload.get('message')}")
+                            safe_params = dict(params or {})
+                            errors.append(
+                                f"{url}: API code={code} {payload.get('msg') or payload.get('message')} "
+                                f"params={safe_params}"
+                            )
                             continue
                     return payload
                 except requests.RequestException as exc:
@@ -299,20 +303,51 @@ class KCEXClient:
         return out
 
     def _range_fallback(self, api_symbol, interval, start, end) -> list[dict]:
+        """Fetch MEXC history in bounded chunks.
+
+        Some MEXC edges intermittently reject Hour4 requests with code 600 even
+        though the documented interval exists. In that case, fetch Min60 and
+        aggregate UTC-aligned 4h candles locally. Never return empty data as a
+        successful fetch.
+        """
         sym = normalize_symbol(api_symbol)
         sym = sym[:-4] + "_USDT" if sym.endswith("USDT") else sym
-        step = STEP[interval]
+        requested_interval = interval
+        source_interval = FALLBACK_INTERVAL[interval]
+        source_step = STEP[interval]
+        aggregate_hourly = False
+        try:
+            return self._fetch_fallback_chunks(sym, source_interval, source_step, start, end)
+        except KCEXError as exc:
+            if interval != "Hour4" or "API code=600" not in str(exc):
+                raise
+            print(f"MEXC Hour4 rejected for {sym}; retrying with Min60 and local 4h aggregation: {exc}")
+            aggregate_hourly = True
+            rows = self._fetch_fallback_chunks(sym, "Min60", 3600, start, end)
+            result = aggregate_4h(rows)
+            if not result:
+                raise KCEXError(f"MEXC Min60 fallback returned no usable candles for {sym}") from exc
+            return result
+
+    def _fetch_fallback_chunks(self, sym, interval_name, step, start, end):
         got: dict[float, dict] = {}
         cursor = int(start)
+        # MEXC documents a maximum of 2,000 candles per request. Keep chunks
+        # comfortably below that limit and aligned to the requested interval.
+        chunk_bars = 240 if interval_name in {"Hour4", "Min60"} else 1000
+        chunk_seconds = step * chunk_bars
         while cursor < end:
-            chunk_end = min(int(end), cursor + step * 240)
-            payload = self._get(f"/contract/kline/{sym}", {"interval": FALLBACK_INTERVAL[interval],
-                                                          "start": cursor, "end": chunk_end},
-                                bases=FALLBACK_API_BASES)
-            for row in parse_klines(payload):
+            chunk_end = min(int(end), cursor + chunk_seconds)
+            params = {"interval": interval_name, "start": cursor, "end": chunk_end}
+            payload = self._get(f"/contract/kline/{sym}", params, bases=FALLBACK_API_BASES)
+            parsed = parse_klines(payload)
+            for row in parsed:
                 got[row["time"]] = row
             cursor = chunk_end
-        return sorted(got.values(), key=lambda r: r["time"])
+        rows = sorted(got.values(), key=lambda r: r["time"])
+        if not rows:
+            raise KCEXError(f"MEXC returned zero candles for {sym} interval={interval_name}")
+        return rows
 
     def tickers(self) -> list[dict]:
         if not self._primary_down:
