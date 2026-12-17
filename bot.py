@@ -11,6 +11,8 @@ from typing import Any
 import numpy as np
 import pandas as pd
 import requests
+from datetime import datetime, timezone
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 BASE_URL = (os.getenv("MEXC_BASE_URL", "https://contract.mexc.com").strip().rstrip("/")
             or "https://contract.mexc.com")
@@ -21,6 +23,8 @@ REQUEST_DELAY_SECONDS = max(0.0, float(os.getenv("REQUEST_DELAY_SECONDS", "0.15"
 API_MAX_RETRIES = max(0, int(os.getenv("API_MAX_RETRIES", "3")))
 API_TIMEOUT_SECONDS = max(5, int(os.getenv("API_TIMEOUT_SECONDS", "25")))
 TELEGRAM_SEND_DELAY_SECONDS = max(0.0, float(os.getenv("TELEGRAM_SEND_DELAY_SECONDS", "1.05")))
+STOP_ATR_MULTIPLIER = max(0.1, float(os.getenv("STOP_ATR_MULTIPLIER", "1.5")))
+SIGNAL_TIMEZONE = os.getenv("SIGNAL_TIMEZONE", "Europe/Berlin").strip() or "UTC"
 
 SYMBOLS = [
     s.strip().upper()
@@ -37,6 +41,9 @@ STRATEGIES = {
     "GOLDEN_DEATH_50_200_4H": ("Golden/Death Cross SMA 50/200", "4H"),
     "TRIPLE_EMA_10_20_50_4H": ("Triple EMA 10/20/50", "4H"),
 }
+
+# Latest closed 4H candle snapshot, used only for entries and follow-up.
+LATEST_MARKET: dict[str, dict[str, Any]] = {}
 
 # Diagnostics only; these counters never affect strategy calculations.
 DIAG_COUNTS = {
@@ -89,6 +96,55 @@ def state_from_entries(entry_long: pd.Series, entry_short: pd.Series) -> pd.Seri
         out[i] = cur
     return pd.Series(out, index=entry_long.index, dtype=int)
 
+
+
+def build_trade_levels(entry: float, direction: str, atr: float) -> dict[str, float]:
+    """Build alert-only levels using 1.5 ATR risk and 1R/2R/3R targets."""
+    if not np.isfinite(entry) or entry <= 0:
+        raise ValueError(f"Invalid entry price: {entry}")
+    if not np.isfinite(atr) or atr <= 0:
+        raise ValueError(f"Invalid ATR value: {atr}")
+    risk = atr * STOP_ATR_MULTIPLIER
+    if direction == "LONG":
+        levels = {
+            "entry": entry,
+            "stop_loss": entry - risk,
+            "tp1": entry + risk,
+            "tp2": entry + 2 * risk,
+            "tp3": entry + 3 * risk,
+            "risk_distance": risk,
+        }
+    elif direction == "SHORT":
+        levels = {
+            "entry": entry,
+            "stop_loss": entry + risk,
+            "tp1": entry - risk,
+            "tp2": entry - 2 * risk,
+            "tp3": entry - 3 * risk,
+            "risk_distance": risk,
+        }
+    else:
+        raise ValueError(f"Unsupported direction: {direction}")
+    if levels["stop_loss"] <= 0 or levels["tp3"] <= 0:
+        raise ValueError("Calculated stop/target price is not positive")
+    return levels
+
+
+def vote_percentages(votes: dict[str, int]) -> dict[str, float]:
+    """Return strategy-vote shares over the full four-strategy set.
+
+    Missing/neutral strategy states count as neutral. These are alignment shares,
+    not statistically calibrated win probabilities.
+    """
+    total = max(1, len(STRATEGIES))
+    long_count = sum(1 for key in STRATEGIES if votes.get(key, 0) == 1)
+    short_count = sum(1 for key in STRATEGIES if votes.get(key, 0) == -1)
+    neutral_count = total - long_count - short_count
+    return {
+        "long_pct": round(100.0 * long_count / total, 1),
+        "short_pct": round(100.0 * short_count / total, 1),
+        "neutral_pct": round(100.0 * neutral_count / total, 1),
+    }
 
 def _request_kline(url: str, params: dict[str, int | str], symbol: str, interval: str) -> dict[str, Any]:
     """Request MEXC candles with bounded retries for transient errors/rate limits."""
@@ -186,8 +242,16 @@ def fetch_klines(symbol: str, interval: str, bars: int) -> pd.DataFrame:
     return df
 
 
-def evaluate_symbol(symbol: str, previous_states: dict[str, int] | None = None):
-    """Return newly alertable regimes and each strategy's latest observed state."""
+def evaluate_symbol(
+    symbol: str,
+    previous_states: dict[str, int] | None = None,
+    force_refresh: bool = False,
+):
+    """Return newly alertable regimes and each strategy's latest observed state.
+
+    ``force_refresh`` is used only once when upgrading the signal format, so
+    currently active regimes receive a fresh Entry/SL/TP plan.
+    """
     previous_states = previous_states or {}
     daily = fetch_klines(symbol, "Day1", 320)
     h4 = fetch_klines(symbol, "Hour4", 360)
@@ -212,6 +276,34 @@ def evaluate_symbol(symbol: str, previous_states: dict[str, int] | None = None):
     e10, e20, e50 = (c.ewm(span=x, adjust=False).mean() for x in (10, 20, 50))
     triple_state = state_from_entries((e10 > e20) & (e20 > e50), (e10 < e20) & (e20 < e50))
     out.append(("TRIPLE_EMA_10_20_50_4H", h4, triple_state, {"EMA10": float(e10.iloc[-1]), "EMA20": float(e20.iloc[-1]), "EMA50": float(e50.iloc[-1])}))
+
+
+    # Entry and risk levels use the latest fully closed 4H candle for every strategy.
+    high = h4.high.astype(float)
+    low = h4.low.astype(float)
+    close = h4.close.astype(float)
+    previous_close = close.shift(1)
+    true_range = pd.concat(
+        [(high - low), (high - previous_close).abs(), (low - previous_close).abs()],
+        axis=1,
+    ).max(axis=1)
+    atr_series = true_range.ewm(alpha=1 / 14, adjust=False, min_periods=14).mean()
+    atr_value = float(atr_series.iloc[-1])
+    if not np.isfinite(atr_value) or atr_value <= 0:
+        raise RuntimeError(f"{symbol}: ATR(14) on closed 4H candles is unavailable")
+    LATEST_MARKET[symbol] = {
+        "high": float(high.iloc[-1]),
+        "low": float(low.iloc[-1]),
+        "close": float(close.iloc[-1]),
+        "atr": atr_value,
+        "candle_time": h4.index[-1].isoformat(),
+        # Keep the fetched closed-candle history so tracker events can be
+        # recovered even when a scheduled run or Telegram delivery was missed.
+        "candles": [
+            {"high": float(row.high), "low": float(row.low), "candle_time": timestamp.isoformat()}
+            for timestamp, row in h4.iterrows()
+        ],
+    }
 
     signals: list[dict[str, Any]] = []
     observed_states: dict[str, int] = {}
@@ -240,6 +332,9 @@ def evaluate_symbol(symbol: str, previous_states: dict[str, int] | None = None):
         elif should_emit_signal(previous_run, current):
             counts["new_signal"] += 1
             result = "initial_active_state" if previous_run is None else "direction_changed_since_last_scan"
+        elif force_refresh and current != 0:
+            counts["new_signal"] += 1
+            result = "one_time_signal_format_refresh"
         else:
             counts["unchanged"] += 1
             result = "same_direction_as_last_scan"
@@ -250,10 +345,11 @@ def evaluate_symbol(symbol: str, previous_states: dict[str, int] | None = None):
             f"candle={frame.index[-1].isoformat()}"
         )
 
-        if should_emit_signal(previous_run, current):
+        if should_emit_signal(previous_run, current) or (force_refresh and current != 0):
             candle_time = frame.index[-1]
+            id_suffix = ":format-v2" if force_refresh else ""
             signals.append({
-                "id": f"{symbol}:{key}:{int(candle_time.timestamp())}:{current}",
+                "id": f"{symbol}:{key}:{int(candle_time.timestamp())}:{current}{id_suffix}",
                 "symbol": symbol,
                 "strategy": key,
                 "strategy_label": STRATEGIES[key][0],
@@ -266,21 +362,48 @@ def evaluate_symbol(symbol: str, previous_states: dict[str, int] | None = None):
                 "_state_value": current,
             })
 
+    latest_votes = {
+        key: int(series.dropna().iloc[-1])
+        for key, frame, series, details in out
+        if len(series.dropna())
+    }
+    vote_stats = vote_percentages(latest_votes)
+    market = LATEST_MARKET[symbol]
+    for signal in signals:
+        levels = build_trade_levels(market["close"], signal["direction"], market["atr"])
+        signal.update(levels)
+        signal.update(vote_stats)
+        signal["strategy_votes"] = dict(latest_votes)
+        signal["entry_candle_time"] = market["candle_time"]
+        signal["atr_4h"] = market["atr"]
+
     return signals, observed_states
 
 
 def load_state() -> dict[str, Any]:
-    default: dict[str, Any] = {"sent_ids": [], "last_states": {}}
+    default: dict[str, Any] = {
+        "sent_ids": [],
+        "last_states": {},
+        "active_trades": {},
+        "trade_history": [],
+        "daily_counter": {},
+        "signal_format_version": 0,
+    }
     if not STATE_PATH.exists():
         return default
     try:
         saved = json.loads(STATE_PATH.read_text(encoding="utf-8"))
         if not isinstance(saved, dict):
             return default
-        sent_ids = saved.get("sent_ids", [])
-        last_states = saved.get("last_states", {})
-        default["sent_ids"] = sent_ids if isinstance(sent_ids, list) else []
-        default["last_states"] = last_states if isinstance(last_states, dict) else {}
+        default["sent_ids"] = saved.get("sent_ids", []) if isinstance(saved.get("sent_ids", []), list) else []
+        default["last_states"] = saved.get("last_states", {}) if isinstance(saved.get("last_states", {}), dict) else {}
+        default["active_trades"] = saved.get("active_trades", {}) if isinstance(saved.get("active_trades", {}), dict) else {}
+        default["trade_history"] = saved.get("trade_history", []) if isinstance(saved.get("trade_history", []), list) else []
+        default["daily_counter"] = saved.get("daily_counter", {}) if isinstance(saved.get("daily_counter", {}), dict) else {}
+        try:
+            default["signal_format_version"] = int(saved.get("signal_format_version", 0) or 0)
+        except (TypeError, ValueError):
+            default["signal_format_version"] = 0
         return default
     except (OSError, json.JSONDecodeError) as exc:
         print(f"[WARN] Could not read state file; starting with empty state: {exc}")
@@ -318,31 +441,210 @@ def send_telegram(message: str) -> bool:
     return True
 
 
+def build_trade_packets(symbol: str, signals: list[dict[str, Any]], day: str, first_counter: int):
+    """Combine same-direction strategy triggers into one independently tracked trade."""
+    by_direction: dict[str, list[dict[str, Any]]] = {"LONG": [], "SHORT": []}
+    for signal in signals:
+        by_direction.setdefault(signal["direction"], []).append(signal)
+
+    packets: list[dict[str, Any]] = []
+    counter = first_counter
+    for direction in ("LONG", "SHORT"):
+        members = by_direction.get(direction, [])
+        if not members:
+            continue
+        lead = members[0]
+        counter += 1
+        number = f"{day}-{counter:03d}"
+        packets.append({
+            "signal_id": f"{symbol}:{direction}:{number}",
+            "number": number,
+            "symbol": symbol,
+            "direction": direction,
+            "entry": lead["entry"],
+            "stop_loss": lead["stop_loss"],
+            "tp1": lead["tp1"],
+            "tp2": lead["tp2"],
+            "tp3": lead["tp3"],
+            "risk_distance": lead["risk_distance"],
+            "long_pct": lead["long_pct"],
+            "short_pct": lead["short_pct"],
+            "neutral_pct": lead["neutral_pct"],
+            "strategy_votes": dict(lead["strategy_votes"]),
+            "trigger_ids": [item["id"] for item in members],
+            "strategy_labels": list(dict.fromkeys(item["strategy_label"] for item in members)),
+            "entry_candle_time": lead["entry_candle_time"],
+            "atr_4h": lead["atr_4h"],
+        })
+    return packets, counter
+
+
+def format_group(symbol: str, packets: list[dict[str, Any]]) -> str:
+    """Format all newly triggered direction-specific trades for one symbol."""
+    blocks: list[str] = []
+    for packet in packets:
+        direction_label = "🟢 LONG" if packet["direction"] == "LONG" else "🔴 SHORT"
+        trigger_labels = "، ".join(packet["strategy_labels"]) or "نامشخص"
+        blocks.append(
+            f"{direction_label} | <b>{symbol}</b>\n"
+            f"شماره سیگنال: <b>{packet['number']}</b>\n"
+            f"استراتژی‌های صادرکننده: {trigger_labels}\n"
+            f"ورود (بسته‌شدن 4H): <code>{packet['entry']:.8g}</code>\n"
+            f"حد ضرر: <code>{packet['stop_loss']:.8g}</code>\n"
+            f"TP1: <code>{packet['tp1']:.8g}</code>\n"
+            f"TP2: <code>{packet['tp2']:.8g}</code>\n"
+            f"TP3: <code>{packet['tp3']:.8g}</code>\n"
+            f"هم‌جهتی ۴ استراتژی: LONG {packet['long_pct']:.1f}% | "
+            f"SHORT {packet['short_pct']:.1f}% | خنثی {packet['neutral_pct']:.1f}%\n"
+            f"کندل ورود: {packet['entry_candle_time']}\n"
+            f"پیگیری: بررسی TP و SL پس از بسته‌شدن هر کندل 4H"
+        )
+    return "\n\n".join(blocks) + "\n\n" + (
+        "⚠️ درصدها سهم رأی استراتژی‌ها هستند، نه احتمال بردِ اثبات‌شده. "
+        "حدها با ATR(14) چهار‌ساعته محاسبه شده‌اند. سفارش خودکار ثبت نمی‌شود."
+    )
+
+
 def format_signal(signal: dict[str, Any]) -> str:
-    direction = "🟢 LONG" if signal["direction"] == "LONG" else "🔴 SHORT"
-    details = "\n".join(
-        f"• {key}: {value:.4f}"
-        for key, value in signal["details"].items()
-        if isinstance(value, (int, float)) and np.isfinite(value)
-    )
-    return (
-        f"{direction} | <b>{signal['symbol']}</b>\n"
-        f"استراتژی: {signal['strategy_label']}\n"
-        f"تایم‌فریم: {signal['timeframe']}\n"
-        f"قیمت بسته‌شدن: <code>{signal['price']:.8g}</code>\n"
-        f"زمان کندل: {signal['candle_time']}\n{details}\n"
-        f"منبع قیمت: MEXC Futures\n"
-        f"⚠️ فقط هشدار سیگنال؛ سفارش خودکار ثبت نمی‌شود."
-    )
+    """Backward-compatible formatter for one strategy-triggered signal."""
+    day = str(signal.get("candle_time", "00000000").replace("-", "").replace(":", "").replace("T", "")[:8])
+    packets, _ = build_trade_packets(signal["symbol"], [signal], day, 0)
+    return format_group(signal["symbol"], packets)
+
+
+def register_trade(state: dict[str, Any], packet: dict[str, Any]) -> None:
+    trades = state.setdefault("active_trades", {})
+    trades[packet["signal_id"]] = {
+        "signal_id": packet["signal_id"],
+        "number": packet["number"],
+        "symbol": packet["symbol"],
+        "direction": packet["direction"],
+        "entry": packet["entry"],
+        "stop_loss": packet["stop_loss"],
+        "tp1": packet["tp1"],
+        "tp2": packet["tp2"],
+        "tp3": packet["tp3"],
+        "long_pct": packet["long_pct"],
+        "short_pct": packet["short_pct"],
+        "neutral_pct": packet["neutral_pct"],
+        "strategy_labels": packet["strategy_labels"],
+        "status": "OPEN",
+        "tp1_hit": False,
+        "tp2_hit": False,
+        "tp3_hit": False,
+        "opened_at": packet["entry_candle_time"],
+        "last_checked_candle": packet["entry_candle_time"],
+    }
+
+
+def _archive_trade(state: dict[str, Any], trade_key: str, trade: dict[str, Any], status: str, candle_time: str) -> None:
+    archived = dict(trade)
+    archived["status"] = status
+    archived["closed_at"] = candle_time
+    archived["closed_level"] = "SL" if status == "SL_HIT" else "TP3"
+    state.setdefault("trade_history", []).append(archived)
+    state["trade_history"] = state["trade_history"][-1000:]
+    state.setdefault("active_trades", {}).pop(trade_key, None)
+
+
+def monitor_trades(state: dict[str, Any]) -> None:
+    """Track every unseen closed 4H candle and retry undelivered hit events."""
+    trades = state.setdefault("active_trades", {})
+    for trade_key, trade in list(trades.items()):
+        symbol = trade.get("symbol") or trade_key.split(":", 1)[0]
+        market = LATEST_MARKET.get(symbol)
+        if not market:
+            continue
+        previous_checked = str(trade.get("last_checked_candle", trade.get("opened_at", "")))
+        candles = market.get("candles") or [{
+            "high": market["high"],
+            "low": market["low"],
+            "candle_time": market["candle_time"],
+        }]
+        candles = sorted(candles, key=lambda candle: str(candle["candle_time"]))
+        is_long = trade["direction"] == "LONG"
+
+        for candle in candles:
+            candle_time = str(candle["candle_time"])
+            if candle_time <= previous_checked:
+                continue
+            high, low = float(candle["high"]), float(candle["low"])
+            sl_hit = low <= float(trade["stop_loss"]) if is_long else high >= float(trade["stop_loss"])
+
+            # Conservative ordering: if SL and one or more targets occur in
+            # this OHLC candle, report SL only because intrabar order is unknown.
+            if sl_hit:
+                try:
+                    delivered = send_telegram(
+                        f"🛑 <b>حد ضرر خورد</b> | {symbol} | {trade['direction']}\n"
+                        f"شماره: <b>{trade.get('number', trade_key)}</b>\n"
+                        f"SL: <code>{float(trade['stop_loss']):.8g}</code>"
+                    )
+                except Exception as exc:
+                    print(f"[WARN] tracker Telegram failed {symbol}: {exc}")
+                    delivered = False
+                if delivered:
+                    _archive_trade(state, trade_key, trade, "SL_HIT", candle_time)
+                # Failed delivery leaves last_checked on the prior candle, so
+                # the hit will be re-evaluated from historical candles next run.
+                break
+
+            all_events_delivered = True
+            for number in (1, 2, 3):
+                key = f"tp{number}"
+                target = float(trade[key])
+                hit = high >= target if is_long else low <= target
+                if hit and not trade.get(f"{key}_hit", False):
+                    try:
+                        delivered = send_telegram(
+                            f"🎯 <b>TP{number} خورد</b> | {symbol} | {trade['direction']}\n"
+                            f"شماره: <b>{trade.get('number', trade_key)}</b>\n"
+                            f"هدف: <code>{target:.8g}</code>"
+                        )
+                    except Exception as exc:
+                        print(f"[WARN] tracker Telegram failed {symbol}: {exc}")
+                        delivered = False
+                    if delivered:
+                        trade[f"{key}_hit"] = True
+                    else:
+                        all_events_delivered = False
+                        break
+
+            if not all_events_delivered:
+                # Retry this exact candle on the next run. TP flags already set
+                # for earlier successful sends avoid duplicate hit messages.
+                break
+            if trade.get("tp3_hit"):
+                _archive_trade(state, trade_key, trade, "TP3_HIT", candle_time)
+                break
+
+            trade["last_checked_candle"] = candle_time
+            previous_checked = candle_time
+
+
+def _signal_day_key() -> str:
+    try:
+        local_now = datetime.now(ZoneInfo(SIGNAL_TIMEZONE))
+    except ZoneInfoNotFoundError:
+        print(f"[WARN] Unknown SIGNAL_TIMEZONE={SIGNAL_TIMEZONE}; falling back to UTC")
+        local_now = datetime.now(timezone.utc)
+    return local_now.strftime("%Y%m%d")
 
 
 def main() -> None:
     reset_diagnostics()
+    LATEST_MARKET.clear()
     state = load_state()
     sent_ids = set(state.get("sent_ids", []))
     last_states = dict(state.get("last_states", {}))
     new_last_states = dict(last_states)
     new_signals: list[dict[str, Any]] = []
+    state.setdefault("active_trades", {})
+    state.setdefault("trade_history", [])
+    state.setdefault("daily_counter", {})
+    format_upgrade_pending = int(state.get("signal_format_version", 0) or 0) < 2
+    if format_upgrade_pending:
+        print("[INFO] Signal format v2 migration: active regimes will be re-issued once with Entry/SL/TP.")
     successful_symbols = 0
     failed_symbols = 0
     sent_count = 0
@@ -355,10 +657,10 @@ def main() -> None:
 
     for symbol in SYMBOLS:
         try:
-            symbol_signals, observed = evaluate_symbol(symbol, last_states)
+            symbol_signals, observed = evaluate_symbol(
+                symbol, last_states, force_refresh=format_upgrade_pending
+            )
             successful_symbols += 1
-            # Neutral and already-known states can be saved immediately. A newly
-            # active direction is saved only after Telegram confirms delivery.
             for key, current in observed.items():
                 previous = last_states.get(key)
                 try:
@@ -376,6 +678,9 @@ def main() -> None:
             failed_symbols += 1
             print(f"[ERROR] {symbol}: {type(exc).__name__}: {exc}")
 
+    # Monitor only candles fetched successfully in this run; never stale snapshots.
+    monitor_trades(state)
+
     print(f"[DIAG] Symbol scan summary: successful={successful_symbols} failed={failed_symbols} total={len(SYMBOLS)}")
     print("[DIAG] Strategy evaluation summary:")
     for key, counts in DIAG_COUNTS.items():
@@ -384,14 +689,17 @@ def main() -> None:
             f"unchanged={counts['unchanged']} neutral={counts['neutral']} insufficient={counts['insufficient']}"
         )
 
-    # Group several strategy alerts for the same symbol into one Telegram
-    # message. This avoids flooding the chat during the first baseline scan.
-    grouped_signals: dict[str, list[dict[str, Any]]] = {}
+    signals_by_symbol: dict[str, list[dict[str, Any]]] = {}
     for signal in new_signals:
-        grouped_signals.setdefault(signal["symbol"], []).append(signal)
+        signals_by_symbol.setdefault(signal["symbol"], []).append(signal)
 
-    for symbol, symbol_signals in grouped_signals.items():
-        message = "\n\n".join(format_signal(signal) for signal in symbol_signals)
+    day = _signal_day_key()
+    day_counter = int(state["daily_counter"].get(day, 0) or 0)
+    for symbol, symbol_signals in signals_by_symbol.items():
+        packets, proposed_counter = build_trade_packets(symbol, symbol_signals, day, day_counter)
+        if not packets:
+            continue
+        message = format_group(symbol, packets)
         try:
             delivered = send_telegram(message)
         except Exception as exc:
@@ -406,17 +714,26 @@ def main() -> None:
             for signal in symbol_signals:
                 sent_ids.add(signal["id"])
                 new_last_states[signal["_state_key"]] = signal["_state_value"]
+            for packet in packets:
+                register_trade(state, packet)
+            day_counter = proposed_counter
+            state["daily_counter"][day] = day_counter
             sent_count += len(symbol_signals)
-            print(f"[SENT] {symbol}: {len(symbol_signals)} signal(s) delivered in one message")
+            print(
+                f"[SENT] {symbol}: {len(symbol_signals)} strategy trigger(s), "
+                f"{len(packets)} trade plan(s) delivered in one message"
+            )
         else:
             send_failed_count += len(symbol_signals)
 
     state["sent_ids"] = list(sent_ids)[-2500:]
     state["last_states"] = new_last_states
+    if format_upgrade_pending and failed_symbols == 0 and send_failed_count == 0:
+        state["signal_format_version"] = 2
     save_state(state)
 
     print(
-        f"Finished. New signals: {len(new_signals)} / scanned symbols: {len(SYMBOLS)} "
+        f"Finished. New strategy triggers: {len(new_signals)} / scanned symbols: {len(SYMBOLS)} "
         f"| telegram_sent={sent_count} telegram_failed={send_failed_count}"
     )
     if successful_symbols == 0 and SYMBOLS:
