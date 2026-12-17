@@ -34,10 +34,10 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install -r requirements.txt
 
-      - name: Check syntax and focused tests
+      - name: Check syntax and all unit tests
         run: |
-          python -m py_compile bot.py tests/test_four_strategy_bot.py
-          python -m unittest discover -s tests -p "test_four_strategy_bot.py" -v
+          python -m py_compile bot.py tests/test_four_strategy_bot.py tests/test_signal_levels_and_tracking.py
+          python -m unittest discover -s tests -p "test_*.py" -v
 
       - name: Validate Telegram secrets
         env:
@@ -64,6 +64,8 @@ jobs:
           API_MAX_RETRIES: "3"
           API_TIMEOUT_SECONDS: "25"
           TELEGRAM_SEND_DELAY_SECONDS: "1.05"
+          STOP_ATR_MULTIPLIER: "1.5"
+          SIGNAL_TIMEZONE: Europe/Berlin
           SYMBOLS: BTC_USDT,ETH_USDT,ZEC_USDT,SOL_USDT,XRP_USDT,PEPE_USDT,HYPE_USDT,SUI_USDT,DOGE_USDT,TAO_USDT,NEAR_USDT,WLD_USDT,LINK_USDT,LTC_USDT,ENA_USDT,QNT_USDT
           PYTHONUNBUFFERED: "1"
         run: |
