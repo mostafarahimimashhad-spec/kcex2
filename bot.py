@@ -622,6 +622,64 @@ def monitor_trades(state: dict[str, Any]) -> None:
             previous_checked = candle_time
 
 
+def build_scan_status(state: dict[str, Any]) -> list[str]:
+    """Short per-scan report: which way each open signal is moving (display only)."""
+    lines: list[str] = []
+    for trade in state.get("active_trades", {}).values():
+        market = LATEST_MARKET.get(trade.get("symbol"))
+        if not market:
+            continue
+        price = float(market["close"])
+        entry = float(trade["entry"])
+        if entry <= 0:
+            continue
+        is_long = trade["direction"] == "LONG"
+        move_pct = (price - entry) / entry * 100
+        pnl_pct = move_pct if is_long else -move_pct
+        arrow = "▲" if move_pct > 0 else ("▼" if move_pct < 0 else "▬")
+        side = "🟢" if is_long else "🔴"
+        if pnl_pct > 0:
+            toward = "✅ سمت تارگت"
+        elif pnl_pct < 0:
+            toward = "⚠️ سمت حد ضرر"
+        else:
+            toward = "➖ روی ورود"
+        hits = sum(1 for n in (1, 2, 3) if trade.get(f"tp{n}_hit"))
+        hits_text = f" | TP{hits}✔" if hits else ""
+        last_price = trade.get("last_price")
+        since = ""
+        if last_price:
+            delta = price - float(last_price)
+            since = " | از اسکن قبل " + ("▲" if delta > 0 else ("▼" if delta < 0 else "▬"))
+        trade["last_price"] = price
+        lines.append(
+            f"{side} {trade['symbol']} {trade['direction']} #{trade.get('number', '')}: "
+            f"{arrow} {move_pct:+.2f}% {toward}{hits_text}{since}"
+        )
+    return lines
+
+
+def send_scan_status(state: dict[str, Any]) -> None:
+    lines = build_scan_status(state)
+    if not lines:
+        return
+    header = "📊 <b>وضعیت سیگنال‌های باز</b>\n"
+    chunks: list[str] = []
+    current = header
+    for line in lines:
+        if len(current) + len(line) + 1 > 3800:
+            chunks.append(current)
+            current = header
+        current += line + "\n"
+    chunks.append(current)
+    for chunk in chunks:
+        try:
+            send_telegram(chunk.rstrip())
+        except Exception as exc:
+            print(f"[WARN] scan status Telegram failed: {type(exc).__name__}: {exc}")
+            break
+
+
 def _signal_day_key() -> str:
     try:
         local_now = datetime.now(ZoneInfo(SIGNAL_TIMEZONE))
@@ -725,6 +783,8 @@ def main() -> None:
             )
         else:
             send_failed_count += len(symbol_signals)
+
+    send_scan_status(state)
 
     state["sent_ids"] = list(sent_ids)[-2500:]
     state["last_states"] = new_last_states
