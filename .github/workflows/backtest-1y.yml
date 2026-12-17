@@ -22,7 +22,10 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install -r requirements.txt
-      - run: python backtest.py --days "${{ inputs.days }}" --symbols "${{ inputs.symbols }}"
+      - name: Verify live public market data before backtest
+        run: python -u scripts/test_market_data.py --symbol BTC_USDT
+      - name: Run historical backtest only when data preflight passes
+        run: python backtest.py --days "${{ inputs.days }}" --symbols "${{ inputs.symbols }}"
       - uses: actions/upload-artifact@v4
         with:
           name: trend-backtest-${{ inputs.days }}d
