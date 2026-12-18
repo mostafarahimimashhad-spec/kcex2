@@ -1,0 +1,61 @@
+name: Vote and Market Regime Research
+
+on:
+  workflow_dispatch:
+    inputs:
+      source_run_id:
+        description: 'Run ID تست وزن‌ها که artifact آن موجود است'
+        required: true
+        default: '50335813691'
+      artifact_name:
+        description: 'نام artifact داده ورودی'
+        required: true
+        default: 'weighted-vote-sweep-365d'
+      train_fraction:
+        description: 'سهم داده قدیمی‌تر برای انتخاب فیلترها (مثلاً 0.70)'
+        required: true
+        default: '0.70'
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  research:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: 'pip'
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Download previous backtest artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: ${{ inputs.artifact_name }}
+          run-id: ${{ inputs.source_run_id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: input_data
+
+      - name: Run research analysis (fees excluded)
+        run: >-
+          python research.py
+          --input input_data
+          --output research_output
+          --train-fraction '${{ inputs.train_fraction }}'
+
+      - name: Upload research reports
+        uses: actions/upload-artifact@v4
+        with:
+          name: vote-market-research-no-fees
+          path: research_output/
+          if-no-files-found: error
+          retention-days: 30
