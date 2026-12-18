@@ -1,24 +1,24 @@
 {
   "sent_ids": [
-    "ANTHROPIC_USDT:ADX_25_DI_D:1797465600:1:format-v2",
-    "LTC_USDT:ADX_25_DI_D:1797465600:-1:format-v2",
+    "TESLA_USDT:ADX_25_DI_D:1797465600:-1:format-v2",
     "LINK_USDT:ADX_25_DI_D:1797465600:-1:format-v2",
-    "TAO_USDT:ADX_25_DI_D:1797465600:-1:format-v2",
-    "LTC_USDT:GOLDEN_DEATH_50_200_4H:1797552000:-1:format-v2",
-    "TESLA_USDT:GOLDEN_DEATH_50_200_4H:1797552000:-1:format-v2",
-    "LTC_USDT:PULLBACK:SHORT:1797552000",
-    "TAO_USDT:EMA_12_26_D:1797465600:-1:format-v2",
     "TESLA_USDT:EMA_12_26_D:1797465600:-1:format-v2",
     "LTC_USDT:EMA_12_26_D:1797465600:-1:format-v2",
-    "ANTHROPIC_USDT:TRIPLE_EMA_10_20_50_4H:1797552000:1:format-v2",
-    "ANTHROPIC_USDT:PULLBACK:LONG:1797552000",
-    "LINK_USDT:EMA_12_26_D:1797465600:-1:format-v2",
-    "ANTHROPIC_USDT:EMA_12_26_D:1797465600:1:format-v2",
-    "TESLA_USDT:ADX_25_DI_D:1797465600:-1:format-v2",
+    "LTC_USDT:GOLDEN_DEATH_50_200_4H:1797552000:-1:format-v2",
+    "LTC_USDT:PULLBACK:SHORT:1797552000",
+    "TAO_USDT:ADX_25_DI_D:1797465600:-1:format-v2",
+    "ANTHROPIC_USDT:ADX_25_DI_D:1797465600:1:format-v2",
     "LINK_USDT:GOLDEN_DEATH_50_200_4H:1797552000:-1:format-v2",
-    "LINK_USDT:TRIPLE_EMA_10_20_50_4H:1797552000:-1:format-v2",
+    "ANTHROPIC_USDT:GOLDEN_DEATH_50_200_4H:1797552000:1:format-v2",
+    "ANTHROPIC_USDT:TRIPLE_EMA_10_20_50_4H:1797552000:1:format-v2",
+    "TAO_USDT:EMA_12_26_D:1797465600:-1:format-v2",
+    "LINK_USDT:EMA_12_26_D:1797465600:-1:format-v2",
+    "LTC_USDT:ADX_25_DI_D:1797465600:-1:format-v2",
+    "TESLA_USDT:GOLDEN_DEATH_50_200_4H:1797552000:-1:format-v2",
     "TAO_USDT:GOLDEN_DEATH_50_200_4H:1797552000:-1:format-v2",
-    "ANTHROPIC_USDT:GOLDEN_DEATH_50_200_4H:1797552000:1:format-v2"
+    "ANTHROPIC_USDT:PULLBACK:LONG:1797552000",
+    "LINK_USDT:TRIPLE_EMA_10_20_50_4H:1797552000:-1:format-v2",
+    "ANTHROPIC_USDT:EMA_12_26_D:1797465600:1:format-v2"
   ],
   "last_states": {
     "TAO_USDT:EMA_12_26_D": -1,
@@ -63,7 +63,8 @@
       "tp2_hit": false,
       "tp3_hit": false,
       "opened_at": "2026-12-18T00:00:00+00:00",
-      "last_checked_candle": "2026-12-18T00:00:00+00:00"
+      "last_checked_candle": "2026-12-18T00:00:00+00:00",
+      "last_price": 159.52
     },
     "LINK_USDT:SHORT:20261218-002": {
       "signal_id": "LINK_USDT:SHORT:20261218-002",
@@ -89,7 +90,8 @@
       "tp2_hit": false,
       "tp3_hit": false,
       "opened_at": "2026-12-18T00:00:00+00:00",
-      "last_checked_candle": "2026-12-18T00:00:00+00:00"
+      "last_checked_candle": "2026-12-18T00:00:00+00:00",
+      "last_price": 7.541
     },
     "LTC_USDT:SHORT:20261218-003": {
       "signal_id": "LTC_USDT:SHORT:20261218-003",
@@ -114,7 +116,8 @@
       "tp2_hit": false,
       "tp3_hit": false,
       "opened_at": "2026-12-18T00:00:00+00:00",
-      "last_checked_candle": "2026-12-18T00:00:00+00:00"
+      "last_checked_candle": "2026-12-18T00:00:00+00:00",
+      "last_price": 40.89
     },
     "ANTHROPIC_USDT:LONG:20261218-004": {
       "signal_id": "ANTHROPIC_USDT:LONG:20261218-004",
@@ -140,7 +143,8 @@
       "tp2_hit": false,
       "tp3_hit": false,
       "opened_at": "2026-12-18T00:00:00+00:00",
-      "last_checked_candle": "2026-12-18T00:00:00+00:00"
+      "last_checked_candle": "2026-12-18T00:00:00+00:00",
+      "last_price": 137.84
     },
     "TESLA_USDT:SHORT:20261218-005": {
       "signal_id": "TESLA_USDT:SHORT:20261218-005",
@@ -165,7 +169,8 @@
       "tp2_hit": false,
       "tp3_hit": false,
       "opened_at": "2026-12-18T00:00:00+00:00",
-      "last_checked_candle": "2026-12-18T00:00:00+00:00"
+      "last_checked_candle": "2026-12-18T00:00:00+00:00",
+      "last_price": 374.38
     }
   },
   "trade_history": [],
