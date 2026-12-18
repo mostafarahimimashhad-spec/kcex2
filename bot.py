@@ -1397,8 +1397,10 @@ def main() -> None:
 
             for signal in symbol_signals:
                 state_key = signal.get("_state_key")
-                if state_key and state_key not in last_states:
-                    # Suppress only this key's first observed active regime.
+                if baseline_pending and state_key and state_key not in last_states:
+                    # During an explicit state reset, suppress only first-seen
+                    # active regimes. In normal runs, first-seen signals remain
+                    # eligible as they were before the reset-recovery change.
                     # Fresh BREAKOUT/PULLBACK events have no state key and remain eligible.
                     print(
                         f"[BASELINE] {symbol} {state_key}: "
