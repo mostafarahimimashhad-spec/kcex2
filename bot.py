@@ -885,6 +885,7 @@ def load_state() -> dict[str, Any]:
         "daily_counter": {},
         "signal_format_version": 0,
         "pullback_last": {},
+        "baseline_pending": False,
     }
     if not STATE_PATH.exists():
         return default
@@ -898,6 +899,7 @@ def load_state() -> dict[str, Any]:
         default["trade_history"] = saved.get("trade_history", []) if isinstance(saved.get("trade_history", []), list) else []
         default["daily_counter"] = saved.get("daily_counter", {}) if isinstance(saved.get("daily_counter", {}), dict) else {}
         default["pullback_last"] = saved.get("pullback_last", {}) if isinstance(saved.get("pullback_last", {}), dict) else {}
+        default["baseline_pending"] = bool(saved.get("baseline_pending", False))
         try:
             default["signal_format_version"] = int(saved.get("signal_format_version", 0) or 0)
         except (TypeError, ValueError):
@@ -1353,8 +1355,11 @@ def main() -> None:
     state.setdefault("active_trades", {})
     state.setdefault("trade_history", [])
     state.setdefault("daily_counter", {})
-    format_upgrade_pending = int(state.get("signal_format_version", 0) or 0) < 2
-    if format_upgrade_pending:
+    baseline_pending = bool(state.get("baseline_pending", False))
+    format_upgrade_pending = int(state.get("signal_format_version", 0) or 0) < 2 and not baseline_pending
+    if baseline_pending:
+        print("[INFO] Silent baseline scan: current market regimes will be recorded without sending signals.")
+    elif format_upgrade_pending:
         print("[INFO] Signal format v2 migration: active regimes will be re-issued once with Entry/SL/TP.")
     successful_symbols = 0
     failed_symbols = 0
@@ -1376,6 +1381,10 @@ def main() -> None:
             )
             successful_symbols += 1
             for key, current in observed.items():
+                if baseline_pending:
+                    # Record every observed strategy direction as the initial baseline.
+                    new_last_states[key] = current
+                    continue
                 previous = last_states.get(key)
                 try:
                     previous_value = int(previous) if previous is not None else None
@@ -1383,11 +1392,12 @@ def main() -> None:
                     previous_value = None
                 if current == 0 or current == previous_value:
                     new_last_states[key] = current
-            for signal in symbol_signals:
-                if signal["id"] in sent_ids:
-                    consume_signal(signal, sent_ids, new_last_states, state)
-                else:
-                    new_signals.append(signal)
+            if not baseline_pending:
+                for signal in symbol_signals:
+                    if signal["id"] in sent_ids:
+                        consume_signal(signal, sent_ids, new_last_states, state)
+                    else:
+                        new_signals.append(signal)
         except InsufficientHistory as exc:
             skipped_symbols += 1
             print(f"[SKIP] {symbol}: {exc}")
@@ -1395,9 +1405,11 @@ def main() -> None:
             failed_symbols += 1
             print(f"[ERROR] {symbol}: {type(exc).__name__}: {exc}")
 
-    # Monitor only candles fetched successfully in this run; never stale snapshots.
-    monitor_trades(state)
-    expire_old_trades(state)
+    # During baseline, do not process trades or signals; this is only a state snapshot.
+    if not baseline_pending:
+        # Monitor only candles fetched successfully in this run; never stale snapshots.
+        monitor_trades(state)
+        expire_old_trades(state)
 
     print(f"[DIAG] Symbol scan summary: successful={successful_symbols} failed={failed_symbols} skipped={skipped_symbols} total={len(symbols)}")
     print("[DIAG] Strategy evaluation summary:")
@@ -1518,12 +1530,27 @@ def main() -> None:
         else:
             send_failed_count += len(symbol_signals)
 
-    if SEND_SCAN_STATUS:
+    if baseline_pending:
+        # A skipped or failed symbol means the snapshot is incomplete; retry silently.
+        baseline_complete = (
+            bool(symbols)
+            and successful_symbols == len(symbols)
+            and failed_symbols == 0
+            and skipped_symbols == 0
+        )
+        if baseline_complete:
+            state["baseline_pending"] = False
+            state["signal_format_version"] = 2
+            print("[INFO] Silent baseline completed. New regime changes will be eligible from the next scan.")
+        else:
+            state["baseline_pending"] = True
+            print("[WARN] Silent baseline incomplete; it will retry without sending signals next scan.")
+    elif SEND_SCAN_STATUS:
         send_scan_status(state)
 
     state["sent_ids"] = list(sent_ids)[-2500:]
     state["last_states"] = new_last_states
-    if format_upgrade_pending and failed_symbols == 0 and send_failed_count == 0:
+    if format_upgrade_pending and failed_symbols == 0 and skipped_symbols == 0 and send_failed_count == 0:
         state["signal_format_version"] = 2
     save_state(state)
 
