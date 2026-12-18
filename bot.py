@@ -53,8 +53,8 @@ MAX_TRADE_AGE_HOURS = max(0.0, float(os.getenv("MAX_TRADE_AGE_HOURS", "168")))
 # Extra liquid coins are added automatically from MEXC's 24h turnover ranking (0 = off).
 DYNAMIC_SYMBOLS_COUNT = max(0, int(os.getenv("DYNAMIC_SYMBOLS_COUNT", "30")))
 DYNAMIC_MIN_TURNOVER = max(0.0, float(os.getenv("DYNAMIC_MIN_TURNOVER", "20000000")))
-# The per-scan "open signals status" message is off by default.
-SEND_SCAN_STATUS = os.getenv("SEND_SCAN_STATUS", "0").strip().lower() in ("1", "true", "yes")
+# Per-scan status of OPEN trades only (progress toward TP / SL); never lists every scanned coin.
+SEND_SCAN_STATUS = os.getenv("SEND_SCAN_STATUS", "1").strip().lower() in ("1", "true", "yes")
 
 SYMBOLS = [
     s.strip().upper()
@@ -1143,6 +1143,31 @@ def resolve_symbols() -> list[str]:
     return merged
 
 
+def progress_text(trade: dict[str, Any], price: float) -> str:
+    """How far the price is toward the next TP (in profit) or toward the stop (in loss), in %."""
+    try:
+        entry = float(trade["entry"])
+    except (KeyError, TypeError, ValueError):
+        return ""
+    is_long = trade.get("direction") == "LONG"
+    gain = (price - entry) if is_long else (entry - price)
+    if gain > 0:
+        for n in (1, 2, 3):
+            target = trade.get(f"tp{n}")
+            if target and not trade.get(f"tp{n}_hit"):
+                distance = abs(float(target) - entry)
+                if distance > 0:
+                    return f" ({min(100.0, gain / distance * 100):.0f}٪ تا TP{n})"
+                break
+    elif gain < 0:
+        stop = trade.get("stop_loss")
+        if stop:
+            distance = abs(entry - float(stop))
+            if distance > 0:
+                return f" ({min(100.0, -gain / distance * 100):.0f}٪ تا حد ضرر)"
+    return ""
+
+
 def build_scan_status(state: dict[str, Any]) -> list[str]:
     """Short per-scan report: which way each open signal is moving (display only)."""
     lines: list[str] = []
@@ -1160,9 +1185,9 @@ def build_scan_status(state: dict[str, Any]) -> list[str]:
         arrow = "▲" if move_pct > 0 else ("▼" if move_pct < 0 else "▬")
         side = "🟢" if is_long else "🔴"
         if pnl_pct > 0:
-            toward = "✅ سمت تارگت"
+            toward = "✅ سمت تارگت" + progress_text(trade, price)
         elif pnl_pct < 0:
-            toward = "⚠️ سمت حد ضرر"
+            toward = "⚠️ سمت حد ضرر" + progress_text(trade, price)
         else:
             toward = "➖ روی ورود"
         hits = sum(1 for n in (1, 2, 3) if trade.get(f"tp{n}_hit"))
