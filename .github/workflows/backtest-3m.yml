@@ -1,12 +1,12 @@
-name: Backtest 3 months (no fees)
+name: Backtest 365 days (no fees)
 
 on:
   workflow_dispatch:
     inputs:
       days:
-        description: "تعداد روز بک‌تست (پیش‌فرض ۹۰ = سه ماه)"
+        description: "تعداد روز بک‌تست (پیش‌فرض ۳۶۵ = یک سال)"
         required: false
-        default: "90"
+        default: "365"
       end_date:
         description: "اختیاری: تاریخ پایان به شکل YYYY-MM-DD (خالی = همین حالا)"
         required: false
@@ -16,13 +16,13 @@ permissions:
   contents: read
 
 concurrency:
-  group: backtest-3m-${{ github.ref }}
+  group: backtest-365d-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   backtest:
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 240
     steps:
       - name: Checkout repository
         uses: actions/checkout@v5
@@ -42,7 +42,7 @@ jobs:
       - name: Unit tests of the backtest
         run: python -m unittest tests.test_backtest_3m -v
 
-      - name: Run 3-month replay (zero fees, zero slippage)
+      - name: Run 365-day replay (zero fees, zero slippage)
         env:
           # Same strategy settings as signals.yml, so the replay tests the live bot.
           MEXC_BASE_URL: https://contract.mexc.com
@@ -89,7 +89,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: backtest-3m-results
+          name: backtest-365d-results
           path: |
             backtest_3m_results/
             backtest.log
