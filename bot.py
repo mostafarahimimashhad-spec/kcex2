@@ -38,6 +38,21 @@ ZONE_ATR = max(0.1, float(os.getenv("ZONE_ATR", "1.0")))                  # max 
 MIN_ROOM_R = max(0.0, float(os.getenv("MIN_ROOM_R", "1.0")))              # free room to the opposite level, in R
 SR_STOP_BUFFER_ATR = max(0.0, float(os.getenv("SR_STOP_BUFFER_ATR", "0.3")))
 USE_SR_STOP = os.getenv("USE_SR_STOP", "1").strip().lower() not in ("0", "false", "no", "")
+# Pullback signals: an already-active trend (same vote rules) that returns to support/resistance.
+PULLBACK_ENABLED = os.getenv("PULLBACK_ENABLED", "1").strip().lower() not in ("0", "false", "no", "")
+PULLBACK_COOLDOWN_HOURS = max(0.0, float(os.getenv("PULLBACK_COOLDOWN_HOURS", "48")))
+BREAKOUT_ENABLED = os.getenv("BREAKOUT_ENABLED", "1").strip().lower() not in ("0", "false", "no", "")
+BREAKOUT_COOLDOWN_HOURS = max(0.0, float(os.getenv("BREAKOUT_COOLDOWN_HOURS", "24")))
+# A level counts only if it is a real floor/ceiling: score >= this (4H swing = 1, daily swing / 20d / 7d / yesterday = 2).
+MIN_LEVEL_SCORE = max(1, int(os.getenv("MIN_LEVEL_SCORE", "2")))
+# A strategy flip older than this is "stale": it no longer triggers a regular signal (pullback/breakout handle it).
+REGIME_FRESH_CANDLES_4H = max(0, int(os.getenv("REGIME_FRESH_CANDLES_4H", "12")))
+REGIME_FRESH_CANDLES_D = max(0, int(os.getenv("REGIME_FRESH_CANDLES_D", "3")))
+# Open trades are closed (with a message) after this many hours without reaching SL or TP3.
+MAX_TRADE_AGE_HOURS = max(0.0, float(os.getenv("MAX_TRADE_AGE_HOURS", "168")))
+# Extra liquid coins are added automatically from MEXC's 24h turnover ranking (0 = off).
+DYNAMIC_SYMBOLS_COUNT = max(0, int(os.getenv("DYNAMIC_SYMBOLS_COUNT", "30")))
+DYNAMIC_MIN_TURNOVER = max(0.0, float(os.getenv("DYNAMIC_MIN_TURNOVER", "20000000")))
 # The per-scan "open signals status" message is off by default.
 SEND_SCAN_STATUS = os.getenv("SEND_SCAN_STATUS", "0").strip().lower() in ("1", "true", "yes")
 
@@ -230,22 +245,46 @@ def swing_levels(df: pd.DataFrame, window: int, lookback: int) -> tuple[list[flo
     return highs, lows
 
 
-def find_sr_levels(h4: pd.DataFrame, daily: pd.DataFrame) -> tuple[list[float], list[float]]:
+def cluster_levels(items: list[tuple[float, int]], tolerance: float) -> list[tuple[float, int]]:
+    """Merge nearby levels; the score of a cluster is the sum of its members' weights."""
+    if not items:
+        return []
+    items = sorted(items)
+    clusters: list[list[tuple[float, int]]] = [[items[0]]]
+    for item in items[1:]:
+        if item[0] - clusters[-1][0][0] <= tolerance:
+            clusters[-1].append(item)
+        else:
+            clusters.append([item])
+    return [(sum(p for p, _ in c) / len(c), sum(w for _, w in c)) for c in clusters]
+
+
+def find_sr_levels(h4: pd.DataFrame, daily: pd.DataFrame, atr: float | None = None) -> tuple[list[float], list[float]]:
     """Return (resistance/ceiling levels, support/floor levels).
 
-    Swing highs/lows on 4H and daily, plus the floor/ceiling of the last
-    20 days, the last 7 days (4H) and yesterday's low/high.
+    Sources: 4H swings (weight 1), daily swings and the 20-day floor/ceiling
+    (weight 2), and the 7-day / yesterday extremes (weight 1: they are recent and
+    unproven, so they only count when another level confirms them). The newest
+    candles never form their own level: the last 12h are excluded from the 7-day
+    extreme and yesterday is excluded from the 20-day one, so a fresh new low is
+    not mistaken for a "support". With `atr`, nearby levels are merged and only
+    levels with score >= MIN_LEVEL_SCORE are kept.
     """
     h4_hi, h4_lo = swing_levels(h4, 5, 250)
     d_hi, d_lo = swing_levels(daily, 3, 120)
-    d20 = daily.iloc[-20:]
-    w7 = h4.iloc[-42:]
-    highs = h4_hi + d_hi + [
-        float(d20["high"].max()), float(w7["high"].max()), float(daily["high"].iloc[-1]),
+    d20 = daily.iloc[-21:-1] if len(daily) > 21 else daily
+    w7 = h4.iloc[-45:-3] if len(h4) > 45 else h4
+    high_items = [(x, 1) for x in h4_hi] + [(x, 2) for x in d_hi] + [
+        (float(d20["high"].max()), 2), (float(w7["high"].max()), 1), (float(daily["high"].iloc[-1]), 1),
     ]
-    lows = h4_lo + d_lo + [
-        float(d20["low"].min()), float(w7["low"].min()), float(daily["low"].iloc[-1]),
+    low_items = [(x, 1) for x in h4_lo] + [(x, 2) for x in d_lo] + [
+        (float(d20["low"].min()), 2), (float(w7["low"].min()), 1), (float(daily["low"].iloc[-1]), 1),
     ]
+    if atr is None:
+        return [p for p, _ in high_items], [p for p, _ in low_items]
+    tolerance = 0.4 * atr
+    highs = [p for p, score in cluster_levels(high_items, tolerance) if score >= MIN_LEVEL_SCORE]
+    lows = [p for p, score in cluster_levels(low_items, tolerance) if score >= MIN_LEVEL_SCORE]
     return highs, lows
 
 
@@ -256,7 +295,7 @@ def analyze_setup(direction: str, close: float, atr: float, h4: pd.DataFrame, da
     next resistance; SHORT is the mirror image.
     """
     pressure = volume_pressure(h4)
-    highs, lows = find_sr_levels(h4, daily)
+    highs, lows = find_sr_levels(h4, daily, atr)
     result: dict[str, Any] = {
         "ok": False, "reason": "", "volume_ratio": pressure["ratio"],
         "volume_vote": pressure["vote"], "volume_net": pressure["net"],
@@ -264,7 +303,7 @@ def analyze_setup(direction: str, close: float, atr: float, h4: pd.DataFrame, da
     }
 
     if direction == "LONG":
-        near = [x for x in lows if x <= close + 0.3 * atr]
+        near = [x for x in lows if x <= close + 0.15 * atr]
         level = max(near) if near else None
         far = [x for x in highs if x > close]
         opposite = min(far) if far else None
@@ -275,7 +314,7 @@ def analyze_setup(direction: str, close: float, atr: float, h4: pd.DataFrame, da
         stop = level - SR_STOP_BUFFER_ATR * atr
         result["support"], result["resistance"] = level, opposite
     else:
-        near = [x for x in highs if x >= close - 0.3 * atr]
+        near = [x for x in highs if x >= close - 0.15 * atr]
         level = min(near) if near else None
         far = [x for x in lows if x < close]
         opposite = max(far) if far else None
@@ -304,9 +343,75 @@ def analyze_setup(direction: str, close: float, atr: float, h4: pd.DataFrame, da
     return result
 
 
-def build_analysis_text(direction: str, agree: int, analysis: dict[str, Any]) -> str:
+def analyze_breakout(direction: str, atr: float, h4: pd.DataFrame, daily: pd.DataFrame) -> dict[str, Any]:
+    """Did the last closed 4H candle break a real ceiling (LONG) / floor (SHORT)?
+
+    The level must be a clustered major level computed WITHOUT the breakout
+    candle, the previous close must still be on the other side of it, and the
+    close must be beyond it by at least 0.1 ATR (but not more than 1 ATR, so
+    late/overextended entries are skipped). The broken level becomes the stop
+    reference; free room to the next major level must be at least MIN_ROOM_R.
+    """
+    pressure = volume_pressure(h4)
+    close = float(h4["close"].iloc[-1])
+    prev_close = float(h4["close"].iloc[-2])
+    highs, lows = find_sr_levels(h4.iloc[:-1], daily, atr)
+    result: dict[str, Any] = {
+        "ok": False, "reason": "", "volume_ratio": pressure["ratio"],
+        "volume_vote": pressure["vote"], "volume_net": pressure["net"],
+        "support": None, "resistance": None, "risk": None, "room_r": None, "zone_atr": None,
+    }
+    if direction == "LONG":
+        crossed = [x for x in highs if prev_close <= x <= close - 0.1 * atr and close - x <= atr]
+        if not crossed:
+            result["reason"] = "no_ceiling_broken"
+            return result
+        level = max(crossed)
+        above = [x for x in highs if x > close]
+        opposite = min(above) if above else None
+        stop = level - SR_STOP_BUFFER_ATR * atr
+        result["support"], result["resistance"] = level, opposite
+        result["zone_atr"] = round((close - level) / atr, 2)
+    else:
+        crossed = [x for x in lows if prev_close >= x >= close + 0.1 * atr and x - close <= atr]
+        if not crossed:
+            result["reason"] = "no_floor_broken"
+            return result
+        level = min(crossed)
+        below = [x for x in lows if x < close]
+        opposite = max(below) if below else None
+        stop = level + SR_STOP_BUFFER_ATR * atr
+        result["resistance"], result["support"] = level, opposite
+        result["zone_atr"] = round((level - close) / atr, 2)
+    risk = min(max(abs(close - stop), 1.0 * atr), 2.5 * atr) if USE_SR_STOP else atr * STOP_ATR_MULTIPLIER
+    result["risk"] = risk
+    result["level"] = level
+    if opposite is not None:
+        result["room_r"] = round(abs(opposite - close) / risk, 2)
+        if result["room_r"] < MIN_ROOM_R:
+            result["reason"] = f"no_room_after_breakout {result['room_r']}R < {MIN_ROOM_R}R"
+            return result
+    result["ok"] = True
+    return result
+
+
+def build_analysis_text(direction: str, agree: int, analysis: dict[str, Any], kind: str = "ZONE") -> str:
     """One short Persian analysis line set shown under the signal."""
     side = "لانگ" if direction == "LONG" else "شورت"
+    if kind == "BREAKOUT":
+        want = 1 if direction == "LONG" else -1
+        vote = analysis.get("volume_vote", 0)
+        helper = "حجم تأییدکننده است" if vote == want else ("حجم خلاف جهت است ⚠️" if vote == -want else "حجم خنثی")
+        name = "سقف" if direction == "LONG" else "کف"
+        parts = [
+            f"{agree} از ۴ استراتژی {side}",
+            f"شکست {name} <code>{analysis['level']:.8g}</code> با بسته‌شدن کندل 4H",
+            f"{helper} ({analysis.get('volume_ratio', 0):.2f}× میانگین)",
+        ]
+        nxt = analysis.get("resistance") if direction == "LONG" else analysis.get("support")
+        if nxt is not None and analysis.get("room_r") is not None:
+            parts.append(f"تا سطح بعدی <code>{nxt:.8g}</code> حدود {analysis['room_r']}R جا هست")
+        return "تحلیل: " + "، ".join(parts)
     level_name = "حمایت" if direction == "LONG" else "مقاومت"
     level = analysis.get("support") if direction == "LONG" else analysis.get("resistance")
     opposite_name = "مقاومت" if direction == "LONG" else "حمایت"
@@ -375,6 +480,10 @@ def _request_kline(url: str, params: dict[str, int | str], symbol: str, interval
     raise RuntimeError(f"{symbol} {interval}: market-data request failed after retries: {last_error}")
 
 
+class InsufficientHistory(RuntimeError):
+    """Coin is too new for the strategies (not enough closed candles); skipped quietly."""
+
+
 def fetch_klines(symbol: str, interval: str, bars: int) -> pd.DataFrame:
     seconds_by_interval = {"Day1": 86400, "Hour4": 14400}
     if interval not in seconds_by_interval:
@@ -418,16 +527,49 @@ def fetch_klines(symbol: str, interval: str, bars: int) -> pd.DataFrame:
 
     minimum = 205 if interval == "Hour4" else 220
     if len(df) < minimum:
-        raise RuntimeError(
+        raise InsufficientHistory(
             f"{symbol} {interval}: not enough CLOSED candles ({len(df)}; minimum {minimum})"
         )
     return df
+
+
+def pullback_on_cooldown(
+    pullback_last: dict[str, str] | None, symbol: str, direction: str, candle_time: Any,
+    suffix: str = "", hours: float | None = None,
+) -> bool:
+    limit_hours = PULLBACK_COOLDOWN_HOURS if hours is None else hours
+    last = (pullback_last or {}).get(f"{symbol}:{direction}{suffix}")
+    if not last or limit_hours <= 0:
+        return False
+    try:
+        last_ts = pd.Timestamp(last)
+        now_ts = pd.Timestamp(candle_time)
+        if last_ts.tzinfo is None:
+            last_ts = last_ts.tz_localize("UTC")
+        if now_ts.tzinfo is None:
+            now_ts = now_ts.tz_localize("UTC")
+    except (ValueError, TypeError):
+        return False
+    return (now_ts - last_ts) < pd.Timedelta(hours=limit_hours)
+
+
+def consume_signal(signal: dict[str, Any], sent_ids: set, last_states: dict[str, Any], state: dict[str, Any]) -> None:
+    """Mark a signal as handled (sent, or intentionally skipped) so it never repeats."""
+    sent_ids.add(signal["id"])
+    key = signal.get("_state_key")
+    if key:
+        last_states[key] = signal["_state_value"]
+    if signal.get("strategy") in ("PULLBACK", "BREAKOUT"):
+        stamp = signal.get("entry_candle_time") or signal.get("candle_time")
+        suffix = ":BO" if signal["strategy"] == "BREAKOUT" else ""
+        state.setdefault("pullback_last", {})[f"{signal['symbol']}:{signal['direction']}{suffix}"] = stamp
 
 
 def evaluate_symbol(
     symbol: str,
     previous_states: dict[str, int] | None = None,
     force_refresh: bool = False,
+    pullback_last: dict[str, str] | None = None,
 ):
     """Return newly alertable regimes and each strategy's latest observed state.
 
@@ -508,9 +650,17 @@ def evaluate_symbol(
 
         counts["evaluated"] += 1
         observed_states[state_key] = current
+        values = state_series.to_numpy()
+        changed_at = np.nonzero(values != current)[0]
+        age_candles = (len(values) - 1 - int(changed_at[-1])) if len(changed_at) else len(values)
+        fresh_limit = REGIME_FRESH_CANDLES_D if STRATEGIES[key][1] == "1D" else REGIME_FRESH_CANDLES_4H
+        is_fresh = fresh_limit <= 0 or age_candles <= fresh_limit
         if current == 0:
             counts["neutral"] += 1
             result = "neutral_state"
+        elif should_emit_signal(previous_run, current) and not is_fresh:
+            counts["unchanged"] += 1
+            result = f"stale_regime_change_skipped age={age_candles}"
         elif should_emit_signal(previous_run, current):
             counts["new_signal"] += 1
             result = "initial_active_state" if previous_run is None else "direction_changed_since_last_scan"
@@ -527,7 +677,7 @@ def evaluate_symbol(
             f"candle={frame.index[-1].isoformat()}"
         )
 
-        if should_emit_signal(previous_run, current) or (force_refresh and current != 0):
+        if (should_emit_signal(previous_run, current) and is_fresh) or (force_refresh and current != 0):
             candle_time = frame.index[-1]
             id_suffix = ":format-v2" if force_refresh else ""
             signals.append({
@@ -575,8 +725,70 @@ def evaluate_symbol(
             if analyses[direction]["ok"]:
                 kept.append(signal)
         signals = kept
+
+        # Extra setups on an already active trend (same vote rules as regular signals):
+        #  1) BREAKOUT: the last 4H candle closed through a real ceiling/floor.
+        #  2) PULLBACK: price is back at support/resistance and the last 4H candle confirms.
+        if (PULLBACK_ENABLED or BREAKOUT_ENABLED) and not signals:
+            last_open, last_close = float(h4["open"].iloc[-1]), float(h4["close"].iloc[-1])
+            candle_ts = h4.index[-1]
+            for direction in ("LONG", "SHORT"):
+                if not filter_by_vote_majority([{"direction": direction}], latest_votes, volume_vote=helper["vote"]):
+                    continue
+                chosen: tuple[str, str, dict[str, Any]] | None = None
+
+                if BREAKOUT_ENABLED:
+                    if pullback_on_cooldown(pullback_last, symbol, direction, candle_ts, ":BO", BREAKOUT_COOLDOWN_HOURS):
+                        print(f"[DIAG] {symbol} | breakout {direction} skipped: cooldown")
+                    else:
+                        breakout = analyze_breakout(direction, market["atr"], h4, daily)
+                        print(
+                            f"[DIAG] {symbol} | breakout {direction} ok={breakout['ok']} {breakout['reason']} "
+                            f"room_r={breakout['room_r']}"
+                        )
+                        if breakout["ok"]:
+                            chosen = ("BREAKOUT", "شکست سقف" if direction == "LONG" else "شکست کف", breakout)
+
+                if chosen is None and PULLBACK_ENABLED:
+                    if pullback_on_cooldown(pullback_last, symbol, direction, candle_ts):
+                        print(f"[DIAG] {symbol} | pullback {direction} skipped: cooldown")
+                    else:
+                        bounced = last_close > last_open if direction == "LONG" else last_close < last_open
+                        if not bounced:
+                            print(f"[DIAG] {symbol} | pullback {direction} skipped: last 4H candle does not confirm")
+                        else:
+                            analysis = analyses.get(direction) or analyze_setup(
+                                direction, market["close"], market["atr"], h4, daily
+                            )
+                            analyses[direction] = analysis
+                            print(
+                                f"[DIAG] {symbol} | pullback {direction} ok={analysis['ok']} {analysis['reason']} "
+                                f"support={analysis['support']} resistance={analysis['resistance']} "
+                                f"zone_atr={analysis['zone_atr']} room_r={analysis['room_r']}"
+                            )
+                            if analysis["ok"]:
+                                label = "پولبک به حمایت" if direction == "LONG" else "پولبک به مقاومت"
+                                chosen = ("PULLBACK", label, analysis)
+
+                if chosen is None:
+                    continue
+                kind, label, analysis = chosen
+                signals.append({
+                    "id": f"{symbol}:{kind}:{direction}:{int(candle_ts.timestamp())}",
+                    "symbol": symbol,
+                    "strategy": kind,
+                    "strategy_label": label,
+                    "timeframe": "4H",
+                    "direction": direction,
+                    "price": float(h4.close.iloc[-1]),
+                    "candle_time": candle_ts.isoformat(),
+                    "details": {},
+                    "_state_key": None,
+                    "_state_value": 0,
+                    "_analysis": analysis,
+                })
     for signal in signals:
-        analysis = analyses.get(signal["direction"])
+        analysis = signal.pop("_analysis", None) or analyses.get(signal["direction"])
         levels = build_trade_levels(
             market["close"], signal["direction"], market["atr"],
             risk=analysis["risk"] if analysis and USE_SETUP_FILTER else None,
@@ -584,7 +796,10 @@ def evaluate_symbol(
         signal.update(levels)
         if analysis:
             agree = sum(1 for key in STRATEGIES if latest_votes.get(key, 0) == (1 if signal["direction"] == "LONG" else -1))
-            signal["analysis_text"] = build_analysis_text(signal["direction"], agree, analysis)
+            signal["analysis_text"] = build_analysis_text(
+                signal["direction"], agree, analysis,
+                kind="BREAKOUT" if signal.get("strategy") == "BREAKOUT" else "ZONE",
+            )
             signal["volume_ratio"] = analysis["volume_ratio"]
             signal["support"] = analysis["support"]
             signal["resistance"] = analysis["resistance"]
@@ -604,6 +819,7 @@ def load_state() -> dict[str, Any]:
         "trade_history": [],
         "daily_counter": {},
         "signal_format_version": 0,
+        "pullback_last": {},
     }
     if not STATE_PATH.exists():
         return default
@@ -616,6 +832,7 @@ def load_state() -> dict[str, Any]:
         default["active_trades"] = saved.get("active_trades", {}) if isinstance(saved.get("active_trades", {}), dict) else {}
         default["trade_history"] = saved.get("trade_history", []) if isinstance(saved.get("trade_history", []), list) else []
         default["daily_counter"] = saved.get("daily_counter", {}) if isinstance(saved.get("daily_counter", {}), dict) else {}
+        default["pullback_last"] = saved.get("pullback_last", {}) if isinstance(saved.get("pullback_last", {}), dict) else {}
         try:
             default["signal_format_version"] = int(saved.get("signal_format_version", 0) or 0)
         except (TypeError, ValueError):
@@ -755,8 +972,20 @@ def register_trade(state: dict[str, Any], packet: dict[str, Any]) -> None:
     }
 
 
-def _archive_trade(state: dict[str, Any], trade_key: str, trade: dict[str, Any], status: str, candle_time: str) -> None:
+def trade_result_pct(trade: dict[str, Any], price: float) -> float:
+    entry = float(trade["entry"])
+    move = (float(price) - entry) / entry * 100 if entry > 0 else 0.0
+    return move if trade["direction"] == "LONG" else -move
+
+
+def _archive_trade(
+    state: dict[str, Any], trade_key: str, trade: dict[str, Any], status: str, candle_time: str,
+    price: float | None = None,
+) -> None:
     archived = dict(trade)
+    if price is not None:
+        archived["closed_price"] = float(price)
+        archived["result_pct"] = round(trade_result_pct(trade, price), 3)
     archived["status"] = status
     archived["closed_at"] = candle_time
     archived["closed_level"] = {"SL_HIT": "SL", "TP3_HIT": "TP3"}.get(status, status)
@@ -838,6 +1067,80 @@ def monitor_trades(state: dict[str, Any]) -> None:
 
             trade["last_checked_candle"] = candle_time
             previous_checked = candle_time
+
+
+def expire_old_trades(state: dict[str, Any]) -> None:
+    """Close trades that reached neither SL nor TP3 within MAX_TRADE_AGE_HOURS."""
+    if MAX_TRADE_AGE_HOURS <= 0:
+        return
+    for trade_key, trade in list(state.get("active_trades", {}).items()):
+        market = LATEST_MARKET.get(trade.get("symbol"))
+        if not market:
+            continue
+        try:
+            opened = pd.Timestamp(trade["opened_at"])
+            now_ts = pd.Timestamp(market["candle_time"])
+            if opened.tzinfo is None:
+                opened = opened.tz_localize("UTC")
+            if now_ts.tzinfo is None:
+                now_ts = now_ts.tz_localize("UTC")
+        except (KeyError, ValueError, TypeError):
+            continue
+        if (now_ts - opened) < pd.Timedelta(hours=MAX_TRADE_AGE_HOURS):
+            continue
+        price = float(market["close"])
+        result = trade_result_pct(trade, price)
+        hits = sum(1 for n in (1, 2, 3) if trade.get(f"tp{n}_hit"))
+        try:
+            delivered = send_telegram(
+                f"⏱ <b>معامله منقضی شد</b> | {trade['symbol']} | {trade['direction']}\n"
+                f"شماره: <b>{trade.get('number', trade_key)}</b>\n"
+                f"بعد از {MAX_TRADE_AGE_HOURS / 24:g} روز به SL و TP3 نرسید؛ پیشنهاد: ببندید.\n"
+                f"قیمت فعلی: <code>{price:.8g}</code> | نتیجه: <b>{result:+.2f}%</b>"
+                + (f" | TP{hits}✔" if hits else "")
+            )
+        except Exception as exc:
+            print(f"[WARN] expiry Telegram failed {trade.get('symbol')}: {exc}")
+            delivered = False
+        if delivered:
+            _archive_trade(state, trade_key, trade, "EXPIRED", market["candle_time"], price=price)
+
+
+def fetch_dynamic_symbols(count: int, min_turnover: float) -> list[str]:
+    """Top USDT perpetuals by 24h turnover from MEXC (empty list on any problem)."""
+    if count <= 0:
+        return []
+    try:
+        response = requests.get(f"{BASE_URL}/api/v1/contract/ticker", timeout=API_TIMEOUT_SECONDS)
+        response.raise_for_status()
+        payload = response.json()
+        rows = payload.get("data") if isinstance(payload, dict) else None
+        if isinstance(rows, dict):
+            rows = [rows]
+        if not isinstance(rows, list):
+            raise RuntimeError("unexpected ticker payload")
+        ranked: list[tuple[float, str]] = []
+        for row in rows:
+            symbol = str(row.get("symbol", "")).upper()
+            try:
+                turnover = float(row.get("amount24", 0) or 0)
+            except (TypeError, ValueError):
+                continue
+            if symbol.endswith("_USDT") and turnover >= min_turnover:
+                ranked.append((turnover, symbol))
+        ranked.sort(reverse=True)
+        return [symbol for _, symbol in ranked[:count]]
+    except Exception as exc:
+        print(f"[WARN] dynamic symbol list unavailable, using the fixed list only: {type(exc).__name__}: {exc}")
+        return []
+
+
+def resolve_symbols() -> list[str]:
+    merged = list(SYMBOLS)
+    for symbol in fetch_dynamic_symbols(DYNAMIC_SYMBOLS_COUNT, DYNAMIC_MIN_TURNOVER):
+        if symbol not in merged:
+            merged.append(symbol)
+    return merged
 
 
 def build_scan_status(state: dict[str, Any]) -> list[str]:
@@ -954,18 +1257,21 @@ def main() -> None:
         print("[INFO] Signal format v2 migration: active regimes will be re-issued once with Entry/SL/TP.")
     successful_symbols = 0
     failed_symbols = 0
+    skipped_symbols = 0
     sent_count = 0
     send_failed_count = 0
 
-    print(f"[INFO] Four Strategy Crypto Signals started; symbols={len(SYMBOLS)}")
+    symbols = resolve_symbols()
+    print(f"[INFO] Four Strategy Crypto Signals started; symbols={len(symbols)} (fixed={len(SYMBOLS)})")
     print(f"[INFO] Market data provider: MEXC Futures; base_url={BASE_URL}")
     print(f"[INFO] Telegram configured: {'yes' if TOKEN and CHAT_ID else 'no'}")
     print(f"[INFO] State file: {STATE_PATH}")
 
-    for symbol in SYMBOLS:
+    for symbol in symbols:
         try:
             symbol_signals, observed = evaluate_symbol(
-                symbol, last_states, force_refresh=format_upgrade_pending
+                symbol, last_states, force_refresh=format_upgrade_pending,
+                pullback_last=state.get("pullback_last", {}),
             )
             successful_symbols += 1
             for key, current in observed.items():
@@ -978,17 +1284,21 @@ def main() -> None:
                     new_last_states[key] = current
             for signal in symbol_signals:
                 if signal["id"] in sent_ids:
-                    new_last_states[signal["_state_key"]] = signal["_state_value"]
+                    consume_signal(signal, sent_ids, new_last_states, state)
                 else:
                     new_signals.append(signal)
+        except InsufficientHistory as exc:
+            skipped_symbols += 1
+            print(f"[SKIP] {symbol}: {exc}")
         except Exception as exc:
             failed_symbols += 1
             print(f"[ERROR] {symbol}: {type(exc).__name__}: {exc}")
 
     # Monitor only candles fetched successfully in this run; never stale snapshots.
     monitor_trades(state)
+    expire_old_trades(state)
 
-    print(f"[DIAG] Symbol scan summary: successful={successful_symbols} failed={failed_symbols} total={len(SYMBOLS)}")
+    print(f"[DIAG] Symbol scan summary: successful={successful_symbols} failed={failed_symbols} skipped={skipped_symbols} total={len(symbols)}")
     print("[DIAG] Strategy evaluation summary:")
     for key, counts in DIAG_COUNTS.items():
         print(
@@ -1009,11 +1319,14 @@ def main() -> None:
 
         # Already holding the same direction -> do not open a duplicate.
         open_now = open_trades_for(state, symbol)
-        packets = [p for p in packets if not any(t["direction"] == p["direction"] for _, t in open_now)]
+        # A same-direction trade blocks a new one only while it is still at full risk (TP1 not hit yet).
+        packets = [
+            p for p in packets
+            if not any(t["direction"] == p["direction"] and not t.get("tp1_hit") for _, t in open_now)
+        ]
         if not packets:
             for signal in symbol_signals:
-                sent_ids.add(signal["id"])
-                new_last_states[signal["_state_key"]] = signal["_state_value"]
+                consume_signal(signal, sent_ids, new_last_states, state)
             continue
 
         # Opposite open trade -> send a close suggestion instead of a new signal.
@@ -1033,10 +1346,12 @@ def main() -> None:
                 for trade_key, _ in opposite:
                     trade = state["active_trades"].get(trade_key)
                     if trade:
-                        _archive_trade(state, trade_key, trade, "REVERSED", packets[0]["entry_candle_time"])
+                        _archive_trade(
+                            state, trade_key, trade, "REVERSED", packets[0]["entry_candle_time"],
+                            price=(LATEST_MARKET.get(symbol) or {}).get("close"),
+                        )
                 for signal in symbol_signals:
-                    sent_ids.add(signal["id"])
-                    new_last_states[signal["_state_key"]] = signal["_state_value"]
+                    consume_signal(signal, sent_ids, new_last_states, state)
                 print(f"[SENT] {symbol}: close suggestion for {len(opposite)} open trade(s); no new signal")
             else:
                 send_failed_count += len(symbol_signals)
@@ -1055,8 +1370,7 @@ def main() -> None:
             continue
         if delivered:
             for signal in symbol_signals:
-                sent_ids.add(signal["id"])
-                new_last_states[signal["_state_key"]] = signal["_state_value"]
+                consume_signal(signal, sent_ids, new_last_states, state)
             for packet in packets:
                 register_trade(state, packet)
             day_counter = proposed_counter
@@ -1079,10 +1393,10 @@ def main() -> None:
     save_state(state)
 
     print(
-        f"Finished. New strategy triggers: {len(new_signals)} / scanned symbols: {len(SYMBOLS)} "
+        f"Finished. New strategy triggers: {len(new_signals)} / scanned symbols: {len(symbols)} "
         f"| telegram_sent={sent_count} telegram_failed={send_failed_count}"
     )
-    if successful_symbols == 0 and SYMBOLS:
+    if successful_symbols == 0 and symbols:
         raise SystemExit("All symbols failed during market-data retrieval/analysis; see [ERROR] lines above.")
     if send_failed_count:
         raise SystemExit("At least one signal could not be delivered to Telegram; failed states were left pending for retry.")
