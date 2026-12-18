@@ -1,0 +1,96 @@
+name: Backtest 3 months (no fees)
+
+on:
+  workflow_dispatch:
+    inputs:
+      days:
+        description: "تعداد روز بک‌تست (پیش‌فرض ۹۰ = سه ماه)"
+        required: false
+        default: "90"
+      end_date:
+        description: "اختیاری: تاریخ پایان به شکل YYYY-MM-DD (خالی = همین حالا)"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: backtest-3m-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backtest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements.txt
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt
+
+      - name: Unit tests of the backtest
+        run: python -m unittest tests.test_backtest_3m -v
+
+      - name: Run 3-month replay (zero fees, zero slippage)
+        env:
+          # Same strategy settings as signals.yml, so the replay tests the live bot.
+          MEXC_BASE_URL: https://contract.mexc.com
+          REQUEST_DELAY_SECONDS: "0.15"
+          API_MAX_RETRIES: "3"
+          API_TIMEOUT_SECONDS: "25"
+          STOP_ATR_MULTIPLIER: "1.5"
+          MIN_AGREEING_STRATEGIES: "3"
+          USE_SETUP_FILTER: "1"
+          MIN_AGREEING_WITH_VOLUME: "2"
+          ZONE_ATR: "1.0"
+          MIN_ROOM_R: "1.0"
+          USE_SR_STOP: "1"
+          PULLBACK_ENABLED: "1"
+          PULLBACK_COOLDOWN_HOURS: "48"
+          BREAKOUT_ENABLED: "1"
+          BREAKOUT_COOLDOWN_HOURS: "24"
+          MIN_LEVEL_SCORE: "2"
+          REGIME_FRESH_CANDLES_4H: "12"
+          REGIME_FRESH_CANDLES_D: "3"
+          MAX_TRADE_AGE_HOURS: "168"
+          DYNAMIC_SYMBOLS_COUNT: "30"
+          DYNAMIC_MIN_TURNOVER: "20000000"
+          SYMBOLS: BTC_USDT,ETH_USDT,ZEC_USDT,SOL_USDT,XRP_USDT,PEPE_USDT,HYPE_USDT,SUI_USDT,DOGE_USDT,TAO_USDT,NEAR_USDT,WLD_USDT,LINK_USDT,LTC_USDT,ENA_USDT,QNT_USDT
+          BT_DAYS: ${{ inputs.days }}
+          BT_END: ${{ inputs.end_date }}
+          BT_WARMUP_DAYS: "10"
+          PYTHONUNBUFFERED: "1"
+        run: |
+          set -o pipefail
+          python -u backtest_3m.py 2>&1 | tee backtest.log
+
+      - name: Show report in the run summary
+        if: always()
+        run: |
+          if [ -f backtest_3m_results/REPORT_FA.md ]; then
+            cat backtest_3m_results/REPORT_FA.md >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "گزارشی ساخته نشد؛ لاگ را ببینید." >> "$GITHUB_STEP_SUMMARY"
+            tail -n 40 backtest.log >> "$GITHUB_STEP_SUMMARY" || true
+          fi
+
+      - name: Upload results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: backtest-3m-results
+          path: |
+            backtest_3m_results/
+            backtest.log
+          if-no-files-found: warn
