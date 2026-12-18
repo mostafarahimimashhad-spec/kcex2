@@ -1,31 +1,28 @@
 {
   "sent_ids": [
-    "ANTHROPIC_USDT:ADX_25_DI_D:1797465600:1:format-v2",
-    "ANTHROPIC_USDT:TRIPLE_EMA_10_20_50_4H:1797552000:1:format-v2",
-    "BLESS_USDT:BREAKOUT:SHORT:1797566400",
-    "CRCLSTOCK_USDT:BREAKOUT:SHORT:1797566400",
     "TESLA_USDT:EMA_12_26_D:1797465600:-1:format-v2",
+    "ANTHROPIC_USDT:TRIPLE_EMA_10_20_50_4H:1797552000:1:format-v2",
+    "ANTHROPIC_USDT:GOLDEN_DEATH_50_200_4H:1797552000:1:format-v2",
+    "TESLA_USDT:GOLDEN_DEATH_50_200_4H:1797552000:-1:format-v2",
+    "ANTHROPIC_USDT:ADX_25_DI_D:1797465600:1:format-v2",
     "TAO_USDT:ADX_25_DI_D:1797465600:-1:format-v2",
-    "USOIL_USDT:BREAKOUT:SHORT:1797566400",
-    "LINK_USDT:ADX_25_DI_D:1797465600:-1:format-v2",
-    "ANTHROPIC_USDT:PULLBACK:LONG:1797552000",
     "LINK_USDT:TRIPLE_EMA_10_20_50_4H:1797552000:-1:format-v2",
-    "ANTHROPIC_USDT:EMA_12_26_D:1797465600:1:format-v2",
     "TAO_USDT:PULLBACK:SHORT:1797566400",
-    "LINK_USDT:PULLBACK:SHORT:1797580800",
+    "BLESS_USDT:BREAKOUT:SHORT:1797566400",
+    "TAO_USDT:GOLDEN_DEATH_50_200_4H:1797552000:-1:format-v2",
+    "ANTHROPIC_USDT:PULLBACK:LONG:1797552000",
+    "TAO_USDT:EMA_12_26_D:1797465600:-1:format-v2",
+    "LINK_USDT:ADX_25_DI_D:1797465600:-1:format-v2",
+    "ANTHROPIC_USDT:EMA_12_26_D:1797465600:1:format-v2",
+    "LTC_USDT:GOLDEN_DEATH_50_200_4H:1797552000:-1:format-v2",
     "LTC_USDT:EMA_12_26_D:1797465600:-1:format-v2",
+    "LINK_USDT:GOLDEN_DEATH_50_200_4H:1797552000:-1:format-v2",
+    "CRCLSTOCK_USDT:BREAKOUT:SHORT:1797566400",
+    "LINK_USDT:EMA_12_26_D:1797465600:-1:format-v2",
     "TESLA_USDT:ADX_25_DI_D:1797465600:-1:format-v2",
     "LTC_USDT:PULLBACK:SHORT:1797552000",
-    "LINK_USDT:GOLDEN_DEATH_50_200_4H:1797552000:-1:format-v2",
-    "LTC_USDT:GOLDEN_DEATH_50_200_4H:1797552000:-1:format-v2",
     "LTC_USDT:ADX_25_DI_D:1797465600:-1:format-v2",
-    "NVIDIA_USDT:PULLBACK:SHORT:1797595200",
-    "ANTHROPIC_USDT:BREAKOUT:LONG:1797580800",
-    "TAO_USDT:GOLDEN_DEATH_50_200_4H:1797552000:-1:format-v2",
-    "TESLA_USDT:GOLDEN_DEATH_50_200_4H:1797552000:-1:format-v2",
-    "TAO_USDT:EMA_12_26_D:1797465600:-1:format-v2",
-    "LINK_USDT:EMA_12_26_D:1797465600:-1:format-v2",
-    "ANTHROPIC_USDT:GOLDEN_DEATH_50_200_4H:1797552000:1:format-v2"
+    "USOIL_USDT:BREAKOUT:SHORT:1797566400"
   ],
   "last_states": {
     "TAO_USDT:EMA_12_26_D": -1,
@@ -70,8 +67,35 @@
       "tp2_hit": false,
       "tp3_hit": false,
       "opened_at": "2026-12-18T00:00:00+00:00",
-      "last_checked_candle": "2026-12-18T12:00:00+00:00",
-      "last_price": 161.6
+      "last_checked_candle": "2026-12-18T04:00:00+00:00",
+      "last_price": 159.16
+    },
+    "LINK_USDT:SHORT:20261218-002": {
+      "signal_id": "LINK_USDT:SHORT:20261218-002",
+      "number": "20261218-002",
+      "symbol": "LINK_USDT",
+      "direction": "SHORT",
+      "entry": 7.541,
+      "stop_loss": 7.726255945642593,
+      "tp1": 7.355744054357408,
+      "tp2": 7.170488108714815,
+      "tp3": 6.985232163072222,
+      "long_pct": 0.0,
+      "short_pct": 100.0,
+      "neutral_pct": 0.0,
+      "strategy_labels": [
+        "EMA 12/26 روزانه",
+        "ADX بالای 25 + DI روزانه",
+        "Golden/Death Cross SMA 50/200",
+        "Triple EMA 10/20/50"
+      ],
+      "status": "OPEN",
+      "tp1_hit": false,
+      "tp2_hit": false,
+      "tp3_hit": false,
+      "opened_at": "2026-12-18T00:00:00+00:00",
+      "last_checked_candle": "2026-12-18T04:00:00+00:00",
+      "last_price": 7.601
     },
     "LTC_USDT:SHORT:20261218-003": {
       "signal_id": "LTC_USDT:SHORT:20261218-003",
@@ -96,8 +120,8 @@
       "tp2_hit": false,
       "tp3_hit": false,
       "opened_at": "2026-12-18T00:00:00+00:00",
-      "last_checked_candle": "2026-12-18T12:00:00+00:00",
-      "last_price": 40.83
+      "last_checked_candle": "2026-12-18T04:00:00+00:00",
+      "last_price": 40.59
     },
     "ANTHROPIC_USDT:LONG:20261218-004": {
       "signal_id": "ANTHROPIC_USDT:LONG:20261218-004",
@@ -119,12 +143,86 @@
         "Triple EMA 10/20/50"
       ],
       "status": "OPEN",
-      "tp1_hit": true,
+      "tp1_hit": false,
       "tp2_hit": false,
       "tp3_hit": false,
       "opened_at": "2026-12-18T00:00:00+00:00",
-      "last_checked_candle": "2026-12-18T12:00:00+00:00",
-      "last_price": 142.56
+      "last_checked_candle": "2026-12-18T04:00:00+00:00",
+      "last_price": 139.06
+    },
+    "TESLA_USDT:SHORT:20261218-005": {
+      "signal_id": "TESLA_USDT:SHORT:20261218-005",
+      "number": "20261218-005",
+      "symbol": "TESLA_USDT",
+      "direction": "SHORT",
+      "entry": 374.38,
+      "stop_loss": 379.98676257115613,
+      "tp1": 368.77323742884386,
+      "tp2": 363.1664748576877,
+      "tp3": 357.5597122865316,
+      "long_pct": 25.0,
+      "short_pct": 75.0,
+      "neutral_pct": 0.0,
+      "strategy_labels": [
+        "EMA 12/26 روزانه",
+        "ADX بالای 25 + DI روزانه",
+        "Golden/Death Cross SMA 50/200"
+      ],
+      "status": "OPEN",
+      "tp1_hit": false,
+      "tp2_hit": false,
+      "tp3_hit": false,
+      "opened_at": "2026-12-18T00:00:00+00:00",
+      "last_checked_candle": "2026-12-18T04:00:00+00:00",
+      "last_price": 374.87
+    },
+    "CRCLSTOCK_USDT:SHORT:20261218-006": {
+      "signal_id": "CRCLSTOCK_USDT:SHORT:20261218-006",
+      "number": "20261218-006",
+      "symbol": "CRCLSTOCK_USDT",
+      "direction": "SHORT",
+      "entry": 42.78,
+      "stop_loss": 43.92762103404052,
+      "tp1": 41.63237896595948,
+      "tp2": 40.48475793191896,
+      "tp3": 39.337136897878445,
+      "long_pct": 0.0,
+      "short_pct": 100.0,
+      "neutral_pct": 0.0,
+      "strategy_labels": [
+        "شکست کف"
+      ],
+      "status": "OPEN",
+      "tp1_hit": false,
+      "tp2_hit": false,
+      "tp3_hit": false,
+      "opened_at": "2026-12-18T04:00:00+00:00",
+      "last_checked_candle": "2026-12-18T04:00:00+00:00",
+      "last_price": 42.78
+    },
+    "USOIL_USDT:SHORT:20261218-007": {
+      "signal_id": "USOIL_USDT:SHORT:20261218-007",
+      "number": "20261218-007",
+      "symbol": "USOIL_USDT",
+      "direction": "SHORT",
+      "entry": 80.7,
+      "stop_loss": 81.45056364438783,
+      "tp1": 79.94943635561218,
+      "tp2": 79.19887271122435,
+      "tp3": 78.44830906683652,
+      "long_pct": 25.0,
+      "short_pct": 75.0,
+      "neutral_pct": 0.0,
+      "strategy_labels": [
+        "شکست کف"
+      ],
+      "status": "OPEN",
+      "tp1_hit": false,
+      "tp2_hit": false,
+      "tp3_hit": false,
+      "opened_at": "2026-12-18T04:00:00+00:00",
+      "last_checked_candle": "2026-12-18T04:00:00+00:00",
+      "last_price": 80.7
     },
     "BLESS_USDT:SHORT:20261218-008": {
       "signal_id": "BLESS_USDT:SHORT:20261218-008",
@@ -143,151 +241,17 @@
         "شکست کف"
       ],
       "status": "OPEN",
-      "tp1_hit": true,
-      "tp2_hit": true,
-      "tp3_hit": false,
-      "opened_at": "2026-12-18T04:00:00+00:00",
-      "last_checked_candle": "2026-12-18T12:00:00+00:00",
-      "last_price": 0.009517
-    },
-    "NVIDIA_USDT:SHORT:20261218-009": {
-      "signal_id": "NVIDIA_USDT:SHORT:20261218-009",
-      "number": "20261218-009",
-      "symbol": "NVIDIA_USDT",
-      "direction": "SHORT",
-      "entry": 136.88,
-      "stop_loss": 139.94966830145572,
-      "tp1": 133.81033169854427,
-      "tp2": 130.74066339708855,
-      "tp3": 127.67099509563282,
-      "long_pct": 25.0,
-      "short_pct": 75.0,
-      "neutral_pct": 0.0,
-      "strategy_labels": [
-        "پولبک به مقاومت"
-      ],
-      "status": "OPEN",
       "tp1_hit": false,
       "tp2_hit": false,
       "tp3_hit": false,
-      "opened_at": "2026-12-18T12:00:00+00:00",
-      "last_checked_candle": "2026-12-18T12:00:00+00:00",
-      "last_price": 136.88
+      "opened_at": "2026-12-18T04:00:00+00:00",
+      "last_checked_candle": "2026-12-18T04:00:00+00:00",
+      "last_price": 0.011216
     }
   },
-  "trade_history": [
-    {
-      "signal_id": "LINK_USDT:SHORT:20261218-002",
-      "number": "20261218-002",
-      "symbol": "LINK_USDT",
-      "direction": "SHORT",
-      "entry": 7.541,
-      "stop_loss": 7.726255945642593,
-      "tp1": 7.355744054357408,
-      "tp2": 7.170488108714815,
-      "tp3": 6.985232163072222,
-      "long_pct": 0.0,
-      "short_pct": 100.0,
-      "neutral_pct": 0.0,
-      "strategy_labels": [
-        "EMA 12/26 روزانه",
-        "ADX بالای 25 + DI روزانه",
-        "Golden/Death Cross SMA 50/200",
-        "Triple EMA 10/20/50"
-      ],
-      "status": "SL_HIT",
-      "tp1_hit": false,
-      "tp2_hit": false,
-      "tp3_hit": false,
-      "opened_at": "2026-12-18T00:00:00+00:00",
-      "last_checked_candle": "2026-12-18T08:00:00+00:00",
-      "last_price": 7.572,
-      "closed_at": "2026-12-18T12:00:00+00:00",
-      "closed_level": "SL"
-    },
-    {
-      "signal_id": "TESLA_USDT:SHORT:20261218-005",
-      "number": "20261218-005",
-      "symbol": "TESLA_USDT",
-      "direction": "SHORT",
-      "entry": 374.38,
-      "stop_loss": 379.98676257115613,
-      "tp1": 368.77323742884386,
-      "tp2": 363.1664748576877,
-      "tp3": 357.5597122865316,
-      "long_pct": 25.0,
-      "short_pct": 75.0,
-      "neutral_pct": 0.0,
-      "strategy_labels": [
-        "EMA 12/26 روزانه",
-        "ADX بالای 25 + DI روزانه",
-        "Golden/Death Cross SMA 50/200"
-      ],
-      "status": "SL_HIT",
-      "tp1_hit": false,
-      "tp2_hit": false,
-      "tp3_hit": false,
-      "opened_at": "2026-12-18T00:00:00+00:00",
-      "last_checked_candle": "2026-12-18T08:00:00+00:00",
-      "last_price": 375.06,
-      "closed_at": "2026-12-18T12:00:00+00:00",
-      "closed_level": "SL"
-    },
-    {
-      "signal_id": "CRCLSTOCK_USDT:SHORT:20261218-006",
-      "number": "20261218-006",
-      "symbol": "CRCLSTOCK_USDT",
-      "direction": "SHORT",
-      "entry": 42.78,
-      "stop_loss": 43.92762103404052,
-      "tp1": 41.63237896595948,
-      "tp2": 40.48475793191896,
-      "tp3": 39.337136897878445,
-      "long_pct": 0.0,
-      "short_pct": 100.0,
-      "neutral_pct": 0.0,
-      "strategy_labels": [
-        "شکست کف"
-      ],
-      "status": "SL_HIT",
-      "tp1_hit": false,
-      "tp2_hit": false,
-      "tp3_hit": false,
-      "opened_at": "2026-12-18T04:00:00+00:00",
-      "last_checked_candle": "2026-12-18T08:00:00+00:00",
-      "last_price": 42.97,
-      "closed_at": "2026-12-18T12:00:00+00:00",
-      "closed_level": "SL"
-    },
-    {
-      "signal_id": "USOIL_USDT:SHORT:20261218-007",
-      "number": "20261218-007",
-      "symbol": "USOIL_USDT",
-      "direction": "SHORT",
-      "entry": 80.7,
-      "stop_loss": 81.45056364438783,
-      "tp1": 79.94943635561218,
-      "tp2": 79.19887271122435,
-      "tp3": 78.44830906683652,
-      "long_pct": 25.0,
-      "short_pct": 75.0,
-      "neutral_pct": 0.0,
-      "strategy_labels": [
-        "شکست کف"
-      ],
-      "status": "SL_HIT",
-      "tp1_hit": false,
-      "tp2_hit": false,
-      "tp3_hit": false,
-      "opened_at": "2026-12-18T04:00:00+00:00",
-      "last_checked_candle": "2026-12-18T08:00:00+00:00",
-      "last_price": 80.33,
-      "closed_at": "2026-12-18T12:00:00+00:00",
-      "closed_level": "SL"
-    }
-  ],
+  "trade_history": [],
   "daily_counter": {
-    "20261218": 9
+    "20261218": 8
   },
   "signal_format_version": 2,
   "pullback_last": {
@@ -296,9 +260,6 @@
     "TAO_USDT:SHORT": "2026-12-18T04:00:00+00:00",
     "CRCLSTOCK_USDT:SHORT:BO": "2026-12-18T04:00:00+00:00",
     "USOIL_USDT:SHORT:BO": "2026-12-18T04:00:00+00:00",
-    "BLESS_USDT:SHORT:BO": "2026-12-18T04:00:00+00:00",
-    "LINK_USDT:SHORT": "2026-12-18T08:00:00+00:00",
-    "ANTHROPIC_USDT:LONG:BO": "2026-12-18T08:00:00+00:00",
-    "NVIDIA_USDT:SHORT": "2026-12-18T12:00:00+00:00"
+    "BLESS_USDT:SHORT:BO": "2026-12-18T04:00:00+00:00"
   }
 }
