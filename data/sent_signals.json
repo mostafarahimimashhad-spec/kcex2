@@ -1,5 +1,8 @@
 {
-  "sent_ids": [],
+  "sent_ids": [
+    "ANTHROPIC_USDT:PULLBACK:LONG:1797595200",
+    "NVIDIA_USDT:PULLBACK:SHORT:1797595200"
+  ],
   "last_states": {
     "BTC_USDT:EMA_12_26_D": -1,
     "BTC_USDT:ADX_25_DI_D": -1,
@@ -110,10 +113,68 @@
     "UKOIL_USDT:GOLDEN_DEATH_50_200_4H": -1,
     "UKOIL_USDT:TRIPLE_EMA_10_20_50_4H": 1
   },
-  "active_trades": {},
+  "active_trades": {
+    "NVIDIA_USDT:SHORT:20261218-001": {
+      "signal_id": "NVIDIA_USDT:SHORT:20261218-001",
+      "number": "20261218-001",
+      "symbol": "NVIDIA_USDT",
+      "direction": "SHORT",
+      "entry": 136.88,
+      "stop_loss": 139.94966830145572,
+      "tp1": 133.81033169854427,
+      "tp2": 130.74066339708855,
+      "tp3": 127.67099509563282,
+      "long_pct": 25.0,
+      "short_pct": 75.0,
+      "neutral_pct": 0.0,
+      "strategy_labels": [
+        "پولبک به مقاومت"
+      ],
+      "is_golden": false,
+      "golden_score": 42,
+      "status": "OPEN",
+      "tp1_hit": false,
+      "tp2_hit": false,
+      "tp3_hit": false,
+      "opened_at": "2026-12-18T12:00:00+00:00",
+      "last_checked_candle": "2026-12-18T12:00:00+00:00",
+      "last_price": 136.88
+    },
+    "ANTHROPIC_USDT:LONG:20261218-002": {
+      "signal_id": "ANTHROPIC_USDT:LONG:20261218-002",
+      "number": "20261218-002",
+      "symbol": "ANTHROPIC_USDT",
+      "direction": "LONG",
+      "entry": 142.56,
+      "stop_loss": 138.58988861428227,
+      "tp1": 146.53011138571773,
+      "tp2": 150.50022277143546,
+      "tp3": 154.47033415715322,
+      "long_pct": 100.0,
+      "short_pct": 0.0,
+      "neutral_pct": 0.0,
+      "strategy_labels": [
+        "پولبک به حمایت"
+      ],
+      "is_golden": true,
+      "golden_score": 65,
+      "status": "OPEN",
+      "tp1_hit": false,
+      "tp2_hit": false,
+      "tp3_hit": false,
+      "opened_at": "2026-12-18T12:00:00+00:00",
+      "last_checked_candle": "2026-12-18T12:00:00+00:00",
+      "last_price": 142.56
+    }
+  },
   "trade_history": [],
-  "daily_counter": {},
+  "daily_counter": {
+    "20261218": 2
+  },
   "signal_format_version": 2,
-  "pullback_last": {},
-  "baseline_pending": true
+  "pullback_last": {
+    "NVIDIA_USDT:SHORT": "2026-12-18T12:00:00+00:00",
+    "ANTHROPIC_USDT:LONG": "2026-12-18T12:00:00+00:00"
+  },
+  "baseline_pending": false
 }
