@@ -565,6 +565,53 @@ def consume_signal(signal: dict[str, Any], sent_ids: set, last_states: dict[str,
         state.setdefault("pullback_last", {})[f"{signal['symbol']}:{signal['direction']}{suffix}"] = stamp
 
 
+def golden_signal_score(
+    direction: str,
+    votes: dict[str, int],
+    daily_trend: int,
+    h4_trend: int,
+    h4_adx: float,
+) -> tuple[int, list[str]]:
+    """Rank an already-generated signal for demo-only golden selection.
+
+    This score never filters ordinary signals. It prioritizes the research
+    findings: daily/4H trend alignment and strong 4H ADX. High volume is not
+    rewarded because the holdout results did not support a high-volume filter.
+    ADX-DI and Golden/Death disagreement is not independently penalized.
+    """
+    side = 1 if direction == "LONG" else -1
+    score = 0
+    reasons: list[str] = []
+    if h4_trend == side:
+        score += 20
+        reasons.append("روند ۴ساعته هم‌جهت")
+    elif h4_trend == -side:
+        score -= 8
+        reasons.append("روند ۴ساعته مخالف")
+    if daily_trend == side:
+        score += 15
+        reasons.append("روند روزانه هم‌جهت")
+    elif daily_trend == -side:
+        score -= 8
+        reasons.append("روند روزانه مخالف")
+    if h4_trend == side and daily_trend == side:
+        score += 15
+        reasons.append("هم‌جهتی روند روزانه و ۴ساعته")
+    if np.isfinite(h4_adx) and h4_adx >= 25:
+        score += 25
+        reasons.append("ADX چهار‌ساعته حداقل ۲۵")
+    agreeing = sum(1 for value in votes.values() if value == side)
+    if agreeing >= 3:
+        score += 10
+        reasons.append(f"{agreeing} رأی موافق")
+    if agreeing == 4:
+        score += 5
+        reasons.append("هر ۴ رأی موافق")
+    # Daily EMA and 4H Triple EMA already define the two trend directions
+    # above; do not double-count the same information as separate bonuses.
+    return score, reasons
+
+
 def evaluate_symbol(
     symbol: str,
     previous_states: dict[str, int] | None = None,
@@ -700,6 +747,10 @@ def evaluate_symbol(
         if len(series.dropna())
     }
     vote_stats = vote_percentages(latest_votes)
+    h4_adx_series, _, _ = adx_calc(h4)
+    h4_adx_value = float(h4_adx_series.iloc[-1]) if len(h4_adx_series) else float("nan")
+    daily_trend_direction = int(ema_state.iloc[-1]) if len(ema_state) else 0
+    h4_trend_direction = int(triple_state.iloc[-1]) if len(triple_state) else 0
     before = len(signals)
     helper = volume_pressure(h4)
     signals = filter_by_vote_majority(signals, latest_votes, volume_vote=helper["vote"])
@@ -805,6 +856,20 @@ def evaluate_symbol(
             signal["resistance"] = analysis["resistance"]
         signal.update(vote_stats)
         signal["strategy_votes"] = dict(latest_votes)
+        context = {
+            "daily_trend_direction": daily_trend_direction,
+            "h4_trend_direction": h4_trend_direction,
+            "h4_adx": round(h4_adx_value, 2) if np.isfinite(h4_adx_value) else None,
+            "daily_trend_aligned": daily_trend_direction == (1 if signal["direction"] == "LONG" else -1),
+            "h4_trend_aligned": h4_trend_direction == (1 if signal["direction"] == "LONG" else -1),
+        }
+        score, score_reasons = golden_signal_score(
+            signal["direction"], latest_votes, daily_trend_direction,
+            h4_trend_direction, h4_adx_value,
+        )
+        signal["golden_score"] = score
+        signal["golden_reasons"] = score_reasons
+        signal["market_context"] = context
         signal["entry_candle_time"] = market["candle_time"]
         signal["atr_4h"] = market["atr"]
 
@@ -909,6 +974,10 @@ def build_trade_packets(symbol: str, signals: list[dict[str, Any]], day: str, fi
             "entry_candle_time": lead["entry_candle_time"],
             "atr_4h": lead["atr_4h"],
             "analysis_text": lead.get("analysis_text", ""),
+            "golden_score": max(int(item.get("golden_score", 0)) for item in members),
+            "golden_reasons": list(max(members, key=lambda item: int(item.get("golden_score", 0))).get("golden_reasons", [])),
+            "market_context": dict(lead.get("market_context", {})),
+            "is_golden": False,
         })
     return packets, counter
 
@@ -919,8 +988,13 @@ def format_group(symbol: str, packets: list[dict[str, Any]]) -> str:
     for packet in packets:
         direction_label = "🟢 LONG" if packet["direction"] == "LONG" else "🔴 SHORT"
         trigger_labels = "، ".join(packet["strategy_labels"]) or "نامشخص"
+        golden_header = (
+            f"🌟 <b>سیگنال طلایی این دوره اسکن | امتیاز {packet.get('golden_score', 0)}</b>\n"
+            f"دلایل: {'، '.join(packet.get('golden_reasons', [])) or 'بالاترین امتیاز بین سیگنال‌های همین دوره'}\n"
+            if packet.get("is_golden") else ""
+        )
         blocks.append(
-            f"{direction_label} | <b>{symbol}</b>\n"
+            golden_header + f"{direction_label} | <b>{symbol}</b>\n"
             f"شماره سیگنال: <b>{packet['number']}</b>\n"
             f"استراتژی‌های صادرکننده: {trigger_labels}\n"
             f"ورود (بسته‌شدن 4H): <code>{packet['entry']:.8g}</code>\n"
@@ -963,6 +1037,8 @@ def register_trade(state: dict[str, Any], packet: dict[str, Any]) -> None:
         "short_pct": packet["short_pct"],
         "neutral_pct": packet["neutral_pct"],
         "strategy_labels": packet["strategy_labels"],
+        "is_golden": bool(packet.get("is_golden", False)),
+        "golden_score": int(packet.get("golden_score", 0)),
         "status": "OPEN",
         "tp1_hit": False,
         "tp2_hit": False,
@@ -1335,6 +1411,37 @@ def main() -> None:
     for signal in new_signals:
         signals_by_symbol.setdefault(signal["symbol"], []).append(signal)
 
+    # Pick exactly one demo-only golden candidate across this complete scan.
+    # This annotation never removes, suppresses, or changes ordinary signals.
+    golden_candidates: list[dict[str, Any]] = []
+    for candidate_symbol, candidate_signals in signals_by_symbol.items():
+        candidate_open = open_trades_for(state, candidate_symbol)
+        candidate_packets, _ = build_trade_packets(candidate_symbol, candidate_signals, "GOLDEN", 0)
+        candidate_packets = [
+            packet for packet in candidate_packets
+            if not any(
+                trade["direction"] == packet["direction"] and not trade.get("tp1_hit")
+                for _, trade in candidate_open
+            )
+        ]
+        if not candidate_packets:
+            continue
+        # Match the existing sender's opposite-position rule exactly.
+        if any(trade["direction"] != candidate_packets[0]["direction"] for _, trade in candidate_open):
+            continue
+        eligible_ids = {trigger_id for packet in candidate_packets for trigger_id in packet["trigger_ids"]}
+        golden_candidates.extend(signal for signal in candidate_signals if signal["id"] in eligible_ids)
+    golden_signal_id = None
+    if golden_candidates:
+        golden_pick = max(
+            golden_candidates,
+            key=lambda item: (int(item.get("golden_score", 0)), str(item.get("symbol", "")), str(item.get("id", ""))),
+        )
+        golden_signal_id = golden_pick["id"]
+        print(f"[GOLDEN] selected={golden_pick['symbol']} {golden_pick['direction']} score={golden_pick.get('golden_score', 0)} id={golden_signal_id}")
+    else:
+        print("[GOLDEN] no eligible new signal in this scan; ordinary signal flow unchanged")
+
     day = _signal_day_key()
     day_counter = int(state["daily_counter"].get(day, 0) or 0)
     for symbol, symbol_signals in signals_by_symbol.items():
@@ -1349,6 +1456,9 @@ def main() -> None:
             p for p in packets
             if not any(t["direction"] == p["direction"] and not t.get("tp1_hit") for _, t in open_now)
         ]
+        for packet in packets:
+            packet["is_golden"] = golden_signal_id is not None and golden_signal_id in packet.get("trigger_ids", [])
+
         if not packets:
             for signal in symbol_signals:
                 consume_signal(signal, sent_ids, new_last_states, state)
