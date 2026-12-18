@@ -1358,7 +1358,10 @@ def main() -> None:
     baseline_pending = bool(state.get("baseline_pending", False))
     format_upgrade_pending = int(state.get("signal_format_version", 0) or 0) < 2 and not baseline_pending
     if baseline_pending:
-        print("[INFO] Silent baseline scan: current market regimes will be recorded without sending signals.")
+        print(
+            "[INFO] Per-key baseline recovery: first-seen strategy states "
+            "will be recorded silently; existing keys remain live."
+        )
     elif format_upgrade_pending:
         print("[INFO] Signal format v2 migration: active regimes will be re-issued once with Entry/SL/TP.")
     successful_symbols = 0
@@ -1381,23 +1384,31 @@ def main() -> None:
             )
             successful_symbols += 1
             for key, current in observed.items():
-                if baseline_pending:
-                    # Record every observed strategy direction as the initial baseline.
-                    new_last_states[key] = current
-                    continue
                 previous = last_states.get(key)
                 try:
                     previous_value = int(previous) if previous is not None else None
                 except (TypeError, ValueError):
                     previous_value = None
-                if current == 0 or current == previous_value:
+
+                # Baseline each strategy key independently. A missing key is
+                # initialized silently; it must not block already-known keys.
+                if key not in last_states or current == 0 or current == previous_value:
                     new_last_states[key] = current
-            if not baseline_pending:
-                for signal in symbol_signals:
-                    if signal["id"] in sent_ids:
-                        consume_signal(signal, sent_ids, new_last_states, state)
-                    else:
-                        new_signals.append(signal)
+
+            for signal in symbol_signals:
+                state_key = signal.get("_state_key")
+                if state_key and state_key not in last_states:
+                    # Suppress only this key's first observed active regime.
+                    # Fresh BREAKOUT/PULLBACK events have no state key and remain eligible.
+                    print(
+                        f"[BASELINE] {symbol} {state_key}: "
+                        "first-seen regime recorded; no historical alert."
+                    )
+                    continue
+                if signal["id"] in sent_ids:
+                    consume_signal(signal, sent_ids, new_last_states, state)
+                else:
+                    new_signals.append(signal)
         except InsufficientHistory as exc:
             skipped_symbols += 1
             print(f"[SKIP] {symbol}: {exc}")
@@ -1405,11 +1416,10 @@ def main() -> None:
             failed_symbols += 1
             print(f"[ERROR] {symbol}: {type(exc).__name__}: {exc}")
 
-    # During baseline, do not process trades or signals; this is only a state snapshot.
-    if not baseline_pending:
-        # Monitor only candles fetched successfully in this run; never stale snapshots.
-        monitor_trades(state)
-        expire_old_trades(state)
+    # Existing trades remain monitored while individual strategy keys are baselined.
+    # First-seen keys alone are suppressed; known keys keep normal signal flow.
+    monitor_trades(state)
+    expire_old_trades(state)
 
     print(f"[DIAG] Symbol scan summary: successful={successful_symbols} failed={failed_symbols} skipped={skipped_symbols} total={len(symbols)}")
     print("[DIAG] Strategy evaluation summary:")
@@ -1531,21 +1541,20 @@ def main() -> None:
             send_failed_count += len(symbol_signals)
 
     if baseline_pending:
-        # A skipped or failed symbol means the snapshot is incomplete; retry silently.
-        baseline_complete = (
-            bool(symbols)
-            and successful_symbols == len(symbols)
-            and failed_symbols == 0
-            and skipped_symbols == 0
-        )
-        if baseline_complete:
+        # A partial scan is enough: successful strategy keys have their own baseline.
+        # Skipped/failed symbols will be initialized silently when they first return.
+        if successful_symbols > 0:
             state["baseline_pending"] = False
             state["signal_format_version"] = 2
-            print("[INFO] Silent baseline completed. New regime changes will be eligible from the next scan.")
+            print(
+                f"[INFO] Per-key baseline advanced: {successful_symbols} symbol(s) scanned; "
+                f"{skipped_symbols} skipped and {failed_symbols} failed will baseline independently."
+            )
         else:
             state["baseline_pending"] = True
-            print("[WARN] Silent baseline incomplete; it will retry without sending signals next scan.")
-    elif SEND_SCAN_STATUS:
+            print("[WARN] No symbol could be baselined; legacy baseline flag remains for the next scan.")
+
+    if SEND_SCAN_STATUS:
         send_scan_status(state)
 
     state["sent_ids"] = list(sent_ids)[-2500:]
