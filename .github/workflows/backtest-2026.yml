@@ -1,22 +1,18 @@
-name: Backtest 2024 (no fees)
+name: Backtest 2026 + golden (no fees)
 
 on:
   workflow_dispatch:
     inputs:
-      days:
-        description: "تعداد روز (۳۶۶ = کل سال ۲۰۲۵)"
+      start_date:
+        description: "تاریخ شروع YYYY-MM-DD (پیش‌فرض ۱ ژانویه ۲۰۲۶ تا همین حالا)"
         required: false
-        default: "366"
-      end_date:
-        description: "تاریخ پایان YYYY-MM-DD (۲۰۲۵-۰۱-۰۱ = پایان ۲۰۲۵)"
-        required: false
-        default: "2025-01-01"
+        default: "2026-01-01"
 
 permissions:
   contents: read
 
 concurrency:
-  group: backtest-2024-${{ github.ref }}
+  group: backtest-2026-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -42,7 +38,7 @@ jobs:
       - name: Unit tests of the backtest
         run: python -m unittest tests.test_backtest_3m -v
 
-      - name: Run 2024 replay (zero fees, zero slippage)
+      - name: Run 2026 replay (zero fees, zero slippage)
         env:
           # Same strategy settings as signals.yml, so the replay tests the live bot.
           MEXC_BASE_URL: https://contract.mexc.com
@@ -67,19 +63,21 @@ jobs:
           DYNAMIC_SYMBOLS_COUNT: "30"
           DYNAMIC_MIN_TURNOVER: "20000000"
           SYMBOLS: BTC_USDT,ETH_USDT,ZEC_USDT,SOL_USDT,XRP_USDT,PEPE_USDT,HYPE_USDT,SUI_USDT,DOGE_USDT,TAO_USDT,NEAR_USDT,WLD_USDT,LINK_USDT,LTC_USDT,ENA_USDT,QNT_USDT
-          BT_DAYS: ${{ inputs.days || '366' }}
-          BT_END: ${{ inputs.end_date || '2025-01-01' }}
           BT_WARMUP_DAYS: "10"
           PYTHONUNBUFFERED: "1"
         run: |
           set -o pipefail
+          START="${{ inputs.start_date || '2026-01-01' }}"
+          export BT_DAYS=$(( ( $(date -u +%s) - $(date -u -d "$START" +%s) ) / 86400 ))
+          echo "BT_DAYS=$BT_DAYS (from $START until now)"
           python -u backtest_3m.py 2>&1 | tee backtest.log
+          python golden_report.py backtest_3m_results
 
       - name: Show report in the run summary
         if: always()
         run: |
           if [ -f backtest_3m_results/REPORT_FA.md ]; then
-            cat backtest_3m_results/REPORT_FA.md >> "$GITHUB_STEP_SUMMARY"
+            cat backtest_3m_results/GOLDEN_REPORT_FA.md backtest_3m_results/REPORT_FA.md >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || cat backtest_3m_results/REPORT_FA.md >> "$GITHUB_STEP_SUMMARY"
           else
             echo "گزارشی ساخته نشد؛ لاگ را ببینید." >> "$GITHUB_STEP_SUMMARY"
             tail -n 40 backtest.log >> "$GITHUB_STEP_SUMMARY" || true
@@ -89,7 +87,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: backtest-2024-results
+          name: backtest-2026-results
           path: |
             backtest_3m_results/
             backtest.log
