@@ -1,22 +1,22 @@
-name: Backtest 365 days (no fees)
+name: Backtest 2025 (no fees)
 
 on:
   workflow_dispatch:
     inputs:
       days:
-        description: "تعداد روز بک‌تست (پیش‌فرض ۳۶۵ = یک سال)"
+        description: "تعداد روز (۳۶۵ = کل سال ۲۰۲۵)"
         required: false
         default: "365"
       end_date:
-        description: "اختیاری: تاریخ پایان به شکل YYYY-MM-DD (خالی = همین حالا)"
+        description: "تاریخ پایان YYYY-MM-DD (۲۰۲۶-۰۱-۰۱ = پایان ۲۰۲۵)"
         required: false
-        default: ""
+        default: "2026-01-01"
 
 permissions:
   contents: read
 
 concurrency:
-  group: backtest-365d-${{ github.ref }}
+  group: backtest-2025-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -42,7 +42,7 @@ jobs:
       - name: Unit tests of the backtest
         run: python -m unittest tests.test_backtest_3m -v
 
-      - name: Run 365-day replay (zero fees, zero slippage)
+      - name: Run 2025 replay (zero fees, zero slippage)
         env:
           # Same strategy settings as signals.yml, so the replay tests the live bot.
           MEXC_BASE_URL: https://contract.mexc.com
@@ -67,8 +67,8 @@ jobs:
           DYNAMIC_SYMBOLS_COUNT: "30"
           DYNAMIC_MIN_TURNOVER: "20000000"
           SYMBOLS: BTC_USDT,ETH_USDT,ZEC_USDT,SOL_USDT,XRP_USDT,PEPE_USDT,HYPE_USDT,SUI_USDT,DOGE_USDT,TAO_USDT,NEAR_USDT,WLD_USDT,LINK_USDT,LTC_USDT,ENA_USDT,QNT_USDT
-          BT_DAYS: ${{ inputs.days }}
-          BT_END: ${{ inputs.end_date }}
+          BT_DAYS: ${{ inputs.days || '365' }}
+          BT_END: ${{ inputs.end_date || '2026-01-01' }}
           BT_WARMUP_DAYS: "10"
           PYTHONUNBUFFERED: "1"
         run: |
@@ -89,7 +89,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: backtest-365d-results
+          name: backtest-2025-results
           path: |
             backtest_3m_results/
             backtest.log
