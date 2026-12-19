@@ -1,10 +1,10 @@
 {
   "sent_ids": [
-    "BTC_USDT:PULLBACK:SHORT:1797624000",
-    "NVIDIA_USDT:PULLBACK:SHORT:1797595200",
-    "BLESS_USDT:PULLBACK:SHORT:1797624000",
+    "ANTHROPIC_USDT:PULLBACK:LONG:1797595200",
     "ANTHROPIC_USDT:BREAKOUT:LONG:1797624000",
-    "ANTHROPIC_USDT:PULLBACK:LONG:1797595200"
+    "BLESS_USDT:PULLBACK:SHORT:1797624000",
+    "NVIDIA_USDT:PULLBACK:SHORT:1797595200",
+    "BTC_USDT:PULLBACK:SHORT:1797624000"
   ],
   "last_states": {
     "BTC_USDT:EMA_12_26_D": -1,
@@ -118,35 +118,13 @@
     "LISTA_USDT:EMA_12_26_D": 1,
     "LISTA_USDT:ADX_25_DI_D": 1,
     "LISTA_USDT:GOLDEN_DEATH_50_200_4H": 1,
-    "LISTA_USDT:TRIPLE_EMA_10_20_50_4H": 1
+    "LISTA_USDT:TRIPLE_EMA_10_20_50_4H": 1,
+    "RIVER_USDT:EMA_12_26_D": 1,
+    "RIVER_USDT:ADX_25_DI_D": 1,
+    "RIVER_USDT:GOLDEN_DEATH_50_200_4H": 1,
+    "RIVER_USDT:TRIPLE_EMA_10_20_50_4H": 1
   },
   "active_trades": {
-    "BTC_USDT:SHORT:20261219-001": {
-      "signal_id": "BTC_USDT:SHORT:20261219-001",
-      "number": "20261219-001",
-      "symbol": "BTC_USDT",
-      "direction": "SHORT",
-      "entry": 45715.7,
-      "stop_loss": 46799.7889640063,
-      "tp1": 44631.611035993694,
-      "tp2": 43547.52207198738,
-      "tp3": 42463.43310798108,
-      "long_pct": 0.0,
-      "short_pct": 100.0,
-      "neutral_pct": 0.0,
-      "strategy_labels": [
-        "پولبک به مقاومت"
-      ],
-      "is_golden": false,
-      "golden_score": 65,
-      "status": "OPEN",
-      "tp1_hit": false,
-      "tp2_hit": false,
-      "tp3_hit": false,
-      "opened_at": "2026-12-18T20:00:00+00:00",
-      "last_checked_candle": "2026-12-18T20:00:00+00:00",
-      "last_price": 45715.7
-    },
     "ANTHROPIC_USDT:LONG:20261219-002": {
       "signal_id": "ANTHROPIC_USDT:LONG:20261219-002",
       "number": "20261219-002",
@@ -170,8 +148,8 @@
       "tp2_hit": false,
       "tp3_hit": false,
       "opened_at": "2026-12-18T20:00:00+00:00",
-      "last_checked_candle": "2026-12-18T20:00:00+00:00",
-      "last_price": 153.19
+      "last_checked_candle": "2026-12-19T00:00:00+00:00",
+      "last_price": 154.26
     },
     "BLESS_USDT:SHORT:20261219-003": {
       "signal_id": "BLESS_USDT:SHORT:20261219-003",
@@ -196,8 +174,8 @@
       "tp2_hit": false,
       "tp3_hit": false,
       "opened_at": "2026-12-18T20:00:00+00:00",
-      "last_checked_candle": "2026-12-18T20:00:00+00:00",
-      "last_price": 0.009142
+      "last_checked_candle": "2026-12-19T00:00:00+00:00",
+      "last_price": 0.009381
     }
   },
   "trade_history": [
@@ -256,6 +234,34 @@
       "last_price": 146.2,
       "closed_at": "2026-12-18T20:00:00+00:00",
       "closed_level": "TP3"
+    },
+    {
+      "signal_id": "BTC_USDT:SHORT:20261219-001",
+      "number": "20261219-001",
+      "symbol": "BTC_USDT",
+      "direction": "SHORT",
+      "entry": 45715.7,
+      "stop_loss": 46799.7889640063,
+      "tp1": 44631.611035993694,
+      "tp2": 43547.52207198738,
+      "tp3": 42463.43310798108,
+      "long_pct": 0.0,
+      "short_pct": 100.0,
+      "neutral_pct": 0.0,
+      "strategy_labels": [
+        "پولبک به مقاومت"
+      ],
+      "is_golden": false,
+      "golden_score": 65,
+      "status": "SL_HIT",
+      "tp1_hit": false,
+      "tp2_hit": false,
+      "tp3_hit": false,
+      "opened_at": "2026-12-18T20:00:00+00:00",
+      "last_checked_candle": "2026-12-18T20:00:00+00:00",
+      "last_price": 45715.7,
+      "closed_at": "2026-12-19T00:00:00+00:00",
+      "closed_level": "SL"
     }
   ],
   "daily_counter": {
