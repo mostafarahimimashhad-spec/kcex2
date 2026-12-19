@@ -1,13 +1,13 @@
 {
   "sent_ids": [
     "BLESS_USDT:PULLBACK:SHORT:1797624000",
-    "ENA_USDT:BREAKOUT:LONG:1797681600",
-    "NVIDIA_USDT:PULLBACK:SHORT:1797595200",
     "QNT_USDT:PULLBACK:SHORT:1797652800",
     "TESLA_USDT:PULLBACK:SHORT:1797667200",
+    "ANTHROPIC_USDT:BREAKOUT:LONG:1797624000",
+    "NVIDIA_USDT:PULLBACK:SHORT:1797595200",
     "BTC_USDT:PULLBACK:SHORT:1797624000",
     "NEAR_USDT:PULLBACK:SHORT:1797681600",
-    "ANTHROPIC_USDT:BREAKOUT:LONG:1797624000",
+    "ENA_USDT:BREAKOUT:LONG:1797681600",
     "ANTHROPIC_USDT:PULLBACK:LONG:1797595200"
   ],
   "last_states": {
@@ -153,7 +153,8 @@
       "tp3_hit": false,
       "opened_at": "2026-12-18T20:00:00+00:00",
       "last_checked_candle": "2026-12-19T12:00:00+00:00",
-      "last_price": 154.48
+      "last_price": 154.48,
+      "missing_scans": 0
     },
     "BLESS_USDT:SHORT:20261219-003": {
       "signal_id": "BLESS_USDT:SHORT:20261219-003",
@@ -178,8 +179,11 @@
       "tp2_hit": false,
       "tp3_hit": false,
       "opened_at": "2026-12-18T20:00:00+00:00",
-      "last_checked_candle": "2026-12-19T04:00:00+00:00",
-      "last_price": 0.009696
+      "last_checked_candle": "2026-12-19T12:00:00+00:00",
+      "last_price": 0.00935,
+      "missing_scans": 0,
+      "best_pct": 3.5,
+      "worst_pct": -6.913
     },
     "QNT_USDT:SHORT:20261219-004": {
       "signal_id": "QNT_USDT:SHORT:20261219-004",
@@ -205,7 +209,8 @@
       "tp3_hit": false,
       "opened_at": "2026-12-19T04:00:00+00:00",
       "last_checked_candle": "2026-12-19T12:00:00+00:00",
-      "last_price": 122.1
+      "last_price": 122.1,
+      "missing_scans": 0
     },
     "TESLA_USDT:SHORT:20261219-005": {
       "signal_id": "TESLA_USDT:SHORT:20261219-005",
@@ -230,8 +235,11 @@
       "tp2_hit": false,
       "tp3_hit": false,
       "opened_at": "2026-12-19T08:00:00+00:00",
-      "last_checked_candle": "2026-12-19T08:00:00+00:00",
-      "last_price": 394.63
+      "last_checked_candle": "2026-12-19T12:00:00+00:00",
+      "last_price": 394.96,
+      "missing_scans": 0,
+      "best_pct": 0.091,
+      "worst_pct": -0.124
     },
     "NEAR_USDT:SHORT:20261219-006": {
       "signal_id": "NEAR_USDT:SHORT:20261219-006",
@@ -257,7 +265,8 @@
       "tp3_hit": false,
       "opened_at": "2026-12-19T12:00:00+00:00",
       "last_checked_candle": "2026-12-19T12:00:00+00:00",
-      "last_price": 2.378
+      "last_price": 2.378,
+      "missing_scans": 0
     },
     "ENA_USDT:LONG:20261219-007": {
       "signal_id": "ENA_USDT:LONG:20261219-007",
@@ -283,7 +292,8 @@
       "tp3_hit": false,
       "opened_at": "2026-12-19T12:00:00+00:00",
       "last_checked_candle": "2026-12-19T12:00:00+00:00",
-      "last_price": 0.12591
+      "last_price": 0.12591,
+      "missing_scans": 0
     }
   },
   "trade_history": [
