@@ -1,10 +1,11 @@
 {
   "sent_ids": [
-    "ANTHROPIC_USDT:PULLBACK:LONG:1797595200",
-    "ANTHROPIC_USDT:BREAKOUT:LONG:1797624000",
+    "QNT_USDT:PULLBACK:SHORT:1797652800",
     "BLESS_USDT:PULLBACK:SHORT:1797624000",
     "NVIDIA_USDT:PULLBACK:SHORT:1797595200",
-    "BTC_USDT:PULLBACK:SHORT:1797624000"
+    "BTC_USDT:PULLBACK:SHORT:1797624000",
+    "ANTHROPIC_USDT:PULLBACK:LONG:1797595200",
+    "ANTHROPIC_USDT:BREAKOUT:LONG:1797624000"
   ],
   "last_states": {
     "BTC_USDT:EMA_12_26_D": -1,
@@ -148,8 +149,8 @@
       "tp2_hit": false,
       "tp3_hit": false,
       "opened_at": "2026-12-18T20:00:00+00:00",
-      "last_checked_candle": "2026-12-19T00:00:00+00:00",
-      "last_price": 154.26
+      "last_checked_candle": "2026-12-19T04:00:00+00:00",
+      "last_price": 154.67
     },
     "BLESS_USDT:SHORT:20261219-003": {
       "signal_id": "BLESS_USDT:SHORT:20261219-003",
@@ -174,8 +175,34 @@
       "tp2_hit": false,
       "tp3_hit": false,
       "opened_at": "2026-12-18T20:00:00+00:00",
-      "last_checked_candle": "2026-12-19T00:00:00+00:00",
-      "last_price": 0.009381
+      "last_checked_candle": "2026-12-19T04:00:00+00:00",
+      "last_price": 0.009696
+    },
+    "QNT_USDT:SHORT:20261219-004": {
+      "signal_id": "QNT_USDT:SHORT:20261219-004",
+      "number": "20261219-004",
+      "symbol": "QNT_USDT",
+      "direction": "SHORT",
+      "entry": 123.18,
+      "stop_loss": 126.23208428767545,
+      "tp1": 120.12791571232457,
+      "tp2": 117.07583142464911,
+      "tp3": 114.02374713697367,
+      "long_pct": 25.0,
+      "short_pct": 75.0,
+      "neutral_pct": 0.0,
+      "strategy_labels": [
+        "پولبک به مقاومت"
+      ],
+      "is_golden": true,
+      "golden_score": 42,
+      "status": "OPEN",
+      "tp1_hit": false,
+      "tp2_hit": false,
+      "tp3_hit": false,
+      "opened_at": "2026-12-19T04:00:00+00:00",
+      "last_checked_candle": "2026-12-19T04:00:00+00:00",
+      "last_price": 123.18
     }
   },
   "trade_history": [
@@ -266,7 +293,7 @@
   ],
   "daily_counter": {
     "20261218": 2,
-    "20261219": 3
+    "20261219": 4
   },
   "signal_format_version": 2,
   "pullback_last": {
@@ -274,7 +301,8 @@
     "ANTHROPIC_USDT:LONG": "2026-12-18T12:00:00+00:00",
     "BTC_USDT:SHORT": "2026-12-18T20:00:00+00:00",
     "ANTHROPIC_USDT:LONG:BO": "2026-12-18T20:00:00+00:00",
-    "BLESS_USDT:SHORT": "2026-12-18T20:00:00+00:00"
+    "BLESS_USDT:SHORT": "2026-12-18T20:00:00+00:00",
+    "QNT_USDT:SHORT": "2026-12-19T04:00:00+00:00"
   },
   "baseline_pending": false
 }
