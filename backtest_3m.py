@@ -302,6 +302,8 @@ def simulate_symbol(args: tuple[str, int, int, int]) -> dict[str, Any]:
                             "long_pct": packet["long_pct"], "short_pct": packet["short_pct"],
                             "triggers": "|".join(packet["strategy_labels"]),
                             "votes": json.dumps(packet["strategy_votes"], ensure_ascii=False),
+                            "golden_score": int(packet.get("golden_score", 0)),
+                            "golden_reasons": "|".join(packet.get("golden_reasons", [])),
                             "entry_i": i, "tp1_hit": False, "tp2_hit": False, "tp3_hit": False,
                         })
             for signal in fresh:
