@@ -984,6 +984,28 @@ def build_trade_packets(symbol: str, signals: list[dict[str, Any]], day: str, fi
     return packets, counter
 
 
+def level_pct(entry: float, level: float, direction: str) -> float:
+    """Signed % of a level from entry, in profit direction (SL negative, TPs positive)."""
+    entry = float(entry)
+    if entry <= 0:
+        return 0.0
+    move = (float(level) - entry) / entry * 100
+    return move if direction == "LONG" else -move
+
+
+def level_line(label: str, packet: dict[str, Any], key: str) -> str:
+    """One message line: price + % from entry (+ R multiple of the stop distance)."""
+    try:
+        price = float(packet[key])
+        entry = float(packet["entry"])
+        pct = level_pct(entry, price, packet["direction"])
+        risk = abs(entry - float(packet["stop_loss"]))
+        r_text = f" | {abs(price - entry) / risk:.1f}R" if risk > 0 and key != "stop_loss" else ""
+        return f"{label}: <code>{price:.8g}</code> (<b>{pct:+.2f}%</b>{r_text})"
+    except (KeyError, TypeError, ValueError, ZeroDivisionError):
+        return f"{label}: <code>{packet.get(key)}</code>"
+
+
 def format_group(symbol: str, packets: list[dict[str, Any]]) -> str:
     """Format all newly triggered direction-specific trades for one symbol."""
     blocks: list[str] = []
@@ -995,20 +1017,22 @@ def format_group(symbol: str, packets: list[dict[str, Any]]) -> str:
             f"دلایل: {'، '.join(packet.get('golden_reasons', [])) or 'بالاترین امتیاز بین سیگنال‌های همین دوره'}\n"
             if packet.get("is_golden") else ""
         )
+        analysis = f"{packet['analysis_text']}\n" if packet.get("analysis_text") else ""
         blocks.append(
-            golden_header + f"{direction_label} | <b>{symbol}</b>\n"
-            f"شماره سیگنال: <b>{packet['number']}</b>\n"
-            f"استراتژی‌های صادرکننده: {trigger_labels}\n"
-            f"ورود (بسته‌شدن 4H): <code>{packet['entry']:.8g}</code>\n"
-            f"حد ضرر: <code>{packet['stop_loss']:.8g}</code>\n"
-            f"TP1: <code>{packet['tp1']:.8g}</code>\n"
-            f"TP2: <code>{packet['tp2']:.8g}</code>\n"
-            f"TP3: <code>{packet['tp3']:.8g}</code>\n"
-            f"هم‌جهتی ۴ استراتژی: LONG {packet['long_pct']:.1f}% | "
-            f"SHORT {packet['short_pct']:.1f}% | خنثی {packet['neutral_pct']:.1f}%\n"
-            + (f"{packet['analysis_text']}\n" if packet.get("analysis_text") else "")
+            golden_header
+            + f"{direction_label} | <b>{symbol}</b>\n"
+            + f"شماره سیگنال: <b>{packet['number']}</b>\n"
+            + f"استراتژی‌های صادرکننده: {trigger_labels}\n"
+            + f"ورود (بسته‌شدن 4H): <code>{packet['entry']:.8g}</code>\n"
+            + level_line("حد ضرر", packet, "stop_loss") + "\n"
+            + level_line("TP1", packet, "tp1") + "\n"
+            + level_line("TP2", packet, "tp2") + "\n"
+            + level_line("TP3", packet, "tp3") + "\n"
+            + f"هم‌جهتی ۴ استراتژی: LONG {packet['long_pct']:.1f}% | "
+            + f"SHORT {packet['short_pct']:.1f}% | خنثی {packet['neutral_pct']:.1f}%\n"
+            + analysis
             + f"کندل ورود: {packet['entry_candle_time']}\n"
-            f"پیگیری: بررسی TP و SL پس از بسته‌شدن هر کندل 4H"
+            + "پیگیری: بررسی TP و SL پس از بسته‌شدن هر کندل 4H"
         )
     return "\n\n".join(blocks) + "\n\n" + (
         "⚠️ درصدها سهم رأی استراتژی‌ها هستند، نه احتمال بردِ اثبات‌شده. "
@@ -1072,6 +1096,55 @@ def _archive_trade(
     state.setdefault("active_trades", {}).pop(trade_key, None)
 
 
+def _market_snapshot(h4: pd.DataFrame) -> dict[str, Any]:
+    """Minimal closed-4H snapshot (enough for SL/TP tracking and status)."""
+    return {
+        "high": float(h4.high.iloc[-1]),
+        "low": float(h4.low.iloc[-1]),
+        "close": float(h4.close.iloc[-1]),
+        "atr": None,
+        "candle_time": h4.index[-1].isoformat(),
+        "candles": [
+            {"high": float(row.high), "low": float(row.low), "candle_time": timestamp.isoformat()}
+            for timestamp, row in h4.iterrows()
+        ],
+    }
+
+
+def refresh_open_trade_markets(state: dict[str, Any]) -> None:
+    """Make sure EVERY open trade has fresh candles, even if its coin is no longer
+    in this scan's symbol list (the dynamic top-volume list changes every run).
+    Without this, such trades were silently skipped: no SL/TP check, no status."""
+    by_symbol: dict[str, list[dict[str, Any]]] = {}
+    for trade in state.get("active_trades", {}).values():
+        if trade.get("symbol"):
+            by_symbol.setdefault(trade["symbol"], []).append(trade)
+    for symbol, trades in sorted(by_symbol.items()):
+        if symbol in LATEST_MARKET:
+            for trade in trades:
+                trade["missing_scans"] = 0
+            continue
+        try:
+            LATEST_MARKET[symbol] = _market_snapshot(fetch_klines(symbol, "Hour4", 360))
+            for trade in trades:
+                trade["missing_scans"] = 0
+            print(f"[TRACK] {symbol}: not in scan list; fetched candles for {len(trades)} open trade(s)")
+        except Exception as exc:
+            print(f"[WARN] tracking data unavailable for {symbol}: {type(exc).__name__}: {exc}")
+            for trade in trades:
+                trade["missing_scans"] = int(trade.get("missing_scans", 0) or 0) + 1
+                if trade["missing_scans"] == 3:
+                    try:
+                        send_telegram(
+                            f"⚠️ <b>پیگیری متوقف شد</b> | {symbol} | {trade.get('direction')}\n"
+                            f"شماره: <b>{trade.get('number', '')}</b>\n"
+                            "داده قیمت این کوین در ۳ اسکن پشت‌سرهم دریافت نشد "
+                            "(احتمالاً از صرافی حذف یا موقتاً در دسترس نیست). دستی چک کنید."
+                        )
+                    except Exception as send_exc:
+                        print(f"[WARN] missing-data Telegram failed: {send_exc}")
+
+
 def monitor_trades(state: dict[str, Any]) -> None:
     """Track every unseen closed 4H candle and retry undelivered hit events."""
     trades = state.setdefault("active_trades", {})
@@ -1094,6 +1167,14 @@ def monitor_trades(state: dict[str, Any]) -> None:
             if candle_time <= previous_checked:
                 continue
             high, low = float(candle["high"]), float(candle["low"])
+            # Best / worst excursion since entry (in % of entry, profit direction).
+            try:
+                fav = level_pct(trade["entry"], high if is_long else low, trade["direction"])
+                adv = level_pct(trade["entry"], low if is_long else high, trade["direction"])
+                trade["best_pct"] = round(max(float(trade.get("best_pct", 0.0)), fav), 3)
+                trade["worst_pct"] = round(min(float(trade.get("worst_pct", 0.0)), adv), 3)
+            except (KeyError, TypeError, ValueError):
+                pass
             sl_hit = low <= float(trade["stop_loss"]) if is_long else high >= float(trade["stop_loss"])
 
             # Conservative ordering: if SL and one or more targets occur in
@@ -1103,7 +1184,7 @@ def monitor_trades(state: dict[str, Any]) -> None:
                     delivered = send_telegram(
                         f"🛑 <b>حد ضرر خورد</b> | {symbol} | {trade['direction']}\n"
                         f"شماره: <b>{trade.get('number', trade_key)}</b>\n"
-                        f"SL: <code>{float(trade['stop_loss']):.8g}</code>"
+                        f"SL: <code>{float(trade['stop_loss']):.8g}</code> ({level_pct(trade['entry'], trade['stop_loss'], trade['direction']):+.2f}%)"
                     )
                 except Exception as exc:
                     print(f"[WARN] tracker Telegram failed {symbol}: {exc}")
@@ -1124,7 +1205,7 @@ def monitor_trades(state: dict[str, Any]) -> None:
                         delivered = send_telegram(
                             f"🎯 <b>TP{number} خورد</b> | {symbol} | {trade['direction']}\n"
                             f"شماره: <b>{trade.get('number', trade_key)}</b>\n"
-                            f"هدف: <code>{target:.8g}</code>"
+                            f"هدف: <code>{target:.8g}</code> ({level_pct(trade['entry'], target, trade['direction']):+.2f}%)"
                         )
                     except Exception as exc:
                         print(f"[WARN] tracker Telegram failed {symbol}: {exc}")
@@ -1246,40 +1327,132 @@ def progress_text(trade: dict[str, Any], price: float) -> str:
     return ""
 
 
+def _fmt_age(trade: dict[str, Any], market: dict[str, Any]) -> str:
+    try:
+        opened = pd.Timestamp(trade["opened_at"])
+        now_ts = pd.Timestamp(market["candle_time"])
+        if opened.tzinfo is None:
+            opened = opened.tz_localize("UTC")
+        if now_ts.tzinfo is None:
+            now_ts = now_ts.tz_localize("UTC")
+        hours = max(0, int((now_ts - opened).total_seconds() // 3600))
+    except (KeyError, ValueError, TypeError):
+        return ""
+    return f"{hours // 24}d {hours % 24}h" if hours >= 24 else f"{hours}h"
+
+
+def _progress_bar(trade: dict[str, Any], price: float, width: int = 11) -> str:
+    """Text gauge: SL ... entry ... TP1 (after TP1: entry ... next target)."""
+    try:
+        sign = 1.0 if trade["direction"] == "LONG" else -1.0
+        entry = float(trade["entry"])
+        if trade.get("tp1_hit"):
+            lower, left = entry, "ورود"
+            nxt = next((n for n in (2, 3) if not trade.get(f"tp{n}_hit") and trade.get(f"tp{n}")), None)
+            if nxt is None:
+                return ""
+            upper, right = float(trade[f"tp{nxt}"]), f"TP{nxt}"
+        else:
+            lower, left = float(trade["stop_loss"]), "SL"
+            upper, right = float(trade["tp1"]), "TP1"
+        lo, hi, cur = sign * lower, sign * upper, sign * price
+        if hi <= lo:
+            return ""
+        pos = min(1.0, max(0.0, (cur - lo) / (hi - lo)))
+        idx = round(pos * (width - 1))
+        body = "".join("●" if i == idx else "─" for i in range(width))
+        return f"{left} ├{body}┤ {right}"
+    except (KeyError, TypeError, ValueError):
+        return ""
+
+
+def _dist_pct(price: float, level: float, direction: str, toward_up: bool) -> float:
+    """% the price still has to travel to reach `level` (0 if already beyond)."""
+    if price <= 0:
+        return 0.0
+    gap = (level - price) / price * 100 if toward_up else (price - level) / price * 100
+    return max(0.0, gap)
+
+
 def build_scan_status(state: dict[str, Any]) -> list[str]:
-    """Short per-scan report: which way each open signal is moving (display only)."""
+    """Detailed per-scan report: one block per open signal (display only)."""
     lines: list[str] = []
     for trade in state.get("active_trades", {}).values():
-        market = LATEST_MARKET.get(trade.get("symbol"))
+        symbol = trade.get("symbol")
+        market = LATEST_MARKET.get(symbol)
+        side = "🟢" if trade.get("direction") == "LONG" else "🔴"
+        head = f"{side} <b>{symbol}</b> {trade.get('direction')} #{trade.get('number', '')}"
         if not market:
+            last = trade.get("last_price")
+            lines.append(
+                f"{head}\n⚠️ داده قیمت در این اسکن دریافت نشد"
+                + (f" | آخرین قیمت ثبت‌شده: <code>{float(last):.8g}</code>" if last else "")
+            )
             continue
         price = float(market["close"])
         entry = float(trade["entry"])
         if entry <= 0:
             continue
         is_long = trade["direction"] == "LONG"
+        direction = trade["direction"]
         move_pct = (price - entry) / entry * 100
         pnl_pct = move_pct if is_long else -move_pct
         arrow = "▲" if move_pct > 0 else ("▼" if move_pct < 0 else "▬")
-        side = "🟢" if is_long else "🔴"
         if pnl_pct > 0:
             toward = "✅ سمت تارگت" + progress_text(trade, price)
         elif pnl_pct < 0:
             toward = "⚠️ سمت حد ضرر" + progress_text(trade, price)
         else:
             toward = "➖ روی ورود"
+
+        # R multiple (profit / initial risk)
+        r_text = ""
+        stop = trade.get("stop_loss")
+        if stop:
+            risk_pct = abs(entry - float(stop)) / entry * 100
+            if risk_pct > 0:
+                r_text = f" ({pnl_pct / risk_pct:+.2f}R)"
+
+        age = _fmt_age(trade, market)
         hits = sum(1 for n in (1, 2, 3) if trade.get(f"tp{n}_hit"))
         hits_text = f" | TP{hits}✔" if hits else ""
+        out = [head + (f" | ⏱ {age}" if age else "") + hits_text]
+        out.append(f"💰 قیمت: <code>{price:.8g}</code> | ورود: <code>{entry:.8g}</code>")
+        out.append(f"{'📈' if pnl_pct >= 0 else '📉'} سود/زیان: <b>{pnl_pct:+.2f}%</b>{r_text} {arrow} {toward}")
+
+        # How much further to SL / each remaining target (in % of current price)
+        parts: list[str] = []
+        if stop:
+            gap = _dist_pct(price, float(stop), direction, toward_up=not is_long)
+            beyond = (price <= float(stop)) if is_long else (price >= float(stop))
+            parts.append(
+                f"🛑 تا SL: <b>{gap:.2f}%</b> (<code>{float(stop):.8g}</code>)"
+                + (" ⚠️ رد شده، تأیید با کندل 4H" if beyond else "")
+            )
+        for n in (1, 2, 3):
+            target = trade.get(f"tp{n}")
+            if not target or trade.get(f"tp{n}_hit"):
+                continue
+            gap = _dist_pct(price, float(target), direction, toward_up=is_long)
+            parts.append(f"🎯 TP{n}: <b>{gap:.2f}%</b> (<code>{float(target):.8g}</code>)")
+        if parts:
+            out.append("تا هر سطح: " + " | ".join(parts))
+
+        bar = _progress_bar(trade, price)
+        if bar:
+            out.append(bar)
+
+        best = max(float(trade.get("best_pct", 0.0) or 0.0), pnl_pct)
+        worst = min(float(trade.get("worst_pct", 0.0) or 0.0), pnl_pct)
+        out.append(f"بهترین: <b>{best:+.2f}%</b> | بدترین: <b>{worst:+.2f}%</b>")
+
         last_price = trade.get("last_price")
-        since = ""
-        if last_price:
-            delta = price - float(last_price)
-            since = " | از اسکن قبل " + ("▲" if delta > 0 else ("▼" if delta < 0 else "▬"))
+        if last_price and float(last_price) > 0:
+            delta_pct = (price - float(last_price)) / float(last_price) * 100
+            arrow2 = "▲" if delta_pct > 0 else ("▼" if delta_pct < 0 else "▬")
+            out.append(f"از اسکن قبل {arrow2} {delta_pct:+.2f}%")
         trade["last_price"] = price
-        lines.append(
-            f"{side} {trade['symbol']} {trade['direction']} #{trade.get('number', '')}: "
-            f"{arrow} {move_pct:+.2f}% {toward}{hits_text}{since}"
-        )
+        lines.append("\n".join(out))
     return lines
 
 
@@ -1291,10 +1464,10 @@ def send_scan_status(state: dict[str, Any]) -> None:
     chunks: list[str] = []
     current = header
     for line in lines:
-        if len(current) + len(line) + 1 > 3800:
+        if len(current) + len(line) + 2 > 3800:
             chunks.append(current)
             current = header
-        current += line + "\n"
+        current += line + "\n\n"
     chunks.append(current)
     for chunk in chunks:
         try:
@@ -1420,6 +1593,7 @@ def main() -> None:
 
     # Existing trades remain monitored while individual strategy keys are baselined.
     # First-seen keys alone are suppressed; known keys keep normal signal flow.
+    refresh_open_trade_markets(state)
     monitor_trades(state)
     expire_old_trades(state)
 
