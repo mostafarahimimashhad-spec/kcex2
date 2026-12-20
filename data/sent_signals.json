@@ -1,21 +1,22 @@
 {
   "sent_ids": [
-    "ENA_USDT:BREAKOUT:LONG:1797681600",
-    "ANTHROPIC_USDT:PULLBACK:LONG:1797595200",
-    "BLESS_USDT:PULLBACK:SHORT:1797624000",
-    "BTC_USDT:PULLBACK:SHORT:1797624000",
-    "ANTHROPIC_USDT:BREAKOUT:LONG:1797624000",
-    "LTC_USDT:ADX_25_DI_D:1797638400:1",
-    "LTC_USDT:PULLBACK:LONG:1797739200",
-    "NEAR_USDT:PULLBACK:SHORT:1797681600",
-    "XRP_USDT:PULLBACK:SHORT:1797696000",
-    "PEPE_USDT:PULLBACK:LONG:1797739200",
     "LTC_USDT:GOLDEN_DEATH_50_200_4H:1797724800:1",
-    "NVIDIA_USDT:PULLBACK:SHORT:1797595200",
     "SOL_USDT:PULLBACK:SHORT:1797724800",
     "QNT_USDT:PULLBACK:SHORT:1797652800",
     "PEPE_USDT:EMA_12_26_D:1797638400:1",
-    "TESLA_USDT:PULLBACK:SHORT:1797667200"
+    "ANTHROPIC_USDT:PULLBACK:LONG:1797595200",
+    "PEPE_USDT:PULLBACK:LONG:1797739200",
+    "ANTHROPIC_USDT:BREAKOUT:LONG:1797624000",
+    "ENA_USDT:BREAKOUT:LONG:1797681600",
+    "LTC_USDT:ADX_25_DI_D:1797638400:1",
+    "BLESS_USDT:PULLBACK:SHORT:1797624000",
+    "LTC_USDT:PULLBACK:LONG:1797739200",
+    "NEAR_USDT:PULLBACK:SHORT:1797681600",
+    "XRP_USDT:PULLBACK:SHORT:1797696000",
+    "TESLA_USDT:PULLBACK:SHORT:1797667200",
+    "INIT_USDT:BREAKOUT:LONG:1797753600",
+    "BTC_USDT:PULLBACK:SHORT:1797624000",
+    "NVIDIA_USDT:PULLBACK:SHORT:1797595200"
   ],
   "last_states": {
     "BTC_USDT:EMA_12_26_D": -1,
@@ -167,11 +168,11 @@
       "tp2_hit": false,
       "tp3_hit": false,
       "opened_at": "2026-12-18T20:00:00+00:00",
-      "last_checked_candle": "2026-12-20T04:00:00+00:00",
-      "last_price": 152.37,
+      "last_checked_candle": "2026-12-20T08:00:00+00:00",
+      "last_price": 151.44,
       "missing_scans": 0,
       "best_pct": 1.188,
-      "worst_pct": -0.542
+      "worst_pct": -1.423
     },
     "BLESS_USDT:SHORT:20261219-003": {
       "signal_id": "BLESS_USDT:SHORT:20261219-003",
@@ -196,10 +197,10 @@
       "tp2_hit": false,
       "tp3_hit": false,
       "opened_at": "2026-12-18T20:00:00+00:00",
-      "last_checked_candle": "2026-12-20T04:00:00+00:00",
-      "last_price": 0.009255,
+      "last_checked_candle": "2026-12-20T08:00:00+00:00",
+      "last_price": 0.00907,
       "missing_scans": 0,
-      "best_pct": 3.5,
+      "best_pct": 4.025,
       "worst_pct": -6.913
     },
     "QNT_USDT:SHORT:20261219-004": {
@@ -225,8 +226,8 @@
       "tp2_hit": false,
       "tp3_hit": false,
       "opened_at": "2026-12-19T04:00:00+00:00",
-      "last_checked_candle": "2026-12-20T04:00:00+00:00",
-      "last_price": 123.91,
+      "last_checked_candle": "2026-12-20T08:00:00+00:00",
+      "last_price": 122.39,
       "missing_scans": 0,
       "best_pct": 2.2,
       "worst_pct": -2.054
@@ -254,10 +255,10 @@
       "tp2_hit": false,
       "tp3_hit": false,
       "opened_at": "2026-12-19T08:00:00+00:00",
-      "last_checked_candle": "2026-12-20T04:00:00+00:00",
-      "last_price": 392.59,
+      "last_checked_candle": "2026-12-20T08:00:00+00:00",
+      "last_price": 391.96,
       "missing_scans": 0,
-      "best_pct": 0.603,
+      "best_pct": 0.755,
       "worst_pct": -0.124
     },
     "XRP_USDT:SHORT:20261219-008": {
@@ -283,8 +284,8 @@
       "tp2_hit": false,
       "tp3_hit": false,
       "opened_at": "2026-12-19T16:00:00+00:00",
-      "last_checked_candle": "2026-12-20T04:00:00+00:00",
-      "last_price": 0.7832,
+      "last_checked_candle": "2026-12-20T08:00:00+00:00",
+      "last_price": 0.7835,
       "missing_scans": 0,
       "best_pct": 1.783,
       "worst_pct": -0.67
@@ -312,10 +313,10 @@
       "tp2_hit": false,
       "tp3_hit": false,
       "opened_at": "2026-12-19T20:00:00+00:00",
-      "last_checked_candle": "2026-12-20T04:00:00+00:00",
-      "last_price": 4.124e-06,
+      "last_checked_candle": "2026-12-20T08:00:00+00:00",
+      "last_price": 4.0784e-06,
       "missing_scans": 0,
-      "best_pct": 0.252,
+      "best_pct": 0.44,
       "worst_pct": -2.424
     },
     "SOL_USDT:SHORT:20261220-002": {
@@ -341,11 +342,11 @@
       "tp2_hit": false,
       "tp3_hit": false,
       "opened_at": "2026-12-20T00:00:00+00:00",
-      "last_checked_candle": "2026-12-20T04:00:00+00:00",
-      "last_price": 59.67,
+      "last_checked_candle": "2026-12-20T08:00:00+00:00",
+      "last_price": 59.86,
       "missing_scans": 0,
       "best_pct": 0.656,
-      "worst_pct": -0.572
+      "worst_pct": -0.841
     },
     "LTC_USDT:LONG:20261220-003": {
       "signal_id": "LTC_USDT:LONG:20261220-003",
@@ -371,11 +372,38 @@
       "tp2_hit": false,
       "tp3_hit": false,
       "opened_at": "2026-12-20T00:00:00+00:00",
-      "last_checked_candle": "2026-12-20T04:00:00+00:00",
-      "last_price": 42.67,
+      "last_checked_candle": "2026-12-20T08:00:00+00:00",
+      "last_price": 42.74,
       "missing_scans": 0,
-      "best_pct": 0.635,
+      "best_pct": 0.846,
       "worst_pct": -0.635
+    },
+    "INIT_USDT:LONG:20261220-004": {
+      "signal_id": "INIT_USDT:LONG:20261220-004",
+      "number": "20261220-004",
+      "symbol": "INIT_USDT",
+      "direction": "LONG",
+      "entry": 0.31081,
+      "stop_loss": 0.2783575519269683,
+      "tp1": 0.34326244807303163,
+      "tp2": 0.37571489614606324,
+      "tp3": 0.4081673442190949,
+      "long_pct": 100.0,
+      "short_pct": 0.0,
+      "neutral_pct": 0.0,
+      "strategy_labels": [
+        "شکست سقف"
+      ],
+      "is_golden": false,
+      "golden_score": 90,
+      "golden_reasons": [],
+      "status": "OPEN",
+      "tp1_hit": false,
+      "tp2_hit": false,
+      "tp3_hit": false,
+      "opened_at": "2026-12-20T08:00:00+00:00",
+      "last_checked_candle": "2026-12-20T08:00:00+00:00",
+      "last_price": 0.31081
     }
   },
   "trade_history": [
@@ -529,7 +557,7 @@
   "daily_counter": {
     "20261218": 2,
     "20261219": 8,
-    "20261220": 3
+    "20261220": 4
   },
   "signal_format_version": 2,
   "pullback_last": {
@@ -545,7 +573,8 @@
     "XRP_USDT:SHORT": "2026-12-19T16:00:00+00:00",
     "SOL_USDT:SHORT": "2026-12-20T00:00:00+00:00",
     "PEPE_USDT:LONG": "2026-12-20T04:00:00+00:00",
-    "LTC_USDT:LONG": "2026-12-20T04:00:00+00:00"
+    "LTC_USDT:LONG": "2026-12-20T04:00:00+00:00",
+    "INIT_USDT:LONG:BO": "2026-12-20T08:00:00+00:00"
   },
   "baseline_pending": false,
   "golden_history": [
