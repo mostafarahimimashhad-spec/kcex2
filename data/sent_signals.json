@@ -1,19 +1,21 @@
 {
   "sent_ids": [
-    "SOL_USDT:PULLBACK:SHORT:1797724800",
-    "NVIDIA_USDT:PULLBACK:SHORT:1797595200",
-    "ANTHROPIC_USDT:BREAKOUT:LONG:1797624000",
-    "LTC_USDT:ADX_25_DI_D:1797638400:1",
-    "LTC_USDT:GOLDEN_DEATH_50_200_4H:1797724800:1",
-    "PEPE_USDT:EMA_12_26_D:1797638400:1",
-    "BTC_USDT:PULLBACK:SHORT:1797624000",
     "BLESS_USDT:PULLBACK:SHORT:1797624000",
+    "SOL_USDT:PULLBACK:SHORT:1797724800",
     "ANTHROPIC_USDT:PULLBACK:LONG:1797595200",
+    "LTC_USDT:ADX_25_DI_D:1797638400:1",
     "ENA_USDT:BREAKOUT:LONG:1797681600",
     "NEAR_USDT:PULLBACK:SHORT:1797681600",
     "XRP_USDT:PULLBACK:SHORT:1797696000",
+    "NVIDIA_USDT:PULLBACK:SHORT:1797595200",
+    "TESLA_USDT:PULLBACK:SHORT:1797667200",
+    "LTC_USDT:GOLDEN_DEATH_50_200_4H:1797724800:1",
+    "PEPE_USDT:EMA_12_26_D:1797638400:1",
+    "BTC_USDT:PULLBACK:SHORT:1797624000",
     "QNT_USDT:PULLBACK:SHORT:1797652800",
-    "TESLA_USDT:PULLBACK:SHORT:1797667200"
+    "LTC_USDT:PULLBACK:LONG:1797739200",
+    "PEPE_USDT:PULLBACK:LONG:1797739200",
+    "ANTHROPIC_USDT:BREAKOUT:LONG:1797624000"
   ],
   "last_states": {
     "BTC_USDT:EMA_12_26_D": -1,
@@ -161,11 +163,11 @@
       "tp2_hit": false,
       "tp3_hit": false,
       "opened_at": "2026-12-18T20:00:00+00:00",
-      "last_checked_candle": "2026-12-20T00:00:00+00:00",
-      "last_price": 153.29,
+      "last_checked_candle": "2026-12-20T04:00:00+00:00",
+      "last_price": 152.37,
       "missing_scans": 0,
       "best_pct": 1.188,
-      "worst_pct": -0.098
+      "worst_pct": -0.542
     },
     "BLESS_USDT:SHORT:20261219-003": {
       "signal_id": "BLESS_USDT:SHORT:20261219-003",
@@ -190,8 +192,8 @@
       "tp2_hit": false,
       "tp3_hit": false,
       "opened_at": "2026-12-18T20:00:00+00:00",
-      "last_checked_candle": "2026-12-20T00:00:00+00:00",
-      "last_price": 0.009431,
+      "last_checked_candle": "2026-12-20T04:00:00+00:00",
+      "last_price": 0.009255,
       "missing_scans": 0,
       "best_pct": 3.5,
       "worst_pct": -6.913
@@ -219,11 +221,11 @@
       "tp2_hit": false,
       "tp3_hit": false,
       "opened_at": "2026-12-19T04:00:00+00:00",
-      "last_checked_candle": "2026-12-20T00:00:00+00:00",
-      "last_price": 123.68,
+      "last_checked_candle": "2026-12-20T04:00:00+00:00",
+      "last_price": 123.91,
       "missing_scans": 0,
       "best_pct": 2.2,
-      "worst_pct": -1.34
+      "worst_pct": -2.054
     },
     "TESLA_USDT:SHORT:20261219-005": {
       "signal_id": "TESLA_USDT:SHORT:20261219-005",
@@ -248,10 +250,10 @@
       "tp2_hit": false,
       "tp3_hit": false,
       "opened_at": "2026-12-19T08:00:00+00:00",
-      "last_checked_candle": "2026-12-20T00:00:00+00:00",
-      "last_price": 392.91,
+      "last_checked_candle": "2026-12-20T04:00:00+00:00",
+      "last_price": 392.59,
       "missing_scans": 0,
-      "best_pct": 0.481,
+      "best_pct": 0.603,
       "worst_pct": -0.124
     },
     "XRP_USDT:SHORT:20261219-008": {
@@ -277,8 +279,8 @@
       "tp2_hit": false,
       "tp3_hit": false,
       "opened_at": "2026-12-19T16:00:00+00:00",
-      "last_checked_candle": "2026-12-20T00:00:00+00:00",
-      "last_price": 0.7822,
+      "last_checked_candle": "2026-12-20T04:00:00+00:00",
+      "last_price": 0.7832,
       "missing_scans": 0,
       "best_pct": 1.783,
       "worst_pct": -0.67
@@ -306,8 +308,8 @@
       "tp2_hit": false,
       "tp3_hit": false,
       "opened_at": "2026-12-19T20:00:00+00:00",
-      "last_checked_candle": "2026-12-20T00:00:00+00:00",
-      "last_price": 4.0733e-06,
+      "last_checked_candle": "2026-12-20T04:00:00+00:00",
+      "last_price": 4.124e-06,
       "missing_scans": 0,
       "best_pct": 0.252,
       "worst_pct": -2.424
@@ -335,9 +337,11 @@
       "tp2_hit": false,
       "tp3_hit": false,
       "opened_at": "2026-12-20T00:00:00+00:00",
-      "last_checked_candle": "2026-12-20T00:00:00+00:00",
-      "last_price": 59.46,
-      "missing_scans": 0
+      "last_checked_candle": "2026-12-20T04:00:00+00:00",
+      "last_price": 59.67,
+      "missing_scans": 0,
+      "best_pct": 0.656,
+      "worst_pct": -0.572
     },
     "LTC_USDT:LONG:20261220-003": {
       "signal_id": "LTC_USDT:LONG:20261220-003",
@@ -363,9 +367,11 @@
       "tp2_hit": false,
       "tp3_hit": false,
       "opened_at": "2026-12-20T00:00:00+00:00",
-      "last_checked_candle": "2026-12-20T00:00:00+00:00",
-      "last_price": 42.55,
-      "missing_scans": 0
+      "last_checked_candle": "2026-12-20T04:00:00+00:00",
+      "last_price": 42.67,
+      "missing_scans": 0,
+      "best_pct": 0.635,
+      "worst_pct": -0.635
     }
   },
   "trade_history": [
@@ -533,7 +539,9 @@
     "NEAR_USDT:SHORT": "2026-12-19T12:00:00+00:00",
     "ENA_USDT:LONG:BO": "2026-12-19T12:00:00+00:00",
     "XRP_USDT:SHORT": "2026-12-19T16:00:00+00:00",
-    "SOL_USDT:SHORT": "2026-12-20T00:00:00+00:00"
+    "SOL_USDT:SHORT": "2026-12-20T00:00:00+00:00",
+    "PEPE_USDT:LONG": "2026-12-20T04:00:00+00:00",
+    "LTC_USDT:LONG": "2026-12-20T04:00:00+00:00"
   },
   "baseline_pending": false,
   "golden_history": [
