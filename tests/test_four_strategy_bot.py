@@ -203,7 +203,8 @@ class FourStrategyBotTests(unittest.TestCase):
                 bot.main()
                 # No new signals; only the open-signal status message is sent.
                 self.assertEqual(sender.call_count, 1)
-                self.assertIn("وضعیت سیگنال‌های باز", sender.call_args[0][0])
+                # The only open trade is the golden one, so it is sent in the dedicated golden follow-up.
+                self.assertIn("پیگیری ویژه سیگنال طلایی", sender.call_args[0][0])
 
 
 
