@@ -56,6 +56,11 @@ DYNAMIC_MIN_TURNOVER = max(0.0, float(os.getenv("DYNAMIC_MIN_TURNOVER", "2000000
 # Per-scan status of OPEN trades only (progress toward TP / SL); never lists every scanned coin.
 SEND_SCAN_STATUS = os.getenv("SEND_SCAN_STATUS", "1").strip().lower() in ("1", "true", "yes")
 
+# Golden signal: only ONE open golden at a time; reversal exit is golden-only.
+GOLDEN_EXIT_ENABLED = os.getenv("GOLDEN_EXIT_ENABLED", "1").strip().lower() not in ("0", "false", "no", "")
+GOLDEN_EXIT_MIN_HOURS = max(0.0, float(os.getenv("GOLDEN_EXIT_MIN_HOURS", "24")))   # trade must be at least this old
+GOLDEN_EXIT_MIN_OPPOSING = max(1, int(os.getenv("GOLDEN_EXIT_MIN_OPPOSING", "3")))  # opposing votes (of 4) = reversal
+
 SYMBOLS = [
     s.strip().upper()
     for s in os.getenv(
@@ -74,6 +79,9 @@ STRATEGIES = {
 
 # Latest closed 4H candle snapshot, used only for entries and follow-up.
 LATEST_MARKET: dict[str, dict[str, Any]] = {}
+
+# Latest strategy votes / trends per symbol (used only for the golden reversal exit).
+LATEST_VOTES: dict[str, dict[str, Any]] = {}
 
 # Diagnostics only; these counters never affect strategy calculations.
 DIAG_COUNTS = {
@@ -751,6 +759,12 @@ def evaluate_symbol(
     h4_adx_value = float(h4_adx_series.iloc[-1]) if len(h4_adx_series) else float("nan")
     daily_trend_direction = int(ema_state.iloc[-1]) if len(ema_state) else 0
     h4_trend_direction = int(triple_state.iloc[-1]) if len(triple_state) else 0
+    LATEST_VOTES[symbol] = {
+        "votes": dict(latest_votes),
+        "daily_trend": daily_trend_direction,
+        "h4_trend": h4_trend_direction,
+        "candle_time": h4.index[-1].isoformat(),
+    }
     before = len(signals)
     helper = volume_pressure(h4)
     signals = filter_by_vote_majority(signals, latest_votes, volume_vote=helper["vote"])
@@ -886,6 +900,7 @@ def load_state() -> dict[str, Any]:
         "signal_format_version": 0,
         "pullback_last": {},
         "baseline_pending": False,
+        "golden_history": None,
     }
     if not STATE_PATH.exists():
         return default
@@ -900,6 +915,7 @@ def load_state() -> dict[str, Any]:
         default["daily_counter"] = saved.get("daily_counter", {}) if isinstance(saved.get("daily_counter", {}), dict) else {}
         default["pullback_last"] = saved.get("pullback_last", {}) if isinstance(saved.get("pullback_last", {}), dict) else {}
         default["baseline_pending"] = bool(saved.get("baseline_pending", False))
+        default["golden_history"] = saved.get("golden_history") if isinstance(saved.get("golden_history"), list) else None
         try:
             default["signal_format_version"] = int(saved.get("signal_format_version", 0) or 0)
         except (TypeError, ValueError):
@@ -1065,6 +1081,7 @@ def register_trade(state: dict[str, Any], packet: dict[str, Any]) -> None:
         "strategy_labels": packet["strategy_labels"],
         "is_golden": bool(packet.get("is_golden", False)),
         "golden_score": int(packet.get("golden_score", 0)),
+        "golden_reasons": list(packet.get("golden_reasons", [])) if packet.get("is_golden") else [],
         "status": "OPEN",
         "tp1_hit": False,
         "tp2_hit": False,
@@ -1088,11 +1105,23 @@ def _archive_trade(
     if price is not None:
         archived["closed_price"] = float(price)
         archived["result_pct"] = round(trade_result_pct(trade, price), 3)
+    elif status == "SL_HIT" and trade.get("stop_loss") is not None:
+        archived["closed_price"] = float(trade["stop_loss"])
+        archived["result_pct"] = round(level_pct(trade["entry"], trade["stop_loss"], trade["direction"]), 3)
+    elif status == "TP3_HIT" and trade.get("tp3") is not None:
+        archived["closed_price"] = float(trade["tp3"])
+        archived["result_pct"] = round(level_pct(trade["entry"], trade["tp3"], trade["direction"]), 3)
     archived["status"] = status
     archived["closed_at"] = candle_time
     archived["closed_level"] = {"SL_HIT": "SL", "TP3_HIT": "TP3"}.get(status, status)
     state.setdefault("trade_history", []).append(archived)
     state["trade_history"] = state["trade_history"][-1000:]
+    if archived.get("is_golden") and "result_pct" in archived:
+        golden_log = state.get("golden_history")
+        if not isinstance(golden_log, list):
+            golden_log = []
+        golden_log.append(_golden_record(archived))
+        state["golden_history"] = golden_log[-5000:]
     state.setdefault("active_trades", {}).pop(trade_key, None)
 
 
@@ -1182,7 +1211,7 @@ def monitor_trades(state: dict[str, Any]) -> None:
             if sl_hit:
                 try:
                     delivered = send_telegram(
-                        f"🛑 <b>حد ضرر خورد</b> | {symbol} | {trade['direction']}\n"
+                        f"{'🌟 ' if trade.get('is_golden') else ''}🛑 <b>حد ضرر خورد</b> | {symbol} | {trade['direction']}\n"
                         f"شماره: <b>{trade.get('number', trade_key)}</b>\n"
                         f"SL: <code>{float(trade['stop_loss']):.8g}</code> ({level_pct(trade['entry'], trade['stop_loss'], trade['direction']):+.2f}%)"
                     )
@@ -1203,7 +1232,7 @@ def monitor_trades(state: dict[str, Any]) -> None:
                 if hit and not trade.get(f"{key}_hit", False):
                     try:
                         delivered = send_telegram(
-                            f"🎯 <b>TP{number} خورد</b> | {symbol} | {trade['direction']}\n"
+                            f"{'🌟 ' if trade.get('is_golden') else ''}🎯 <b>TP{number} خورد</b> | {symbol} | {trade['direction']}\n"
                             f"شماره: <b>{trade.get('number', trade_key)}</b>\n"
                             f"هدف: <code>{target:.8g}</code> ({level_pct(trade['entry'], target, trade['direction']):+.2f}%)"
                         )
@@ -1252,7 +1281,7 @@ def expire_old_trades(state: dict[str, Any]) -> None:
         hits = sum(1 for n in (1, 2, 3) if trade.get(f"tp{n}_hit"))
         try:
             delivered = send_telegram(
-                f"⏱ <b>معامله منقضی شد</b> | {trade['symbol']} | {trade['direction']}\n"
+                f"{'🌟 ' if trade.get('is_golden') else ''}⏱ <b>معامله منقضی شد</b> | {trade['symbol']} | {trade['direction']}\n"
                 f"شماره: <b>{trade.get('number', trade_key)}</b>\n"
                 f"بعد از {MAX_TRADE_AGE_HOURS / 24:g} روز به SL و TP3 نرسید؛ پیشنهاد: ببندید.\n"
                 f"قیمت فعلی: <code>{price:.8g}</code> | نتیجه: <b>{result:+.2f}%</b>"
@@ -1263,6 +1292,184 @@ def expire_old_trades(state: dict[str, Any]) -> None:
             delivered = False
         if delivered:
             _archive_trade(state, trade_key, trade, "EXPIRED", market["candle_time"], price=price)
+
+
+# ---------------------------------------------------------------------------
+# Golden signal: single open slot, reversal exit, dedicated stats and tracking
+# ---------------------------------------------------------------------------
+def _golden_record(archived: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "number": archived.get("number"),
+        "symbol": archived.get("symbol"),
+        "direction": archived.get("direction"),
+        "status": archived.get("status"),
+        "result_pct": float(archived.get("result_pct", 0.0) or 0.0),
+        "tp1_hit": bool(archived.get("tp1_hit", False)),
+        "opened_at": archived.get("opened_at"),
+        "closed_at": archived.get("closed_at"),
+    }
+
+
+def golden_open_trades(state: dict[str, Any]) -> list[tuple[str, dict[str, Any]]]:
+    return [
+        (key, trade) for key, trade in state.get("active_trades", {}).items()
+        if trade.get("is_golden") and trade.get("status", "OPEN") == "OPEN"
+    ]
+
+
+def ensure_golden_history(state: dict[str, Any]) -> None:
+    """Build the golden log once from older trade_history entries (state migration)."""
+    if isinstance(state.get("golden_history"), list):
+        return
+    records: list[dict[str, Any]] = []
+    for item in state.get("trade_history", []):
+        if not item.get("is_golden"):
+            continue
+        archived = dict(item)
+        if "result_pct" not in archived:
+            try:
+                if archived.get("status") == "SL_HIT":
+                    archived["result_pct"] = level_pct(archived["entry"], archived["stop_loss"], archived["direction"])
+                elif archived.get("status") == "TP3_HIT":
+                    archived["result_pct"] = level_pct(archived["entry"], archived["tp3"], archived["direction"])
+            except (KeyError, TypeError, ValueError):
+                pass
+        if "result_pct" in archived:
+            records.append(_golden_record(archived))
+    state["golden_history"] = records
+
+
+def golden_stats(state: dict[str, Any]) -> dict[str, Any]:
+    records = state.get("golden_history") or []
+    results = [float(r.get("result_pct", 0.0) or 0.0) for r in records]
+    wins = sum(1 for x in results if x > 0)
+    losses = sum(1 for x in results if x < 0)
+    total = len(results)
+    return {
+        "total": total,
+        "wins": wins,
+        "losses": losses,
+        "flat": total - wins - losses,
+        "win_rate": (wins / total * 100.0) if total else 0.0,
+        "net_pct": sum(results),
+        "avg_pct": (sum(results) / total) if total else 0.0,
+        "best_pct": max(results) if results else 0.0,
+        "worst_pct": min(results) if results else 0.0,
+        "tp1_touched": sum(1 for r in records if r.get("tp1_hit")),
+        "gross_win": sum(x for x in results if x > 0),
+        "gross_loss": sum(x for x in results if x < 0),
+    }
+
+
+def golden_stats_text(state: dict[str, Any]) -> str:
+    st = golden_stats(state)
+    if not st["total"]:
+        return "📈 <b>آمار سیگنال طلایی:</b> هنوز هیچ سیگنال طلایی بسته نشده."
+    lines = [
+        "📈 <b>آمار سیگنال طلایی (از ابتدا، جدا از بقیه)</b>",
+        f"تعداد بسته‌شده: <b>{st['total']}</b> | ✅ مثبت: <b>{st['wins']}</b> | ❌ منفی: <b>{st['losses']}</b>"
+        + (f" | ➖ صفر: {st['flat']}" if st["flat"] else ""),
+        f"درصد موفقیت: <b>{st['win_rate']:.0f}%</b> | رسیده به TP1: {st['tp1_touched']}",
+        f"جمع سود: <b>{st['gross_win']:+.2f}%</b> | جمع ضرر: <b>{st['gross_loss']:+.2f}%</b>",
+        f"{'🟢' if st['net_pct'] >= 0 else '🔴'} <b>نتیجه خالص کل: {st['net_pct']:+.2f}%</b>"
+        f" | میانگین هر معامله: {st['avg_pct']:+.2f}%",
+        f"بهترین: {st['best_pct']:+.2f}% | بدترین: {st['worst_pct']:+.2f}%",
+    ]
+    return "\n".join(lines)
+
+
+def golden_reversal_reason(trade: dict[str, Any], info: dict[str, Any] | None) -> str | None:
+    """Return a Persian reason if the market has turned against an open golden trade."""
+    if not info:
+        return None
+    side = 1 if trade.get("direction") == "LONG" else -1
+    votes = info.get("votes", {})
+    opposing = sum(1 for value in votes.values() if value == -side)
+    daily, h4 = info.get("daily_trend", 0), info.get("h4_trend", 0)
+    reasons: list[str] = []
+    if opposing >= GOLDEN_EXIT_MIN_OPPOSING:
+        reasons.append(f"{opposing} از ۴ استراتژی خلاف جهت معامله شدند")
+    if daily == -side and h4 == -side:
+        reasons.append("روند روزانه و ۴ساعته هر دو برگشتند")
+    return " + ".join(reasons) if reasons else None
+
+
+def check_golden_exits(state: dict[str, Any]) -> None:
+    """Golden-only: if a long-running golden trade shows reversal conditions, tell the user to exit.
+
+    This frees the single golden slot, so a new golden can be issued in the same scan.
+    """
+    if not GOLDEN_EXIT_ENABLED:
+        return
+    for trade_key, trade in golden_open_trades(state):
+        symbol = trade["symbol"]
+        market = LATEST_MARKET.get(symbol)
+        if not market:
+            continue
+        if symbol not in LATEST_VOTES:
+            try:
+                evaluate_symbol(symbol, {})  # refreshes LATEST_VOTES/LATEST_MARKET only; signals ignored
+            except Exception as exc:
+                print(f"[WARN] golden exit check: votes unavailable for {symbol}: {type(exc).__name__}: {exc}")
+                continue
+            market = LATEST_MARKET.get(symbol) or market
+        try:
+            opened = pd.Timestamp(trade["opened_at"])
+            now_ts = pd.Timestamp(market["candle_time"])
+            if opened.tzinfo is None:
+                opened = opened.tz_localize("UTC")
+            if now_ts.tzinfo is None:
+                now_ts = now_ts.tz_localize("UTC")
+            age_hours = (now_ts - opened).total_seconds() / 3600
+        except (KeyError, ValueError, TypeError):
+            continue
+        if age_hours < GOLDEN_EXIT_MIN_HOURS:
+            continue
+        reason = golden_reversal_reason(trade, LATEST_VOTES.get(symbol))
+        if not reason:
+            continue
+        price = float(market["close"])
+        result = trade_result_pct(trade, price)
+        hits = sum(1 for n in (1, 2, 3) if trade.get(f"tp{n}_hit"))
+        try:
+            delivered = send_telegram(
+                f"🌟🚪 <b>خروج از سیگنال طلایی</b> | {symbol} | {trade['direction']}\n"
+                f"شماره: <b>{trade.get('number', trade_key)}</b>\n"
+                f"احتمال برگشت بازار: {reason}\n"
+                f"قیمت خروج: <code>{price:.8g}</code> | ورود: <code>{float(trade['entry']):.8g}</code>\n"
+                f"نتیجه: <b>{result:+.2f}%</b>" + (f" | TP{hits}✔" if hits else "") + "\n"
+                "این معامله بسته شد؛ سیگنال طلایی بعدی (اگر باشد) مجاز است."
+            )
+        except Exception as exc:
+            print(f"[WARN] golden exit Telegram failed {symbol}: {exc}")
+            delivered = False
+        if delivered:
+            _archive_trade(state, trade_key, trade, "GOLDEN_EXIT", market["candle_time"], price=price)
+            print(f"[GOLDEN] exit {symbol} {trade['direction']} result={result:+.2f}% reason={reason}")
+
+
+def golden_extra_lines(trade: dict[str, Any]) -> list[str]:
+    """Extra lines for the dedicated golden follow-up (display only)."""
+    lines: list[str] = []
+    score = trade.get("golden_score")
+    reasons = "، ".join(trade.get("golden_reasons") or [])
+    if score is not None:
+        lines.append(f"🌟 امتیاز طلایی: <b>{score}</b>" + (f" | {reasons}" if reasons else ""))
+    info = LATEST_VOTES.get(trade.get("symbol"))
+    if info:
+        side = 1 if trade.get("direction") == "LONG" else -1
+        votes = info.get("votes", {})
+        agree = sum(1 for v in votes.values() if v == side)
+        against = sum(1 for v in votes.values() if v == -side)
+
+        def _t(value: int) -> str:
+            return "هم‌جهت ✅" if value == side else ("مخالف ⚠️" if value == -side else "خنثی")
+
+        warn = "  🚨 شرایط برگشت" if golden_reversal_reason(trade, info) else ""
+        lines.append(
+            f"🧭 رأی استراتژی‌ها: {agree} موافق | {against} مخالف | روزانه {_t(info.get('daily_trend', 0))} | ۴ساعته {_t(info.get('h4_trend', 0))}{warn}"
+        )
+    return lines
 
 
 def fetch_dynamic_symbols(count: int, min_turnover: float) -> list[str]:
@@ -1374,14 +1581,24 @@ def _dist_pct(price: float, level: float, direction: str, toward_up: bool) -> fl
     return max(0.0, gap)
 
 
-def build_scan_status(state: dict[str, Any]) -> list[str]:
-    """Detailed per-scan report: one block per open signal (display only)."""
+def build_scan_status(state: dict[str, Any], golden: bool | None = None) -> list[str]:
+    """Detailed per-scan report: one block per open signal (display only).
+
+    The golden trade always comes first. ``golden=True`` returns only golden
+    blocks, ``golden=False`` only the others, ``None`` everything.
+    """
     lines: list[str] = []
-    for trade in state.get("active_trades", {}).values():
+    trades = sorted(state.get("active_trades", {}).values(), key=lambda item: 0 if item.get("is_golden") else 1)
+    if golden is True:
+        trades = [item for item in trades if item.get("is_golden")]
+    elif golden is False:
+        trades = [item for item in trades if not item.get("is_golden")]
+    for trade in trades:
         symbol = trade.get("symbol")
         market = LATEST_MARKET.get(symbol)
         side = "🟢" if trade.get("direction") == "LONG" else "🔴"
-        head = f"{side} <b>{symbol}</b> {trade.get('direction')} #{trade.get('number', '')}"
+        star = "🌟 " if trade.get("is_golden") else ""
+        head = f"{star}{side} <b>{symbol}</b> {trade.get('direction')} #{trade.get('number', '')}"
         if not market:
             last = trade.get("last_price")
             lines.append(
@@ -1451,16 +1668,14 @@ def build_scan_status(state: dict[str, Any]) -> list[str]:
             delta_pct = (price - float(last_price)) / float(last_price) * 100
             arrow2 = "▲" if delta_pct > 0 else ("▼" if delta_pct < 0 else "▬")
             out.append(f"از اسکن قبل {arrow2} {delta_pct:+.2f}%")
+        if trade.get("is_golden"):
+            out.extend(golden_extra_lines(trade))
         trade["last_price"] = price
         lines.append("\n".join(out))
     return lines
 
 
-def send_scan_status(state: dict[str, Any]) -> None:
-    lines = build_scan_status(state)
-    if not lines:
-        return
-    header = "📊 <b>وضعیت سیگنال‌های باز</b>\n"
+def _chunk_lines(header: str, lines: list[str]) -> list[str]:
     chunks: list[str] = []
     current = header
     for line in lines:
@@ -1469,7 +1684,41 @@ def send_scan_status(state: dict[str, Any]) -> None:
             current = header
         current += line + "\n\n"
     chunks.append(current)
-    for chunk in chunks:
+    return chunks
+
+
+def build_golden_status(state: dict[str, Any]) -> str:
+    """Dedicated golden follow-up message: open golden first, then golden-only stats."""
+    ensure_golden_history(state)
+    blocks = build_scan_status(state, golden=True)
+    if not blocks and not state.get("golden_history"):
+        return ""
+    parts = ["🌟 <b>پیگیری ویژه سیگنال طلایی</b>", ""]
+    if blocks:
+        parts.extend(blocks)
+    else:
+        parts.append("الان سیگنال طلایی بازی وجود ندارد؛ در اسکن بعدی اگر شرایط باشد صادر می‌شود.")
+    parts += ["", golden_stats_text(state)]
+    return "\n".join(parts)
+
+
+def send_scan_status(state: dict[str, Any]) -> None:
+    # 1) Golden follow-up always first and separate.
+    try:
+        golden_message = build_golden_status(state)
+    except Exception as exc:  # display only; never break the scan
+        print(f"[WARN] golden status build failed: {type(exc).__name__}: {exc}")
+        golden_message = ""
+    if golden_message:
+        try:
+            send_telegram(golden_message[:4000])
+        except Exception as exc:
+            print(f"[WARN] golden status Telegram failed: {type(exc).__name__}: {exc}")
+    # 2) All other open signals.
+    lines = build_scan_status(state, golden=False)
+    if not lines:
+        return
+    for chunk in _chunk_lines("📊 <b>وضعیت سیگنال‌های باز</b>\n", lines):
         try:
             send_telegram(chunk.rstrip())
         except Exception as exc:
@@ -1520,7 +1769,9 @@ def _signal_day_key() -> str:
 def main() -> None:
     reset_diagnostics()
     LATEST_MARKET.clear()
+    LATEST_VOTES.clear()
     state = load_state()
+    ensure_golden_history(state)
     sent_ids = set(state.get("sent_ids", []))
     last_states = dict(state.get("last_states", {}))
     new_last_states = dict(last_states)
@@ -1596,6 +1847,7 @@ def main() -> None:
     refresh_open_trade_markets(state)
     monitor_trades(state)
     expire_old_trades(state)
+    check_golden_exits(state)  # golden-only reversal exit; frees the golden slot before selection below
 
     print(f"[DIAG] Symbol scan summary: successful={successful_symbols} failed={failed_symbols} skipped={skipped_symbols} total={len(symbols)}")
     print("[DIAG] Strategy evaluation summary:")
@@ -1630,6 +1882,15 @@ def main() -> None:
         eligible_ids = {trigger_id for packet in candidate_packets for trigger_id in packet["trigger_ids"]}
         golden_candidates.extend(signal for signal in candidate_signals if signal["id"] in eligible_ids)
     golden_signal_id = None
+    busy_golden = golden_open_trades(state)
+    if busy_golden:
+        # One golden at a time: the previous golden must close (SL/TP3/expiry/exit) first.
+        golden_candidates = []
+        print(
+            "[GOLDEN] slot busy: "
+            + ", ".join(f"{t['symbol']} {t['direction']} #{t.get('number', '')}" for _, t in busy_golden)
+            + "; new signals go out as ordinary signals"
+        )
     if golden_candidates:
         golden_pick = max(
             golden_candidates,
@@ -1638,7 +1899,8 @@ def main() -> None:
         golden_signal_id = golden_pick["id"]
         print(f"[GOLDEN] selected={golden_pick['symbol']} {golden_pick['direction']} score={golden_pick.get('golden_score', 0)} id={golden_signal_id}")
     else:
-        print("[GOLDEN] no eligible new signal in this scan; ordinary signal flow unchanged")
+        if not busy_golden:
+            print("[GOLDEN] no eligible new signal in this scan; ordinary signal flow unchanged")
 
     day = _signal_day_key()
     day_counter = int(state["daily_counter"].get(day, 0) or 0)
