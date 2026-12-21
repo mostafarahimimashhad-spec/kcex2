@@ -1,0 +1,1643 @@
+#!/usr/bin/env python3
+"""Independent 1-year research backtest for five crypto strategy families.
+
+Data source: Bybit public V5 market data (linear perpetual + spot + historical OI + funding).
+Signal timeframe: 4h. Directional fills: next 4h candle open, with configurable fees/slippage.
+No live bot files are imported or modified.
+
+Important: OI is real Bybit historical OI. CVD and liquidation prints are NOT available
+as a consistent one-year public history in this dataset; the squeeze engine therefore
+uses OI/funding/price/volume and logs a signed-volume candle proxy (not true CVD).
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import math
+import os
+import sys
+import time
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any, Iterable
+
+import numpy as np
+import pandas as pd
+import requests
+
+VERSION = "1.2.0"
+BASE_URL = os.getenv("BYBIT_BASE_URL", "https://api.bybit.com").rstrip("/")
+INTERVAL = "240"
+BAR_MS = 4 * 60 * 60 * 1000
+DAY_MS = 24 * 60 * 60 * 1000
+DEFAULT_SYMBOLS = [
+    "BTCUSDT", "ETHUSDT", "SOLUSDT", "XRPUSDT", "DOGEUSDT",
+    "BNBUSDT", "ADAUSDT", "LINKUSDT", "LTCUSDT", "BCHUSDT",
+    "AVAXUSDT", "DOTUSDT", "TRXUSDT", "TONUSDT", "SUIUSDT",
+    "NEARUSDT", "APTUSDT", "ARBUSDT", "OPUSDT", "UNIUSDT",
+    "ETCUSDT", "FILUSDT", "AAVEUSDT", "ATOMUSDT", "ICPUSDT",
+]
+STRATEGIES = [
+    "A_TREND_BREAKOUT", "B_LIQUIDITY_SQUEEZE", "C_FUNDING_BASIS",
+    "D_RELATIVE_STRENGTH", "E_MEAN_REVERSION",
+]
+
+
+class DataError(RuntimeError):
+    pass
+
+
+@dataclass
+class Config:
+    days: int = 365
+    warmup_days: int = 220
+    fee_rate: float = 0.00055       # 5.5 bps per side, assumption; change to your fee tier
+    slippage: float = 0.00020       # 2 bps per fill, explicit assumption
+    min_coverage: float = 0.98
+    min_oi_coverage: float = 0.90
+    min_funding_events: int = 50
+    min_cross_section: int = 8
+    request_delay: float = 0.12
+    retries: int = 5
+    timeout: int = 25
+    cache_dir: Path = Path("research_five_cache")
+    out_dir: Path = Path("research_five_results")
+
+
+class BybitPublicClient:
+    def __init__(self, config: Config):
+        self.cfg = config
+        self.session = requests.Session()
+        self.session.headers.update({"User-Agent": f"crypto-five-strategy-research/{VERSION}"})
+
+    def _get(self, path: str, params: dict[str, Any]) -> dict[str, Any]:
+        last: Exception | None = None
+        for attempt in range(self.cfg.retries + 1):
+            if self.cfg.request_delay:
+                time.sleep(self.cfg.request_delay)
+            try:
+                response = self.session.get(BASE_URL + path, params=params, timeout=self.cfg.timeout)
+                if response.status_code == 429 or response.status_code >= 500:
+                    raise requests.HTTPError(f"HTTP {response.status_code}: {response.text[:250]}")
+                response.raise_for_status()
+                payload = response.json()
+                if not isinstance(payload, dict):
+                    raise DataError(f"Unexpected API response at {path}")
+                code = payload.get("retCode", 0)
+                if code not in (0, "0", None):
+                    # Bybit rate-limit errors are retried; other API errors are fatal for this query.
+                    if str(code) in {"10006", "10018", "10016"}:
+                        raise requests.HTTPError(f"Bybit retCode={code}: {payload.get('retMsg')}")
+                    raise DataError(f"Bybit API error {code} at {path}: {payload.get('retMsg')}")
+                return payload
+            except (requests.RequestException, ValueError) as exc:
+                last = exc
+                if attempt >= self.cfg.retries:
+                    break
+                wait = min(2 ** attempt, 20)
+                print(f"[RETRY] {path} attempt {attempt + 1}/{self.cfg.retries}: {exc}; sleep {wait}s", flush=True)
+                time.sleep(wait)
+        raise DataError(f"Request failed after retries: {path} {params}: {last}")
+
+    def _cache_path(self, kind: str, symbol: str, start_ms: int, end_ms: int) -> Path:
+        safe = symbol.replace("/", "_").replace(":", "_")
+        folder = self.cfg.cache_dir / f"v{VERSION}"
+        folder.mkdir(parents=True, exist_ok=True)
+        return folder / f"{kind}_{safe}_{start_ms}_{end_ms}.csv"
+
+    def get_klines(self, category: str, symbol: str, start_ms: int, end_ms: int) -> pd.DataFrame:
+        """Fetch closed 4h candles, paging backwards (Bybit returns newest-first)."""
+        kind = f"kline_{category}_{INTERVAL}"
+        cache = self._cache_path(kind, symbol, start_ms, end_ms)
+        if cache.exists():
+            df = pd.read_csv(cache)
+            return validate_ohlcv(df, symbol, category)
+        rows: list[list[Any]] = []
+        cursor_end = end_ms - 1
+        pages = 0
+        while cursor_end >= start_ms:
+            p = self._get("/v5/market/kline", {
+                "category": category, "symbol": symbol, "interval": INTERVAL,
+                "start": start_ms, "end": cursor_end, "limit": 1000,
+            })
+            data = p.get("result", {}).get("list", [])
+            if not data:
+                break
+            page = [r for r in data if len(r) >= 7 and start_ms <= int(r[0]) < end_ms]
+            rows.extend(page)
+            oldest = min((int(r[0]) for r in page), default=None)
+            pages += 1
+            if oldest is None or oldest <= start_ms or oldest >= cursor_end:
+                break
+            cursor_end = oldest - 1
+            if pages > 100:
+                raise DataError(f"Kline pagination safety stop for {symbol} {category}")
+        if not rows:
+            raise DataError(f"No {category} 4h candles for {symbol} in requested interval")
+        df = pd.DataFrame(rows, columns=["time", "open", "high", "low", "close", "volume", "turnover"])
+        df = validate_ohlcv(df, symbol, category)
+        df.to_csv(cache, index=False)
+        return df
+
+    def get_mark_klines(self, symbol: str, start_ms: int, end_ms: int) -> pd.DataFrame:
+        """Fetch historical 4h mark-price candles; API response has five fields."""
+        cache = self._cache_path(f"mark_kline_linear_{INTERVAL}", symbol, start_ms, end_ms)
+        if cache.exists():
+            return validate_mark_ohlcv(pd.read_csv(cache), symbol)
+        rows: list[list[Any]] = []
+        cursor_end = end_ms - 1
+        pages = 0
+        while cursor_end >= start_ms:
+            payload = self._get("/v5/market/mark-price-kline", {
+                "category": "linear", "symbol": symbol, "interval": INTERVAL,
+                "start": start_ms, "end": cursor_end, "limit": 1000,
+            })
+            page_data = payload.get("result", {}).get("list", [])
+            if not page_data:
+                break
+            page = [r for r in page_data if len(r) >= 5 and start_ms <= int(r[0]) < end_ms]
+            rows.extend(page)
+            oldest = min((int(r[0]) for r in page), default=None)
+            pages += 1
+            if oldest is None or oldest <= start_ms or oldest >= cursor_end:
+                break
+            cursor_end = oldest - 1
+            if pages > 100:
+                raise DataError(f"Mark-price pagination safety stop for {symbol}")
+        if not rows:
+            raise DataError(f"No mark-price 4h candles for {symbol}")
+        df = pd.DataFrame(rows, columns=["time", "open", "high", "low", "close"])
+        df = validate_mark_ohlcv(df, symbol)
+        df.to_csv(cache, index=False)
+        return df
+
+    def get_open_interest(self, symbol: str, start_ms: int, end_ms: int) -> pd.DataFrame:
+        """Fetch 4h historical OI in chunks of <= 199 bars; no synthetic backfill."""
+        cache = self._cache_path("open_interest_4h", symbol, start_ms, end_ms)
+        if cache.exists():
+            return validate_oi(pd.read_csv(cache), symbol)
+        rows: list[dict[str, Any]] = []
+        chunk_bars = 190
+        cursor = start_ms
+        while cursor < end_ms:
+            chunk_end = min(end_ms - 1, cursor + chunk_bars * BAR_MS - 1)
+            p = self._get("/v5/market/open-interest", {
+                "category": "linear", "symbol": symbol, "intervalTime": "4h",
+                "startTime": cursor, "endTime": chunk_end, "limit": 200,
+            })
+            data = p.get("result", {}).get("list", [])
+            for item in data:
+                if "timestamp" in item and "openInterest" in item:
+                    rows.append({"timestamp": int(item["timestamp"]), "open_interest": float(item["openInterest"])})
+            cursor = chunk_end + 1
+        if not rows:
+            raise DataError(f"No historical OI for {symbol}")
+        df = validate_oi(pd.DataFrame(rows), symbol)
+        df.to_csv(cache, index=False)
+        return df
+
+    def get_funding(self, symbol: str, start_ms: int, end_ms: int) -> pd.DataFrame:
+        """Fetch historical funding events backwards using endTime-only pagination."""
+        cache = self._cache_path("funding", symbol, start_ms, end_ms)
+        if cache.exists():
+            return validate_funding(pd.read_csv(cache), symbol)
+        rows: list[dict[str, Any]] = []
+        cursor_end = end_ms - 1
+        pages = 0
+        while cursor_end > start_ms:
+            p = self._get("/v5/market/funding/history", {
+                "category": "linear", "symbol": symbol,
+                "endTime": cursor_end, "limit": 200,
+            })
+            data = p.get("result", {}).get("list", [])
+            if not data:
+                break
+            page = []
+            for item in data:
+                ts = int(item["fundingRateTimestamp"])
+                if start_ms <= ts < end_ms:
+                    page.append({"timestamp": ts, "funding_rate": float(item["fundingRate"])})
+            rows.extend(page)
+            oldest = min((x["timestamp"] for x in data), default=None)
+            pages += 1
+            if oldest is None or oldest <= start_ms or oldest >= cursor_end:
+                break
+            cursor_end = oldest - 1
+            if pages > 100:
+                raise DataError(f"Funding pagination safety stop for {symbol}")
+        if not rows:
+            raise DataError(f"No funding history for {symbol}")
+        df = validate_funding(pd.DataFrame(rows), symbol)
+        df.to_csv(cache, index=False)
+        return df
+
+
+def validate_ohlcv(df: pd.DataFrame, symbol: str, category: str) -> pd.DataFrame:
+    required = ["time", "open", "high", "low", "close", "volume"]
+    missing = [c for c in required if c not in df.columns]
+    if missing:
+        raise DataError(f"{symbol} {category}: missing OHLCV columns {missing}")
+    out = df.copy()
+    for c in required:
+        out[c] = pd.to_numeric(out[c], errors="coerce")
+    if "turnover" not in out:
+        out["turnover"] = np.nan
+    out["turnover"] = pd.to_numeric(out["turnover"], errors="coerce")
+    out = out.dropna(subset=required)
+    out = out[(out["time"] > 0) & (out["open"] > 0) & (out["high"] > 0) &
+              (out["low"] > 0) & (out["close"] > 0) & (out["volume"] >= 0)]
+    out = out[(out["high"] >= out[["open", "close"]].max(axis=1)) &
+              (out["low"] <= out[["open", "close"]].min(axis=1)) & (out["high"] >= out["low"])]
+    out["time"] = out["time"].astype("int64")
+    out = out.sort_values("time").drop_duplicates("time").reset_index(drop=True)
+    return out
+
+
+def validate_mark_ohlcv(df: pd.DataFrame, symbol: str) -> pd.DataFrame:
+    required = ["time", "open", "high", "low", "close"]
+    missing = [c for c in required if c not in df.columns]
+    if missing:
+        raise DataError(f"{symbol} mark price: missing columns {missing}")
+    out = df.copy()
+    for col in required:
+        out[col] = pd.to_numeric(out[col], errors="coerce")
+    out = out.dropna(subset=required)
+    out = out[(out["time"] > 0) & (out["open"] > 0) & (out["high"] > 0) &
+              (out["low"] > 0) & (out["close"] > 0)]
+    out = out[(out["high"] >= out[["open", "close"]].max(axis=1)) &
+              (out["low"] <= out[["open", "close"]].min(axis=1)) & (out["high"] >= out["low"])]
+    out["time"] = out["time"].astype("int64")
+    out = out.sort_values("time").drop_duplicates("time").reset_index(drop=True)
+    if out.empty:
+        raise DataError(f"Invalid mark-price history for {symbol}")
+    return out
+
+
+def validate_oi(df: pd.DataFrame, symbol: str) -> pd.DataFrame:
+    out = df.copy()
+    out["timestamp"] = pd.to_numeric(out["timestamp"], errors="coerce")
+    out["open_interest"] = pd.to_numeric(out["open_interest"], errors="coerce")
+    out = out.dropna().query("timestamp > 0 and open_interest > 0")
+    out["timestamp"] = out["timestamp"].astype("int64")
+    out = out.sort_values("timestamp").drop_duplicates("timestamp").reset_index(drop=True)
+    if out.empty:
+        raise DataError(f"Invalid OI history for {symbol}")
+    return out
+
+
+def validate_funding(df: pd.DataFrame, symbol: str) -> pd.DataFrame:
+    out = df.copy()
+    out["timestamp"] = pd.to_numeric(out["timestamp"], errors="coerce")
+    out["funding_rate"] = pd.to_numeric(out["funding_rate"], errors="coerce")
+    out = out.dropna().query("timestamp > 0")
+    out["timestamp"] = out["timestamp"].astype("int64")
+    out = out.sort_values("timestamp").drop_duplicates("timestamp").reset_index(drop=True)
+    if out.empty:
+        raise DataError(f"Invalid funding history for {symbol}")
+    return out
+
+
+def atr_wilder(df: pd.DataFrame, period: int = 14) -> pd.Series:
+    prev = df["close"].shift(1)
+    tr = pd.concat([(df["high"] - df["low"]), (df["high"] - prev).abs(), (df["low"] - prev).abs()], axis=1).max(axis=1)
+    return tr.ewm(alpha=1 / period, adjust=False, min_periods=period).mean()
+
+
+def rsi_wilder(close: pd.Series, period: int = 14) -> pd.Series:
+    delta = close.diff()
+    gain = delta.clip(lower=0).ewm(alpha=1 / period, adjust=False, min_periods=period).mean()
+    loss = (-delta.clip(upper=0)).ewm(alpha=1 / period, adjust=False, min_periods=period).mean()
+    rs = gain / loss.replace(0, np.nan)
+    out = 100 - 100 / (1 + rs)
+    out = out.mask((loss == 0) & (gain > 0), 100.0)
+    out = out.mask((gain == 0) & (loss > 0), 0.0)
+    out = out.mask((gain == 0) & (loss == 0), 50.0)
+    return out
+
+
+def adx_wilder(df: pd.DataFrame, period: int = 14) -> tuple[pd.Series, pd.Series, pd.Series]:
+    up = df["high"].diff()
+    down = -df["low"].diff()
+    plus_dm = up.where((up > down) & (up > 0), 0.0)
+    minus_dm = down.where((down > up) & (down > 0), 0.0)
+    atr = atr_wilder(df, period).replace(0, np.nan)
+    plus_di = 100 * plus_dm.ewm(alpha=1 / period, adjust=False, min_periods=period).mean() / atr
+    minus_di = 100 * minus_dm.ewm(alpha=1 / period, adjust=False, min_periods=period).mean() / atr
+    dx = 100 * (plus_di - minus_di).abs() / (plus_di + minus_di).replace(0, np.nan)
+    adx = dx.ewm(alpha=1 / period, adjust=False, min_periods=period).mean()
+    return adx, plus_di, minus_di
+
+
+def build_daily_ema200(df: pd.DataFrame) -> pd.Series:
+    """EMA200 from complete UTC daily candles only, available after that day closes.
+
+    A UTC day is accepted only when all six 4h candles are present at the expected
+    timestamps. This prevents a missing 4h candle from silently becoming a fake
+    daily close. The EMA is mapped backward-as-of to 4h close times, so a daily
+    close is never visible before 00:00 UTC on the following day.
+    """
+    if df.empty:
+        return pd.Series(np.nan, index=df.index, dtype=float)
+    times = pd.to_numeric(df["time"], errors="coerce").to_numpy(dtype="int64")
+    closes = pd.to_numeric(df["close"], errors="coerce").to_numpy(dtype=float)
+    day_ms = (times // DAY_MS) * DAY_MS
+    complete_daily: list[tuple[int, float]] = []
+    for day in np.unique(day_ms):
+        mask = day_ms == day
+        day_times = times[mask]
+        day_closes = closes[mask]
+        expected = day + np.arange(6, dtype="int64") * BAR_MS
+        if len(day_times) == 6 and np.array_equal(np.sort(day_times), expected):
+            # The daily candle closes at midnight immediately after this UTC day.
+            close_at = int(day + DAY_MS)
+            final_bar_idx = int(np.flatnonzero(mask)[np.argmax(day_times)])
+            complete_daily.append((close_at, float(closes[final_bar_idx])))
+    if not complete_daily:
+        return pd.Series(np.nan, index=df.index, dtype=float)
+    daily = pd.DataFrame(complete_daily, columns=["available_at", "close"]).sort_values("available_at")
+    daily = daily.drop_duplicates("available_at", keep="last")
+    daily_ema = daily["close"].ewm(span=200, adjust=False, min_periods=200).mean()
+    available = daily["available_at"].to_numpy(dtype="int64")
+    ema_values = daily_ema.to_numpy(dtype=float)
+    query = times + BAR_MS
+    pos = np.searchsorted(available, query, side="right") - 1
+    result = np.full(len(df), np.nan, dtype=float)
+    valid = pos >= 0
+    result[valid] = ema_values[pos[valid]]
+    age_ms = np.full(len(df), np.iinfo(np.int64).max, dtype="int64")
+    age_ms[valid] = query[valid] - available[pos[valid]]
+    # If a UTC daily close is missing, do not carry the old regime indefinitely.
+    stale = age_ms > 30 * 60 * 60 * 1000
+    result[stale] = np.nan
+    return pd.Series(result, index=df.index, dtype=float)
+
+
+def attach_asof(left: pd.DataFrame, right: pd.DataFrame, left_time: str, right_time: str,
+                columns: list[str], suffix: str) -> pd.DataFrame:
+    l = left.copy().sort_values(left_time)
+    r = right[[right_time] + columns].copy().sort_values(right_time)
+    merged = pd.merge_asof(l, r, left_on=left_time, right_on=right_time,
+                           direction="backward", allow_exact_matches=True)
+    return merged.rename(columns={c: f"{c}_{suffix}" for c in columns})
+
+
+def build_features(price: pd.DataFrame, oi: pd.DataFrame | None,
+                   funding: pd.DataFrame | None, spot: pd.DataFrame | None) -> pd.DataFrame:
+    """Feature frame indexed by 4h candle row; every external series is as-of merged.
+
+    Rolling/recursive price indicators are restarted after every missing 4h candle.
+    That avoids treating two non-adjacent observations as consecutive bars.
+    """
+    df = price.copy().sort_values("time").reset_index(drop=True)
+    df["close_time"] = df["time"] + BAR_MS
+    times = df["time"].to_numpy(dtype="int64")
+    is_new_segment = np.ones(len(df), dtype=bool)
+    if len(df) > 1:
+        is_new_segment[1:] = np.diff(times) != BAR_MS
+    df["_segment_id"] = np.cumsum(is_new_segment).astype("int64")
+
+    float_features = [
+        "atr14", "rsi14", "adx14", "plus_di", "minus_di", "ema20", "ema50",
+        "ema200_4h", "donchian20_high", "donchian20_low", "donchian10_high",
+        "donchian10_low", "vol_ma20", "volume_ratio", "bb_mid", "bb_std",
+        "bb_upper", "bb_lower", "signed_volume_proxy_6bar",
+    ]
+    for col in float_features:
+        df[col] = np.nan
+    df["signed_volume_proxy"] = np.sign(df["close"] - df["open"]) * df["volume"]
+
+    for _, part in df.groupby("_segment_id", sort=False):
+        idx = part.index
+        df.loc[idx, "atr14"] = atr_wilder(part).to_numpy(float)
+        df.loc[idx, "rsi14"] = rsi_wilder(part["close"]).to_numpy(float)
+        adx, plus_di, minus_di = adx_wilder(part)
+        df.loc[idx, "adx14"] = adx.to_numpy(float)
+        df.loc[idx, "plus_di"] = plus_di.to_numpy(float)
+        df.loc[idx, "minus_di"] = minus_di.to_numpy(float)
+        for period in (20, 50, 200):
+            df.loc[idx, f"ema{period}" if period != 200 else "ema200_4h"] = (
+                part["close"].ewm(span=period, adjust=False, min_periods=period).mean().to_numpy(float)
+            )
+        df.loc[idx, "donchian20_high"] = part["high"].shift(1).rolling(20, min_periods=20).max().to_numpy(float)
+        df.loc[idx, "donchian20_low"] = part["low"].shift(1).rolling(20, min_periods=20).min().to_numpy(float)
+        df.loc[idx, "donchian10_high"] = part["high"].shift(1).rolling(10, min_periods=10).max().to_numpy(float)
+        df.loc[idx, "donchian10_low"] = part["low"].shift(1).rolling(10, min_periods=10).min().to_numpy(float)
+        vol_ma20 = part["volume"].shift(1).rolling(20, min_periods=20).mean()
+        df.loc[idx, "vol_ma20"] = vol_ma20.to_numpy(float)
+        df.loc[idx, "volume_ratio"] = (part["volume"] / vol_ma20.replace(0, np.nan)).to_numpy(float)
+        bb_mid = part["close"].rolling(20, min_periods=20).mean()
+        bb_std = part["close"].rolling(20, min_periods=20).std(ddof=0)
+        df.loc[idx, "bb_mid"] = bb_mid.to_numpy(float)
+        df.loc[idx, "bb_std"] = bb_std.to_numpy(float)
+        df.loc[idx, "bb_upper"] = (bb_mid + 2.0 * bb_std).to_numpy(float)
+        df.loc[idx, "bb_lower"] = (bb_mid - 2.0 * bb_std).to_numpy(float)
+        df.loc[idx, "signed_volume_proxy_6bar"] = (
+            df.loc[idx, "signed_volume_proxy"].rolling(6, min_periods=6).sum().to_numpy(float)
+        )
+
+    df["daily_ema200"] = build_daily_ema200(df)
+
+    if oi is not None and not oi.empty:
+        # Conservatively assume an OI observation stamped at a candle start is not
+        # usable until that 4h interval has completed.
+        oi2 = oi.copy()
+        oi2["available_at"] = oi2["timestamp"] + BAR_MS
+        oi2["oi_change_4h"] = oi2["open_interest"].pct_change().where(oi2["timestamp"].diff() == BAR_MS)
+        df = attach_asof(df, oi2, "close_time", "available_at", ["open_interest", "oi_change_4h"], "oi")
+        df["oi_change_4h"] = df["oi_change_4h_oi"]
+        df["oi_age_hours"] = (df["close_time"] - df["available_at"]) / 3_600_000
+    else:
+        df["open_interest_oi"] = np.nan
+        df["oi_change_4h"] = np.nan
+        df["oi_age_hours"] = np.nan
+
+    if funding is not None and not funding.empty:
+        f = funding.copy().sort_values("timestamp")
+        f["funding_mean3"] = f["funding_rate"].rolling(3, min_periods=3).mean()
+        f_index = pd.to_datetime(f["timestamp"], unit="ms", utc=True)
+        funding_time_series = pd.Series(f["funding_rate"].to_numpy(float), index=f_index)
+        f["funding_mean7d"] = funding_time_series.rolling("7D", min_periods=3).mean().to_numpy()
+        f["funding_p15_90d"] = funding_time_series.rolling("90D", min_periods=30).quantile(0.15).to_numpy()
+        f["funding_p85_90d"] = funding_time_series.rolling("90D", min_periods=30).quantile(0.85).to_numpy()
+        intervals = f["timestamp"].diff().dropna()
+        interval_h = float(intervals.median() / 3_600_000) if len(intervals) else 8.0
+        f["funding_interval_hours"] = interval_h
+        df = attach_asof(df, f, "close_time", "timestamp",
+                         ["funding_rate", "funding_mean3", "funding_mean7d", "funding_p15_90d", "funding_p85_90d", "funding_interval_hours"], "fund")
+        df["funding_age_hours"] = (df["close_time"] - df["timestamp"]) / 3_600_000
+        df["funding_p15_90d"] = df["funding_p15_90d_fund"]
+        df["funding_p85_90d"] = df["funding_p85_90d_fund"]
+    else:
+        for c in ["funding_rate_fund", "funding_mean3_fund", "funding_mean7d_fund",
+                  "funding_interval_hours_fund", "funding_age_hours", "funding_p15_90d", "funding_p85_90d"]:
+            df[c] = np.nan
+
+    if spot is not None and not spot.empty:
+        s = spot[["time", "open", "high", "low", "close", "volume", "turnover"]].copy()
+        s = s.rename(columns={c: f"spot_{c}" for c in ["open", "high", "low", "close", "volume", "turnover"]})
+        s["spot_close_time"] = s["time"] + BAR_MS
+        df = attach_asof(df, s, "close_time", "spot_close_time", ["spot_open", "spot_high", "spot_low", "spot_close", "spot_volume", "spot_turnover"], "tmp")
+        df["spot_age_hours"] = (df["close_time"] - df["spot_close_time"]) / 3_600_000
+        df["basis_pct"] = (df["close"] / df["spot_close_tmp"] - 1.0) * 100.0
+        # We deliberately use closing basis for the stop test. Cross-comparing
+        # separate spot/perp OHLC extremes would fabricate a spread that may never
+        # have existed at the same moment.
+        df["basis_worst_pct"] = df["basis_pct"]
+    else:
+        df["spot_open_tmp"] = np.nan
+        df["spot_close_tmp"] = np.nan
+        df["spot_low_tmp"] = np.nan
+        df["spot_close_time"] = np.nan
+        df["spot_age_hours"] = np.nan
+        df["basis_pct"] = np.nan
+        df["basis_worst_pct"] = np.nan
+    return df
+
+
+def make_signal(symbol: str, strategy: str, direction: str, i: int, frame: pd.DataFrame,
+                stop: float, target: float | None, reason: str, **extra: Any) -> dict[str, Any]:
+    row = frame.iloc[i]
+    return {
+        "symbol": symbol, "strategy": strategy, "direction": direction,
+        "signal_i": int(i), "entry_i": int(i + 1),
+        "signal_time": pd.Timestamp(int(row["close_time"]), unit="ms", tz="UTC").isoformat(),
+        "entry_time": pd.Timestamp(int(row["close_time"]), unit="ms", tz="UTC").isoformat(),
+        "signal_close": float(row["close"]), "stop_price": float(stop),
+        "target_price": float(target) if target is not None and np.isfinite(target) else np.nan,
+        "reason": reason,
+        **extra,
+    }
+
+
+def trend_breakout_signals(symbol: str, df: pd.DataFrame, test_start: int, test_end: int) -> list[dict[str, Any]]:
+    out = []
+    for i, r in df.iterrows():
+        if r["close_time"] < test_start or r["close_time"] > test_end:
+            continue
+        required = [r.get("atr14"), r.get("daily_ema200"), r.get("adx14"), r.get("volume_ratio"), r.get("donchian20_high"), r.get("donchian20_low")]
+        if not np.all(np.isfinite(required)) or r["atr14"] <= 0:
+            continue
+        if i > 0 and int(df.iloc[i]["time"] - df.iloc[i - 1]["time"]) != BAR_MS:
+            continue
+        long_ok = (r["close"] > r["donchian20_high"] and r["close"] > r["daily_ema200"]
+                   and r["adx14"] >= 18 and r["volume_ratio"] >= 1.25)
+        short_ok = (r["close"] < r["donchian20_low"] and r["close"] < r["daily_ema200"]
+                    and r["adx14"] >= 18 and r["volume_ratio"] >= 1.25)
+        if long_ok:
+            out.append(make_signal(symbol, STRATEGIES[0], "LONG", i, df, r["close"] - 2.0 * r["atr14"], None,
+                                   "20-bar breakout; daily EMA200 up; ADX>=18; volume>=1.25x", trail_atr=3.0, max_hold=270))
+        elif short_ok:
+            out.append(make_signal(symbol, STRATEGIES[0], "SHORT", i, df, r["close"] + 2.0 * r["atr14"], None,
+                                   "20-bar breakdown; daily EMA200 down; ADX>=18; volume>=1.25x", trail_atr=3.0, max_hold=270))
+    return out
+
+
+def squeeze_signals(symbol: str, df: pd.DataFrame, test_start: int, test_end: int) -> list[dict[str, Any]]:
+    out = []
+    for i, r in df.iterrows():
+        if r["close_time"] < test_start or r["close_time"] > test_end:
+            continue
+        fields = [r.get("atr14"), r.get("donchian20_low"), r.get("donchian20_high"), r.get("oi_change_4h"),
+                  r.get("funding_rate_fund"), r.get("funding_p15_90d"), r.get("funding_p85_90d"), r.get("volume_ratio")]
+        if not np.all(np.isfinite(fields)) or r["atr14"] <= 0:
+            continue
+        if r.get("oi_age_hours", 999) > 8 or r.get("funding_age_hours", 999) > 24:
+            continue
+        if i > 0 and int(df.iloc[i]["time"] - df.iloc[i - 1]["time"]) != BAR_MS:
+            continue
+        # Sweep & reclaim, accompanied by a sharp OI contraction and crowded-side funding.
+        long_ok = (r["low"] < r["donchian20_low"] and r["close"] > r["donchian20_low"]
+                   and r["close"] > r["open"] and r["oi_change_4h"] <= -0.015
+                   and r["funding_rate_fund"] <= r["funding_p15_90d"] and r["volume_ratio"] >= 1.5)
+        short_ok = (r["high"] > r["donchian20_high"] and r["close"] < r["donchian20_high"]
+                    and r["close"] < r["open"] and r["oi_change_4h"] <= -0.015
+                    and r["funding_rate_fund"] >= r["funding_p85_90d"] and r["volume_ratio"] >= 1.5)
+        if long_ok:
+            stop = r["low"] - 0.25 * r["atr14"]
+            risk = r["close"] - stop
+            if 0 < risk <= 4 * r["atr14"]:
+                out.append(make_signal(symbol, STRATEGIES[1], "LONG", i, df, stop, r["close"] + 2 * risk,
+                                       "low sweep+reclaim; OI<=-1.5%; funding bottom 15%; volume>=1.5x",
+                                       max_hold=20, oi_change_pct=r["oi_change_4h"] * 100,
+                                       funding_rate=r["funding_rate_fund"], signed_volume_proxy=float(r["signed_volume_proxy_6bar"])))
+        elif short_ok:
+            stop = r["high"] + 0.25 * r["atr14"]
+            risk = stop - r["close"]
+            if 0 < risk <= 4 * r["atr14"]:
+                out.append(make_signal(symbol, STRATEGIES[1], "SHORT", i, df, stop, r["close"] - 2 * risk,
+                                       "high sweep+reject; OI<=-1.5%; funding top 15%; volume>=1.5x",
+                                       max_hold=20, oi_change_pct=r["oi_change_4h"] * 100,
+                                       funding_rate=r["funding_rate_fund"], signed_volume_proxy=float(r["signed_volume_proxy_6bar"])))
+    return out
+
+
+def mean_reversion_signals(symbol: str, df: pd.DataFrame, test_start: int, test_end: int) -> list[dict[str, Any]]:
+    out = []
+    for i, r in df.iterrows():
+        if r["close_time"] < test_start or r["close_time"] > test_end:
+            continue
+        fields = [r.get("atr14"), r.get("bb_mid"), r.get("bb_upper"), r.get("bb_lower"), r.get("rsi14"), r.get("adx14")]
+        if not np.all(np.isfinite(fields)) or r["atr14"] <= 0:
+            continue
+        if i > 0 and int(df.iloc[i]["time"] - df.iloc[i - 1]["time"]) != BAR_MS:
+            continue
+        long_ok = r["low"] < r["bb_lower"] and r["close"] > r["bb_lower"] and r["rsi14"] <= 40 and r["adx14"] < 18
+        short_ok = r["high"] > r["bb_upper"] and r["close"] < r["bb_upper"] and r["rsi14"] >= 60 and r["adx14"] < 18
+        if long_ok:
+            stop = min(r["low"] - 0.25 * r["atr14"], r["close"] - 1.0 * r["atr14"])
+            risk = r["close"] - stop
+            if 0 < risk <= 4 * r["atr14"] and r["bb_mid"] > r["close"]:
+                out.append(make_signal(symbol, STRATEGIES[4], "LONG", i, df, stop, r["bb_mid"],
+                                       "range regime ADX<18; lower-band rejection; RSI<=40", max_hold=24))
+        elif short_ok:
+            stop = max(r["high"] + 0.25 * r["atr14"], r["close"] + 1.0 * r["atr14"])
+            risk = stop - r["close"]
+            if 0 < risk <= 4 * r["atr14"] and r["bb_mid"] < r["close"]:
+                out.append(make_signal(symbol, STRATEGIES[4], "SHORT", i, df, stop, r["bb_mid"],
+                                       "range regime ADX<18; upper-band rejection; RSI>=60", max_hold=24))
+    return out
+
+
+def _relative_strength_ranks(all_frames: dict[str, pd.DataFrame]) -> pd.DataFrame:
+    """Cross-sectional 7d/30d excess-return ranks; BTC is benchmark, never a candidate.
+
+    Lookbacks use exact elapsed timestamps rather than row shifts, so missing candles
+    cannot silently turn a 7-day horizon into a longer/shorter period.
+    """
+    btc_df = all_frames.get("BTCUSDT")
+    if btc_df is None:
+        return pd.DataFrame()
+    btc = pd.Series(btc_df["close"].to_numpy(float), index=btc_df["close_time"].to_numpy("int64"))
+    scores: dict[str, pd.Series] = {}
+    for symbol, df in all_frames.items():
+        if symbol == "BTCUSDT":
+            continue
+        idx = df["close_time"].to_numpy(dtype="int64")
+        close = pd.Series(df["close"].to_numpy(float), index=idx)
+        btc_now = btc.reindex(idx).to_numpy(float)
+        past7 = close.reindex(idx - 42 * BAR_MS).to_numpy(float)
+        past30 = close.reindex(idx - 180 * BAR_MS).to_numpy(float)
+        btc_past7 = btc.reindex(idx - 42 * BAR_MS).to_numpy(float)
+        btc_past30 = btc.reindex(idx - 180 * BAR_MS).to_numpy(float)
+        with np.errstate(divide="ignore", invalid="ignore"):
+            own7 = close.to_numpy(float) / past7 - 1.0
+            own30 = close.to_numpy(float) / past30 - 1.0
+            btc7 = btc_now / btc_past7 - 1.0
+            btc30 = btc_now / btc_past30 - 1.0
+        score = 0.5 * (own7 - btc7) + 0.5 * (own30 - btc30)
+        scores[symbol] = pd.Series(score, index=idx)
+    if not scores:
+        return pd.DataFrame()
+    wide = pd.DataFrame(scores).sort_index()
+    return wide.rank(axis=1, pct=True, method="average")
+
+
+def relative_strength_signals(all_frames: dict[str, pd.DataFrame], test_start: int, test_end: int,
+                              min_cross_section: int) -> list[dict[str, Any]]:
+    ranks = _relative_strength_ranks(all_frames)
+    if ranks.empty:
+        return []
+    out: list[dict[str, Any]] = []
+    for symbol, df in all_frames.items():
+        if symbol == "BTCUSDT" or symbol not in ranks.columns:
+            continue
+        sym_rank = ranks[symbol].reindex(df["close_time"].astype("int64").to_numpy())
+        for i, r in df.iterrows():
+            if r["close_time"] < test_start or r["close_time"] > test_end:
+                continue
+            rank = sym_rank.iloc[i] if i < len(sym_rank) else np.nan
+            if not np.isfinite(rank) or not np.isfinite(r.get("daily_ema200", np.nan)) or not np.isfinite(r.get("atr14", np.nan)):
+                continue
+            if i > 0 and int(df.iloc[i]["time"] - df.iloc[i - 1]["time"]) != BAR_MS:
+                continue
+            cross_n = int(ranks.loc[int(r["close_time"])].count()) if int(r["close_time"]) in ranks.index else 0
+            if cross_n < min_cross_section:
+                continue
+            if rank >= 0.80 and r["close"] > r["daily_ema200"]:
+                out.append(make_signal(symbol, STRATEGIES[3], "LONG", i, df,
+                                       r["close"] - 2.5 * r["atr14"], None,
+                                       "cross-sectional relative strength top 20%; above daily EMA200",
+                                       max_hold=180, rank_pct=float(rank)))
+            elif rank <= 0.20 and r["close"] < r["daily_ema200"]:
+                out.append(make_signal(symbol, STRATEGIES[3], "SHORT", i, df,
+                                       r["close"] + 2.5 * r["atr14"], None,
+                                       "cross-sectional relative strength bottom 20%; below daily EMA200",
+                                       max_hold=180, rank_pct=float(rank)))
+    return out
+
+
+def _round_trip_fee_rate(cfg: Config) -> float:
+    """Approximate round-trip exchange fees; slippage is already embedded in fill prices."""
+    return 2.0 * cfg.fee_rate
+
+
+def _round_trip_friction_rate(cfg: Config) -> float:
+    """Estimated fee + slippage friction, used only as a strategy-entry hurdle."""
+    return 2.0 * (cfg.fee_rate + cfg.slippage)
+
+
+def _exit_fill(direction: str, raw_price: float, slip: float) -> float:
+    return raw_price * (1 - slip) if direction == "LONG" else raw_price * (1 + slip)
+
+
+def _entry_fill(direction: str, raw_price: float, slip: float) -> float:
+    return raw_price * (1 + slip) if direction == "LONG" else raw_price * (1 - slip)
+
+
+def simulate_directional(symbol: str, df: pd.DataFrame, signals: list[dict[str, Any]], cfg: Config,
+                          rank_map: dict[int, float] | None = None) -> list[dict[str, Any]]:
+    """One-position-per-symbol replay. Stop wins when TP and SL occur in the same 4h bar."""
+    by_i: dict[int, list[dict[str, Any]]] = {}
+    for sig in signals:
+        by_i.setdefault(int(sig["entry_i"]), []).append(sig)
+    trades: list[dict[str, Any]] = []
+    active: dict[str, Any] | None = None
+    blocked_entry_indices: set[int] = set()
+    open_arr = df["open"].to_numpy(float); high_arr = df["high"].to_numpy(float)
+    low_arr = df["low"].to_numpy(float); close_arr = df["close"].to_numpy(float)
+    time_arr = df["time"].to_numpy("int64"); atr_arr = df["atr14"].to_numpy(float)
+    for i in range(len(df)):
+        row = df.iloc[i]
+        was_active_at_bar_open = active is not None
+        # If data has a gap while a position is open, flatten at next observed open.
+        if active is not None and i > active["last_i"] and time_arr[i] - time_arr[i - 1] != BAR_MS:
+            raw_exit = open_arr[i]
+            trades.append(finish_directional(active, i, raw_exit, "DATA_GAP_FLATTENED", time_arr, cfg, exit_at_open=True))
+            active = None
+            blocked_entry_indices.add(i)
+        if active is not None:
+            direction = active["direction"]
+            stop = active["stop_current"]
+            target = active.get("target")
+            op, hi, lo, cl = open_arr[i], high_arr[i], low_arr[i], close_arr[i]
+            stop_hit = (lo <= stop) if direction == "LONG" else (hi >= stop)
+            target_hit = (target is not None and np.isfinite(target) and
+                          ((hi >= target) if direction == "LONG" else (lo <= target)))
+            if stop_hit:
+                # Gap-through stops are filled at the worse bar open, then slippage.
+                raw_exit = min(stop, op) if direction == "LONG" else max(stop, op)
+                trades.append(finish_directional(active, i, raw_exit, "STOP", time_arr, cfg))
+                active = None
+            elif target_hit:
+                raw_exit = max(target, op) if direction == "LONG" else min(target, op)
+                trades.append(finish_directional(active, i, raw_exit, "TARGET", time_arr, cfg))
+                active = None
+            else:
+                # Strategy-specific close-based exits use only data available at this bar close.
+                exit_reason = None
+                if active["strategy"] == STRATEGIES[0]:
+                    if direction == "LONG" and np.isfinite(row.get("donchian10_low", np.nan)) and cl < row["donchian10_low"]:
+                        exit_reason = "CHANNEL_EXIT"
+                    elif direction == "SHORT" and np.isfinite(row.get("donchian10_high", np.nan)) and cl > row["donchian10_high"]:
+                        exit_reason = "CHANNEL_EXIT"
+                elif active["strategy"] == STRATEGIES[3]:
+                    rank = (rank_map or {}).get(int(row["close_time"]), np.nan)
+                    if (direction == "LONG" and np.isfinite(rank) and rank < 0.60) or (direction == "SHORT" and np.isfinite(rank) and rank > 0.40):
+                        exit_reason = "RANK_EXIT"
+                if exit_reason or i - active["entry_i"] + 1 >= int(active["max_hold"]):
+                    close_reason = exit_reason or "TIME_EXIT"
+                    # A condition evaluated on the completed candle can only be
+                    # acted on at the next observable open, not retroactively at close.
+                    if i + 1 < len(df):
+                        trades.append(finish_directional(
+                            active, i + 1, open_arr[i + 1], close_reason + "_NEXT_OPEN",
+                            time_arr, cfg, exit_at_open=True))
+                        active = None
+                        blocked_entry_indices.add(i + 1)
+                    else:
+                        active["pending_exit_reason"] = close_reason
+                else:
+                    # Chandelier trail for A: current candle updates the stop for the NEXT candle only.
+                    if active["strategy"] == STRATEGIES[0] and np.isfinite(atr_arr[i]) and atr_arr[i] > 0:
+                        if direction == "LONG":
+                            active["best_price"] = max(active["best_price"], hi)
+                            active["stop_current"] = max(active["stop_current"], active["best_price"] - 3.0 * atr_arr[i])
+                        else:
+                            active["best_price"] = min(active["best_price"], lo)
+                            active["stop_current"] = min(active["stop_current"], active["best_price"] + 3.0 * atr_arr[i])
+                    active["last_i"] = i
+                    active["mfe_raw"] = max(active["mfe_raw"], hi - active["entry_fill"] if direction == "LONG" else active["entry_fill"] - lo)
+                    active["mae_raw"] = min(active["mae_raw"], lo - active["entry_fill"] if direction == "LONG" else active["entry_fill"] - hi)
+        # New signal is generated after the previous candle close; entry is THIS candle open.
+        if active is None and not was_active_at_bar_open and i in by_i and i not in blocked_entry_indices:
+            # Do not execute a second signal that was generated while this same
+            # strategy/symbol position was still open; such an order was never free.
+            # A signal cannot be carried across a missing interval into a stale next-open fill.
+            if i == 0 or int(time_arr[i] - time_arr[i - 1]) != BAR_MS:
+                continue
+            sig = by_i[i][0]
+            direction = sig["direction"]
+            entry = _entry_fill(direction, open_arr[i], cfg.slippage)
+            stop = float(sig["stop_price"])
+            target_value = sig.get("target_price", np.nan)
+            target = float(target_value) if target_value is not None and pd.notna(target_value) else None
+            # If the market gaps beyond the intended stop/target before entry, do not invent a fill.
+            if (direction == "LONG" and entry <= stop) or (direction == "SHORT" and entry >= stop):
+                continue
+            if target is not None and ((direction == "LONG" and entry >= target) or (direction == "SHORT" and entry <= target)):
+                continue
+            risk_price = abs(entry - stop) / entry
+            # Entry slippage is already reflected in `entry`; reserve one exit
+            # slippage plus round-trip fees on top of price risk to size R conservatively.
+            risk_fraction = risk_price + cfg.slippage + _round_trip_fee_rate(cfg)
+            if risk_fraction <= 0 or risk_fraction > 0.20:
+                continue
+            active = {
+                **sig, "entry_i": i, "entry_fill": entry, "entry_raw": open_arr[i],
+                "stop_initial": stop, "stop_current": stop, "target": target,
+                "risk_fraction": risk_fraction, "last_i": i,
+                "best_price": high_arr[i] if direction == "LONG" else low_arr[i],
+                "mfe_raw": max(0.0, high_arr[i] - entry if direction == "LONG" else entry - low_arr[i]),
+                "mae_raw": min(0.0, low_arr[i] - entry if direction == "LONG" else entry - high_arr[i]),
+            }
+            # The entry candle is part of the trade. Resolve same-candle stop/target
+            # conservatively (stop first), then trail only for subsequent candles.
+            stop_hit_entry = (low_arr[i] <= stop) if direction == "LONG" else (high_arr[i] >= stop)
+            target_hit_entry = (target is not None and
+                                ((high_arr[i] >= target) if direction == "LONG" else (low_arr[i] <= target)))
+            if stop_hit_entry:
+                raw_exit = min(stop, open_arr[i]) if direction == "LONG" else max(stop, open_arr[i])
+                trades.append(finish_directional(active, i, raw_exit, "STOP_ENTRY_BAR", time_arr, cfg))
+                active = None
+            elif target_hit_entry:
+                raw_exit = max(target, open_arr[i]) if direction == "LONG" else min(target, open_arr[i])
+                trades.append(finish_directional(active, i, raw_exit, "TARGET_ENTRY_BAR", time_arr, cfg))
+                active = None
+            elif active["strategy"] == STRATEGIES[0] and np.isfinite(atr_arr[i]) and atr_arr[i] > 0:
+                if direction == "LONG":
+                    active["stop_current"] = max(active["stop_current"], active["best_price"] - 3.0 * atr_arr[i])
+                else:
+                    active["stop_current"] = min(active["stop_current"], active["best_price"] + 3.0 * atr_arr[i])
+    if active is not None and len(df):
+        pending = active.get("pending_exit_reason")
+        reason = f"OPEN_AT_END_{pending}_PENDING" if pending else "OPEN_AT_END"
+        trades.append(finish_directional(active, len(df) - 1, close_arr[-1], reason, time_arr, cfg))
+    return trades
+
+
+def finish_directional(active: dict[str, Any], exit_i: int, raw_exit: float, reason: str,
+                        time_arr: np.ndarray, cfg: Config, exit_at_open: bool = False) -> dict[str, Any]:
+    direction = active["direction"]
+    exit_fill = _exit_fill(direction, float(raw_exit), cfg.slippage)
+    sign = 1.0 if direction == "LONG" else -1.0
+    raw_gross = sign * (float(raw_exit) - float(active["entry_raw"])) / float(active["entry_raw"])
+    after_slippage = sign * (exit_fill - active["entry_fill"]) / active["entry_fill"]
+    slippage_cost = raw_gross - after_slippage
+    fee_cost = _round_trip_fee_rate(cfg)
+    net = after_slippage - fee_cost
+    total_cost = raw_gross - net
+    risk = float(active["risk_fraction"])
+    out = {k: v for k, v in active.items() if k not in {"rank_map", "last_i", "best_price", "mfe_raw", "mae_raw", "stop_current"}}
+    out.update({
+        "exit_time": pd.Timestamp(int(time_arr[exit_i] if exit_at_open else time_arr[exit_i] + BAR_MS), unit="ms", tz="UTC").isoformat(),
+        "exit_i": int(exit_i), "exit_price": float(exit_fill), "exit_price_raw": float(raw_exit), "exit_reason": reason,
+        "gross_return_pct": raw_gross * 100, "return_after_slippage_before_fees_pct": after_slippage * 100,
+        "slippage_cost_pct": slippage_cost * 100, "fee_cost_pct": fee_cost * 100,
+        "net_return_pct": net * 100, "cost_pct": total_cost * 100, "risk_pct": risk * 100,
+        "r_multiple": net / risk if risk > 0 else np.nan,
+        "bars_held": int(max(1, exit_i - active["entry_i"] + (0 if exit_at_open else 1))),
+        "mfe_r": (active["mfe_raw"] / active["entry_fill"]) / risk if risk > 0 else np.nan,
+        "mae_r": (active["mae_raw"] / active["entry_fill"]) / risk if risk > 0 else np.nan,
+        "return_pct": net * 100,
+    })
+    return out
+
+
+def _funding_cashflow_sum(events: pd.DataFrame, close_times: np.ndarray,
+                          perp_closes: np.ndarray, entry_perp_raw: float,
+                          mark_times: np.ndarray | None = None,
+                          mark_closes: np.ndarray | None = None) -> float:
+    """Funding received by a fixed-quantity short, scaled by settlement mark/entry notional.
+
+    Prefer the latest completed 4h Bybit Mark Price close at/before each settlement.
+    Only when that mark candle is missing/stale does the function use the latest
+    completed traded-price close as a documented approximation.
+    """
+    if events.empty or entry_perp_raw <= 0:
+        return 0.0
+    total = 0.0
+    for ts, rate in events[["timestamp", "funding_rate"]].itertuples(index=False, name=None):
+        mark = float(entry_perp_raw)
+        if mark_times is not None and mark_closes is not None and len(mark_times):
+            mark_idx = int(np.searchsorted(mark_times, int(ts), side="right") - 1)
+            if mark_idx >= 0 and int(ts) - int(mark_times[mark_idx]) <= BAR_MS:
+                mark = float(mark_closes[mark_idx])
+            else:
+                # Explicit fallback only if a recent mark candle is missing.
+                price_idx = int(np.searchsorted(close_times, int(ts), side="right") - 1)
+                if price_idx >= 0:
+                    mark = float(perp_closes[price_idx])
+        else:
+            price_idx = int(np.searchsorted(close_times, int(ts), side="right") - 1)
+            if price_idx >= 0:
+                mark = float(perp_closes[price_idx])
+        total += float(rate) * (mark / float(entry_perp_raw))
+    return total
+
+
+def _carry_trade_record(symbol: str, active: dict[str, Any], raw_spot_exit: float,
+                        raw_perp_exit: float, exit_ts: int, reason: str,
+                        bars_held: int, funding_sum: float, cfg: Config) -> dict[str, Any]:
+    spot_exit_fill = raw_spot_exit * (1 - cfg.slippage)
+    perp_exit_fill = raw_perp_exit * (1 + cfg.slippage)
+    spot_leg_exec = spot_exit_fill / active["spot_entry_fill"] - 1.0
+    perp_leg_exec = (active["perp_entry_fill"] - perp_exit_fill) / active["perp_entry_fill"]
+    exec_gross = (spot_leg_exec + perp_leg_exec + funding_sum) / 2.0
+    spot_leg_raw = raw_spot_exit / active["spot_entry_raw"] - 1.0
+    perp_leg_raw = (active["perp_entry_raw"] - raw_perp_exit) / active["perp_entry_raw"]
+    raw_gross = (spot_leg_raw + perp_leg_raw + funding_sum) / 2.0
+    slippage_cost = raw_gross - exec_gross
+    fee_cost = _round_trip_fee_rate(cfg)
+    net = exec_gross - fee_cost
+    total_cost = raw_gross - net
+    return {
+        "symbol": symbol, "strategy": STRATEGIES[2], "direction": "SPOT_LONG_PERP_SHORT",
+        "signal_time": active["signal_time"], "entry_time": active["entry_time"],
+        "exit_time": pd.Timestamp(int(exit_ts), unit="ms", tz="UTC").isoformat(),
+        "entry_price": active["perp_entry_fill"], "exit_price": perp_exit_fill,
+        "entry_price_raw": active["perp_entry_raw"], "exit_price_raw": raw_perp_exit,
+        "spot_entry": active["spot_entry_fill"], "spot_exit": spot_exit_fill,
+        "spot_entry_raw": active["spot_entry_raw"], "spot_exit_raw": raw_spot_exit,
+        "entry_basis_pct": active["entry_basis_pct"],
+        "exit_basis_pct": (raw_perp_exit / raw_spot_exit - 1.0) * 100.0 if raw_spot_exit > 0 else np.nan,
+        "funding_sum_pct_per_leg": funding_sum * 100,
+        "spot_leg_return_pct": spot_leg_exec * 100, "perp_leg_return_pct": perp_leg_exec * 100,
+        "gross_return_pct": raw_gross * 100,
+        "return_after_slippage_before_fees_pct": exec_gross * 100,
+        "slippage_cost_pct": slippage_cost * 100, "fee_cost_pct": fee_cost * 100,
+        "net_return_pct": net * 100, "return_pct": net * 100, "cost_pct": total_cost * 100,
+        "exit_reason": reason, "bars_held": int(max(1, bars_held)), "r_multiple": np.nan,
+    }
+
+
+def simulate_carry(symbol: str, df: pd.DataFrame, funding: pd.DataFrame, cfg: Config,
+                   mark: pd.DataFrame | None = None,
+                   signal_log: list[dict[str, Any]] | None = None,
+                   test_start: int | None = None,
+                   test_end: int | None = None) -> list[dict[str, Any]]:
+    """Long spot + short perp cash-and-carry; equal initial notionals, no leverage model.
+
+    A 4h spot row must match the perpetual row exactly for entry/marking. If spot data
+    disappears mid-position, the pair is flattened at the first resumed matched bar open.
+    """
+    required = {"spot_open_tmp", "spot_close_tmp", "spot_age_hours", "basis_pct"}
+    if funding is None or funding.empty or not required.issubset(df.columns):
+        return []
+    f = funding.sort_values("timestamp").reset_index(drop=True)
+    start_times = df["time"].to_numpy("int64")
+    close_times = df["close_time"].to_numpy("int64")
+    open_perp = df["open"].to_numpy(float)
+    close_perp = df["close"].to_numpy(float)
+    mark_times = (mark["time"].to_numpy("int64") + BAR_MS) if mark is not None and len(mark) else None
+    mark_closes = mark["close"].to_numpy(float) if mark is not None and len(mark) else None
+    spot_open = df["spot_open_tmp"].to_numpy(float)
+    spot_close = df["spot_close_tmp"].to_numpy(float)
+    spot_age = pd.to_numeric(df["spot_age_hours"], errors="coerce").to_numpy(float)
+    basis = df["basis_pct"].to_numpy(float)
+    spot_valid = np.isfinite(spot_age) & (np.abs(spot_age) <= 0.01) & np.isfinite(spot_open) & np.isfinite(spot_close) & (spot_open > 0) & (spot_close > 0)
+
+    signals: set[int] = set()
+    funding_times = f["timestamp"].to_numpy(dtype="int64")
+    funding_rates = f["funding_rate"].to_numpy(dtype=float)
+    interval_h = float(np.median(np.diff(funding_times)) / 3_600_000) if len(funding_times) > 1 else 8.0
+    if not np.isfinite(interval_h) or interval_h <= 0:
+        interval_h = 8.0
+    expected_cost_combined_pct = _round_trip_friction_rate(cfg) * 100.0
+    max_funding_stale_hours = max(12.0, 2.0 * interval_h)
+    for i, ts in enumerate(close_times):
+        if test_start is not None and int(ts) < int(test_start):
+            continue
+        if test_end is not None and int(ts) > int(test_end):
+            continue
+        if not spot_valid[i] or not np.isfinite(basis[i]) or not (-0.5 <= basis[i] <= 1.0):
+            continue
+        last_pos = int(np.searchsorted(funding_times, int(ts), side="right") - 1)
+        if last_pos < 2:
+            continue
+        if int(ts) - int(funding_times[last_pos]) > max_funding_stale_hours * 3_600_000:
+            continue
+        recent = funding_rates[last_pos - 2:last_pos + 1]
+        trailing_start = int(np.searchsorted(funding_times, int(ts) - 7 * DAY_MS, side="left"))
+        trailing = funding_rates[trailing_start:last_pos + 1]
+        if not len(trailing):
+            continue
+        estimate7d_sum = float(np.mean(trailing)) * (7 * 24 / max(interval_h, 1.0))
+        expected_yield_combined_pct = estimate7d_sum * 100.0 / 2.0
+        if np.all(recent > 0) and expected_yield_combined_pct > expected_cost_combined_pct * 1.25:
+            signals.add(i)
+            if signal_log is not None:
+                next_entry_time = (pd.Timestamp(int(start_times[i + 1]), unit="ms", tz="UTC").isoformat()
+                                   if i + 1 < len(df) else None)
+                signal_log.append({
+                    "symbol": symbol, "strategy": STRATEGIES[2], "direction": "SPOT_LONG_PERP_SHORT",
+                    "signal_i": int(i), "entry_i": int(i + 1),
+                    "signal_time": pd.Timestamp(int(ts), unit="ms", tz="UTC").isoformat(),
+                    "entry_time": next_entry_time, "signal_close": float(df.iloc[i]["close"]),
+                    "stop_price": np.nan, "target_price": np.nan,
+                    "basis_pct": float(basis[i]), "funding_mean_7d": float(np.mean(trailing)),
+                    "expected_7d_yield_combined_pct": expected_yield_combined_pct,
+                    "reason": "3 latest funding settlements positive; projected 7d carry exceeds 1.25x estimated round-trip friction",
+                })
+
+    trades: list[dict[str, Any]] = []
+    active: dict[str, Any] | None = None
+    for i in range(len(df)):
+        start_ts = int(start_times[i])
+        close_ts = int(close_times[i])
+        was_active_at_bar_open = active is not None
+        perp_gap = i > 0 and int(start_times[i] - start_times[i - 1]) != BAR_MS
+
+        if active is not None:
+            # A close-based condition is executable only at the next observable open.
+            # If spot data is missing, retain the exit reason and close at the first
+            # synchronized pair open after the data gap.
+            if not spot_valid[i]:
+                active["spot_gap_pending"] = True
+            elif active.get("pending_exit_reason") or active.get("spot_gap_pending") or perp_gap:
+                events = f[(f["timestamp"] > active["entry_time_ms"]) &
+                           (f["timestamp"] <= start_ts) &
+                           (f["timestamp"] > active["last_funding_ts"])]
+                if len(events):
+                    active["funding_sum"] += _funding_cashflow_sum(events, close_times, close_perp, active["perp_entry_raw"], mark_times, mark_closes)
+                    active["last_funding_ts"] = int(events["timestamp"].max())
+                pending_reason = active.get("pending_exit_reason")
+                if pending_reason:
+                    reason = pending_reason + ("_DELAYED_BY_DATA_GAP" if active.get("spot_gap_pending") or perp_gap else "_NEXT_OPEN")
+                else:
+                    reason = "SPOT_OR_PERP_DATA_GAP_FLATTENED"
+                trades.append(_carry_trade_record(
+                    symbol, active, float(spot_open[i]), float(open_perp[i]), start_ts,
+                    reason, i - active["entry_i"], active["funding_sum"], cfg))
+                active = None
+            else:
+                # Accrue settlements that occurred after entry and no later than this
+                # completed candle close. Funding at exactly entry time is excluded.
+                events = f[(f["timestamp"] > active["entry_time_ms"]) &
+                           (f["timestamp"] <= close_ts) &
+                           (f["timestamp"] > active["last_funding_ts"])]
+                if len(events):
+                    active["funding_sum"] += _funding_cashflow_sum(events, close_times, close_perp, active["perp_entry_raw"], mark_times, mark_closes)
+                    active["negative_streak"] = 0
+                    for rate in events["funding_rate"].to_numpy(float):
+                        active["negative_streak"] = active["negative_streak"] + 1 if rate <= 0 else 0
+                    active["last_funding_ts"] = int(events["timestamp"].max())
+                basis_widen = basis[i] - active["entry_basis_pct"] if np.isfinite(basis[i]) else np.nan
+                age = i - active["entry_i"] + 1
+                reason = None
+                if np.isfinite(basis_widen) and basis_widen >= 0.75:
+                    reason = "BASIS_WIDEN_STOP_CLOSE"
+                elif active["negative_streak"] >= 2:
+                    reason = "TWO_NEGATIVE_FUNDING_SETTLEMENTS"
+                elif age >= 42:
+                    reason = "MAX_HOLD_7D"
+                if reason:
+                    next_i = i + 1
+                    if next_i < len(df) and spot_valid[next_i] and np.isfinite(open_perp[next_i]) and open_perp[next_i] > 0:
+                        next_open_ts = int(start_times[next_i])
+                        later_events = f[(f["timestamp"] > active["entry_time_ms"]) &
+                                         (f["timestamp"] <= next_open_ts) &
+                                         (f["timestamp"] > active["last_funding_ts"])]
+                        if len(later_events):
+                            active["funding_sum"] += _funding_cashflow_sum(later_events, close_times, close_perp, active["perp_entry_raw"], mark_times, mark_closes)
+                            active["last_funding_ts"] = int(later_events["timestamp"].max())
+                        exit_reason = reason + ("_NEXT_OPEN" if next_open_ts == close_ts else "_NEXT_OBSERVED_OPEN")
+                        trades.append(_carry_trade_record(
+                            symbol, active, float(spot_open[next_i]), float(open_perp[next_i]), next_open_ts,
+                            exit_reason, next_i - active["entry_i"], active["funding_sum"], cfg))
+                        active = None
+                    else:
+                        active["pending_exit_reason"] = reason
+                else:
+                    active["last_sync_spot_close"] = float(spot_close[i])
+                    active["last_sync_perp_close"] = float(close_perp[i])
+                    active["last_sync_close_ts"] = close_ts
+
+        # Signal is evaluated at this candle close and executed at the next candle open.
+        if active is None and not was_active_at_bar_open and i in signals and i + 1 < len(df):
+            j = i + 1
+            if not spot_valid[j] or not np.isfinite(open_perp[j]) or open_perp[j] <= 0:
+                continue
+            spot_raw = float(spot_open[j])
+            perp_raw = float(open_perp[j])
+            spot_fill = spot_raw * (1 + cfg.slippage)
+            perp_fill = perp_raw * (1 - cfg.slippage)
+            effective_basis = (perp_fill / spot_fill - 1.0) * 100.0
+            # Re-check the entry spread after next-open gap and adverse fill assumptions.
+            if not (-0.5 <= effective_basis <= 1.0):
+                continue
+            entry_ts = int(start_times[j])
+            active = {
+                "signal_time": pd.Timestamp(close_ts, unit="ms", tz="UTC").isoformat(),
+                "entry_time": pd.Timestamp(entry_ts, unit="ms", tz="UTC").isoformat(),
+                "entry_time_ms": entry_ts, "entry_i": j,
+                "spot_entry_raw": spot_raw, "perp_entry_raw": perp_raw,
+                "spot_entry_fill": spot_fill, "perp_entry_fill": perp_fill,
+                "entry_basis_pct": effective_basis,
+                "funding_sum": 0.0, "last_funding_ts": entry_ts,
+                "negative_streak": 0, "spot_gap_pending": False,
+                "last_sync_spot_close": float(spot_close[j]) if spot_valid[j] else np.nan,
+                "last_sync_perp_close": float(close_perp[j]),
+                "last_sync_close_ts": int(close_times[j]) if spot_valid[j] else entry_ts,
+            }
+
+    if active is not None:
+        # If data was synchronized through the last bar, mark to that final close.
+        # If spot data went stale at the end, use the last synchronized pair and label it.
+        if active.get("spot_gap_pending"):
+            spot_mark = active.get("last_sync_spot_close", np.nan)
+            perp_mark = active.get("last_sync_perp_close", np.nan)
+            mark_ts = int(active.get("last_sync_close_ts", active["entry_time_ms"]))
+            reason = "OPEN_AT_END_EXIT_PENDING_LAST_SYNCED_MARK" if active.get("pending_exit_reason") else "OPEN_AT_END_LAST_SYNCED_MARK"
+        else:
+            spot_mark = float(spot_close[-1])
+            perp_mark = float(close_perp[-1])
+            mark_ts = int(close_times[-1])
+            reason = "OPEN_AT_END_EXIT_PENDING" if active.get("pending_exit_reason") else "OPEN_AT_END"
+        if np.isfinite(spot_mark) and np.isfinite(perp_mark):
+            events = f[(f["timestamp"] > active["entry_time_ms"]) &
+                       (f["timestamp"] <= mark_ts) &
+                       (f["timestamp"] > active["last_funding_ts"])]
+            if len(events):
+                active["funding_sum"] += _funding_cashflow_sum(events, close_times, close_perp, active["perp_entry_raw"], mark_times, mark_closes)
+            trades.append(_carry_trade_record(
+                symbol, active, float(spot_mark), float(perp_mark), mark_ts,
+                reason, len(df) - active["entry_i"], active["funding_sum"], cfg))
+    return trades
+
+
+def block_bootstrap_ci(values: np.ndarray, seed: int = 41, reps: int = 2000, block: int = 5) -> tuple[float, float]:
+    values = np.asarray(values, dtype=float)
+    values = values[np.isfinite(values)]
+    n = len(values)
+    if n < 10:
+        return (float("nan"), float("nan"))
+    rng = np.random.default_rng(seed)
+    means = np.empty(reps)
+    blocks_needed = math.ceil(n / block)
+    starts = np.arange(max(1, n - block + 1))
+    for j in range(reps):
+        sample = []
+        for _ in range(blocks_needed):
+            start = int(rng.choice(starts))
+            sample.extend(values[start:start + block])
+        means[j] = np.mean(sample[:n])
+    return float(np.quantile(means, .025)), float(np.quantile(means, .975))
+
+
+def max_drawdown(values: np.ndarray) -> float:
+    if len(values) == 0:
+        return 0.0
+    curve = np.concatenate([[0.0], np.cumsum(np.asarray(values, dtype=float))])
+    return float(np.max(np.maximum.accumulate(curve) - curve))
+
+
+def strategy_metrics(trades: pd.DataFrame, strategy: str) -> dict[str, Any]:
+    all_rows = trades[trades["strategy"] == strategy].copy() if len(trades) else pd.DataFrame()
+    if all_rows.empty:
+        return {"strategy": strategy, "trades": 0, "records_including_open": 0, "open_at_end": 0, "status": "NO_TRADES"}
+    all_rows["exit_dt"] = pd.to_datetime(all_rows["exit_time"], utc=True, errors="coerce")
+    all_rows = all_rows.sort_values(["exit_dt", "symbol"]).reset_index(drop=True)
+    is_open_mark = all_rows["exit_reason"].astype(str).str.startswith("OPEN_AT_END")
+    open_rows = all_rows[is_open_mark]
+    t = all_rows[~is_open_mark].copy()
+    open_mtm_sum = float(pd.to_numeric(open_rows["net_return_pct"], errors="coerce").sum()) if len(open_rows) else 0.0
+    if t.empty:
+        return {
+            "strategy": strategy, "trades": 0, "records_including_open": int(len(all_rows)),
+            "open_at_end": int(len(open_rows)), "open_mtm_return_sum_pct_noncompounded": open_mtm_sum,
+            "status": "ONLY_OPEN_MARKS",
+        }
+    ret = pd.to_numeric(t["net_return_pct"], errors="coerce").dropna().to_numpy(float)
+    r = pd.to_numeric(t.get("r_multiple", pd.Series(np.nan, index=t.index)), errors="coerce").to_numpy(float)
+    valid_r = r[np.isfinite(r)]
+    wins = ret > 0
+    gross_win = float(ret[ret > 0].sum())
+    gross_loss = float(-ret[ret < 0].sum())
+    daily = t.assign(day=t["exit_dt"].dt.floor("D")).groupby("day")["net_return_pct"].sum().astype(float)
+    daily_std = float(daily.std(ddof=1)) if len(daily) > 1 else 0.0
+    # A diagnostic based on realized trade sums, NOT a portfolio/account Sharpe.
+    sharpe_proxy = float(daily.mean() / daily_std * math.sqrt(365)) if daily_std > 0 else np.nan
+    lo, hi = block_bootstrap_ci(valid_r) if len(valid_r) >= 10 else (float("nan"), float("nan"))
+    return {
+        "strategy": strategy, "trades": int(len(t)), "records_including_open": int(len(all_rows)),
+        "wins": int(wins.sum()), "win_rate_pct": float(wins.mean() * 100),
+        "avg_net_return_pct": float(ret.mean()), "median_net_return_pct": float(np.median(ret)),
+        "sum_trade_return_pct_noncompounded": float(ret.sum()),
+        "profit_factor": gross_win / gross_loss if gross_loss > 0 else float("inf"),
+        "avg_r": float(np.mean(valid_r)) if len(valid_r) else np.nan,
+        "median_r": float(np.median(valid_r)) if len(valid_r) else np.nan,
+        "total_r": float(np.sum(valid_r)) if len(valid_r) else np.nan,
+        "max_drawdown_r": max_drawdown(valid_r) if len(valid_r) else np.nan,
+        "max_drawdown_trade_sum_pct_noncompounded": max_drawdown(ret),
+        "ci95_avg_r_low": lo, "ci95_avg_r_high": hi,
+        "daily_trade_sum_sharpe_proxy_not_portfolio": sharpe_proxy,
+        "avg_holding_hours": float(pd.to_numeric(t["bars_held"], errors="coerce").mean() * 4),
+        "max_concurrent_positions": max_concurrent(all_rows),
+        "open_at_end": int(len(open_rows)), "open_mtm_return_sum_pct_noncompounded": open_mtm_sum,
+        "cost_pct_per_round_trip": float(pd.to_numeric(t["cost_pct"], errors="coerce").mean()),
+    }
+
+
+def max_concurrent(trades: pd.DataFrame) -> int:
+    events: list[tuple[pd.Timestamp, int]] = []
+    for _, row in trades.iterrows():
+        a = pd.to_datetime(row["entry_time"], utc=True, errors="coerce")
+        b = pd.to_datetime(row["exit_time"], utc=True, errors="coerce")
+        if pd.isna(a) or pd.isna(b):
+            continue
+        events.append((a, 1)); events.append((b, -1))
+    events.sort(key=lambda x: (x[0], x[1]))  # exits before entries at identical timestamps
+    active = peak = 0
+    for _, delta in events:
+        active += delta
+        peak = max(peak, active)
+    return peak
+
+
+def coverage_row(symbol: str, price: pd.DataFrame, oi: pd.DataFrame | None, funding: pd.DataFrame | None,
+                 spot: pd.DataFrame | None, mark: pd.DataFrame | None,
+                 test_start: int, test_end: int, cfg: Config) -> dict[str, Any]:
+    in_test = price[(price["time"] + BAR_MS > test_start) & (price["time"] + BAR_MS <= test_end)]
+    expected = max(1, int((test_end - test_start) / BAR_MS))
+    first = int(price["time"].min()) if len(price) else test_end
+    active_expected = max(1, int((test_end - max(test_start, first)) / BAR_MS))
+    diffs = np.diff(price["time"].to_numpy(dtype="int64")) if len(price) > 1 else np.array([])
+    gaps = diffs[diffs > BAR_MS]
+    oi_test = oi[(oi["timestamp"] >= test_start) & (oi["timestamp"] <= test_end)] if oi is not None else pd.DataFrame()
+    f_all = funding if funding is not None else pd.DataFrame(columns=["timestamp", "funding_rate"])
+    f_test = f_all[(f_all["timestamp"] >= test_start) & (f_all["timestamp"] <= test_end)]
+    s_test = spot[(spot["time"] + BAR_MS > test_start) & (spot["time"] + BAR_MS <= test_end)] if spot is not None else pd.DataFrame()
+    mark_test = mark[(mark["time"] + BAR_MS > test_start) & (mark["time"] + BAR_MS <= test_end)] if mark is not None else pd.DataFrame()
+    oi_cov = min(1.0, len(oi_test) / expected) if len(oi_test) else 0.0
+    if len(f_all) > 1:
+        f_interval_h = float(f_all["timestamp"].diff().dropna().median() / 3_600_000)
+    else:
+        f_interval_h = 8.0
+    f_expected = max(1.0, (test_end - test_start) / 3_600_000 / max(f_interval_h, 1.0))
+    f_cov = min(1.0, len(f_test) / f_expected) if len(f_test) else 0.0
+    spot_cov = min(1.0, len(s_test) / expected) if len(s_test) else 0.0
+    mark_cov = min(1.0, len(mark_test) / expected) if len(mark_test) else 0.0
+    warmup_bars = int((price["time"] + BAR_MS <= test_start).sum())
+    price_coverage_since_listing = len(in_test) / active_expected
+    price_coverage_full_test = len(in_test) / expected
+    funding_warmup = f_all[f_all["timestamp"] < test_start]
+    funding_warmup_events = int(len(funding_warmup))
+    funding_warmup_span_days = (float((funding_warmup["timestamp"].max() - funding_warmup["timestamp"].min()) / DAY_MS)
+                                if funding_warmup_events >= 2 else 0.0)
+    return {
+        "symbol": symbol, "linear_bars_test": int(len(in_test)), "expected_bars_since_first_listing": active_expected,
+        "linear_coverage_since_first_pct": round(price_coverage_since_listing * 100, 3),
+        "linear_coverage_full_test_period_pct": round(price_coverage_full_test * 100, 3),
+        "missing_4h_bars_detected": int(np.maximum(0, np.round(gaps / BAR_MS).astype(int) - 1).sum()) if len(gaps) else 0,
+        "max_gap_hours": round(float(gaps.max() / 3_600_000), 2) if len(gaps) else 0.0,
+        "first_price_time": pd.Timestamp(first, unit="ms", tz="UTC").isoformat(),
+        "warmup_bars_before_test": warmup_bars,
+        "oi_bars_test": int(len(oi_test)), "oi_coverage_pct": round(oi_cov * 100, 3),
+        "funding_events_test": int(len(f_test)), "funding_coverage_pct": round(f_cov * 100, 3),
+        "funding_interval_median_hours": round(f_interval_h, 2),
+        "funding_warmup_events": funding_warmup_events,
+        "funding_warmup_span_days": round(funding_warmup_span_days, 2),
+        "spot_bars_test": int(len(s_test)), "spot_coverage_pct": round(spot_cov * 100, 3),
+        "mark_bars_test": int(len(mark_test)), "mark_coverage_pct": round(mark_cov * 100, 3),
+        "a_d_price_eligible": bool(price_coverage_full_test >= cfg.min_coverage and warmup_bars >= 200 * 6),
+        "b_oi_eligible": bool(price_coverage_full_test >= cfg.min_coverage and oi is not None and
+                              oi_cov >= cfg.min_oi_coverage and f_cov >= 0.80 and
+                              funding_warmup_events >= 200 and funding_warmup_span_days >= 85.0),
+        "c_carry_eligible": bool(price_coverage_full_test >= cfg.min_coverage and spot is not None and
+                                 spot_cov >= cfg.min_coverage and mark is not None and
+                                 mark_cov >= cfg.min_coverage and funding is not None and
+                                 f_cov >= 0.90 and len(f_test) >= cfg.min_funding_events),
+        "e_price_eligible": bool(price_coverage_full_test >= cfg.min_coverage),
+    }
+
+
+def load_symbols(path: Path | None, inline: str | None) -> list[str]:
+    if inline:
+        items = [x.strip().upper() for x in inline.split(",") if x.strip()]
+    elif path and path.exists():
+        items = [line.strip().upper() for line in path.read_text(encoding="utf-8").splitlines()
+                 if line.strip() and not line.lstrip().startswith("#")]
+    else:
+        items = DEFAULT_SYMBOLS[:]
+    out = list(dict.fromkeys(items))
+    if not out:
+        raise SystemExit("No symbols configured.")
+    return out
+
+
+def run_research(args: argparse.Namespace) -> int:
+    cfg = Config(days=args.days, warmup_days=args.warmup_days, fee_rate=args.fee_rate,
+                 slippage=args.slippage, min_coverage=args.min_coverage,
+                 min_oi_coverage=args.min_oi_coverage, min_funding_events=args.min_funding_events,
+                 min_cross_section=args.min_cross_section, request_delay=args.request_delay,
+                 retries=args.retries, timeout=args.timeout,
+                 cache_dir=Path(args.cache_dir), out_dir=Path(args.out_dir))
+    now_ms = int(time.time() * 1000)
+    end_ms = (now_ms // BAR_MS) * BAR_MS
+    test_end = end_ms
+    test_start = test_end - cfg.days * DAY_MS
+    fetch_start = test_start - cfg.warmup_days * DAY_MS
+    fetch_start = (fetch_start // BAR_MS) * BAR_MS
+    symbols = load_symbols(Path(args.symbols_file) if args.symbols_file else None, args.symbols)
+    if args.max_symbols and args.max_symbols > 0:
+        symbols = symbols[:args.max_symbols]
+    client = BybitPublicClient(cfg)
+    cfg.out_dir.mkdir(parents=True, exist_ok=True)
+    print(f"[INFO] source=Bybit V5; symbols={len(symbols)}; test={pd.Timestamp(test_start, unit='ms', tz='UTC')}..{pd.Timestamp(test_end, unit='ms', tz='UTC')}; fetch_start={pd.Timestamp(fetch_start, unit='ms', tz='UTC')}", flush=True)
+
+    prices: dict[str, pd.DataFrame] = {}
+    spots: dict[str, pd.DataFrame | None] = {}
+    marks: dict[str, pd.DataFrame | None] = {}
+    ois: dict[str, pd.DataFrame | None] = {}
+    fundings: dict[str, pd.DataFrame | None] = {}
+    coverage: list[dict[str, Any]] = []
+    errors: list[dict[str, str]] = []
+    for num, symbol in enumerate(symbols, 1):
+        print(f"[DATA {num}/{len(symbols)}] {symbol}", flush=True)
+        try:
+            prices[symbol] = client.get_klines("linear", symbol, fetch_start, test_end)
+        except Exception as exc:
+            errors.append({"symbol": symbol, "dataset": "linear_klines", "error": f"{type(exc).__name__}: {exc}"})
+            print(f"[SKIP] {symbol} linear candles: {exc}", flush=True)
+            continue
+        try:
+            ois[symbol] = client.get_open_interest(symbol, fetch_start, test_end)
+        except Exception as exc:
+            ois[symbol] = None
+            errors.append({"symbol": symbol, "dataset": "open_interest", "error": f"{type(exc).__name__}: {exc}"})
+            print(f"[WARN] {symbol} OI unavailable: {exc}", flush=True)
+        try:
+            fundings[symbol] = client.get_funding(symbol, fetch_start, test_end)
+        except Exception as exc:
+            fundings[symbol] = None
+            errors.append({"symbol": symbol, "dataset": "funding", "error": f"{type(exc).__name__}: {exc}"})
+            print(f"[WARN] {symbol} funding unavailable: {exc}", flush=True)
+        try:
+            spots[symbol] = client.get_klines("spot", symbol, fetch_start, test_end)
+        except Exception as exc:
+            spots[symbol] = None
+            errors.append({"symbol": symbol, "dataset": "spot_klines", "error": f"{type(exc).__name__}: {exc}"})
+            print(f"[WARN] {symbol} spot unavailable: {exc}", flush=True)
+        try:
+            marks[symbol] = client.get_mark_klines(symbol, fetch_start, test_end)
+        except Exception as exc:
+            marks[symbol] = None
+            errors.append({"symbol": symbol, "dataset": "mark_price_klines", "error": f"{type(exc).__name__}: {exc}"})
+            print(f"[WARN] {symbol} mark price unavailable: {exc}", flush=True)
+        coverage.append(coverage_row(symbol, prices[symbol], ois[symbol], fundings[symbol], spots[symbol], marks[symbol],
+                                     test_start, test_end, cfg))
+
+    if not prices:
+        raise SystemExit("No price data downloaded. Check network access to api.bybit.com or use cached data.")
+
+    frames: dict[str, pd.DataFrame] = {}
+    eligible = {x["symbol"]: x for x in coverage}
+    for symbol, price in prices.items():
+        frames[symbol] = build_features(price, ois.get(symbol), fundings.get(symbol), spots.get(symbol))
+        in_test = frames[symbol][frames[symbol]["close_time"] >= test_start]
+        if len(in_test) == 0 or not np.isfinite(in_test.iloc[0]["daily_ema200"]):
+            eligible[symbol]["a_d_price_eligible"] = False
+
+    signals_by_strategy: dict[str, list[dict[str, Any]]] = {name: [] for name in STRATEGIES}
+    trades_by_strategy: dict[str, list[dict[str, Any]]] = {name: [] for name in STRATEGIES}
+    all_signals: list[dict[str, Any]] = []
+
+    # A: Trend breakout. B: OI/funding squeeze. E: range mean reversion.
+    for symbol, frame in frames.items():
+        cov = eligible.get(symbol, {})
+        if cov.get("a_d_price_eligible"):
+            signals_by_strategy[STRATEGIES[0]].extend(trend_breakout_signals(symbol, frame, test_start, test_end))
+        if cov.get("b_oi_eligible") and fundings.get(symbol) is not None:
+            signals_by_strategy[STRATEGIES[1]].extend(squeeze_signals(symbol, frame, test_start, test_end))
+        if cov.get("e_price_eligible"):
+            signals_by_strategy[STRATEGIES[4]].extend(mean_reversion_signals(symbol, frame, test_start, test_end))
+
+    # D: cross-sectional relative strength requires a sufficiently broad same-time universe.
+    eligible_rs = {s: f for s, f in frames.items() if eligible.get(s, {}).get("a_d_price_eligible")}
+    if len(eligible_rs) >= cfg.min_cross_section:
+        signals_by_strategy[STRATEGIES[3]] = relative_strength_signals(
+            eligible_rs, test_start, test_end, cfg.min_cross_section)
+
+    # C: cash-and-carry only when both spot and futures price histories and funding exist.
+    for symbol, frame in frames.items():
+        if eligible.get(symbol, {}).get("c_carry_eligible") and fundings.get(symbol) is not None:
+            carry_signal_log: list[dict[str, Any]] = []
+            carry_trades = simulate_carry(symbol, frame, fundings[symbol], cfg, marks.get(symbol),
+                                          carry_signal_log, test_start=test_start, test_end=test_end)
+            trades_by_strategy[STRATEGIES[2]].extend(carry_trades)
+            all_signals.extend(carry_signal_log)
+
+    # Replay independent directional engines; one active trade per strategy/symbol.
+    for strategy in [STRATEGIES[0], STRATEGIES[1], STRATEGIES[3], STRATEGIES[4]]:
+        bucket: dict[str, list[dict[str, Any]]] = {}
+        for sig in signals_by_strategy[strategy]:
+            bucket.setdefault(sig["symbol"], []).append(sig)
+            all_signals.append(sig)
+        for symbol, sigs in bucket.items():
+            sigs.sort(key=lambda x: x["entry_i"])
+            frame = frames[symbol]
+            # D exits when the cross-sectional rank falls out of the selected tail.
+            # Keep the rank lookup outside each signal row to avoid huge/duplicated CSV cells.
+            score_map = build_rank_map(eligible_rs, symbol) if strategy == STRATEGIES[3] else None
+            trades_by_strategy[strategy].extend(simulate_directional(symbol, frame, sigs, cfg, score_map))
+
+    trades = [r for s in STRATEGIES for r in trades_by_strategy[s]]
+    signals_df = pd.DataFrame(all_signals)
+    trades_df = pd.DataFrame(trades)
+    coverage_df = pd.DataFrame(coverage)
+    if len(signals_df):
+        trade_signal_keys = {
+            (str(row.get("symbol")), str(row.get("strategy")), str(row.get("signal_time")))
+            for row in trades if row.get("signal_time") is not None
+        }
+        signals_df["candidate_status"] = [
+            "ENTERED" if (str(row.get("symbol")), str(row.get("strategy")), str(row.get("signal_time"))) in trade_signal_keys
+            else "NOT_ENTERED_OR_BLOCKED"
+            for row in signals_df.to_dict(orient="records")
+        ]
+    summaries = [strategy_metrics(trades_df, s) for s in STRATEGIES]
+    signal_counts = signals_df.groupby("strategy").size().to_dict() if len(signals_df) else {}
+    entered_counts = (signals_df[signals_df.get("candidate_status", pd.Series(dtype=str)) == "ENTERED"]
+                      .groupby("strategy").size().to_dict()) if len(signals_df) else {}
+    for row in summaries:
+        generated = int(signal_counts.get(row["strategy"], 0))
+        entered = int(entered_counts.get(row["strategy"], 0))
+        row["signals_generated"] = generated
+        row["signals_entered"] = entered
+        row["signal_conversion_pct"] = (entered / generated * 100.0) if generated else np.nan
+    summary_df = pd.DataFrame(summaries)
+
+    # Always emit the full report set, even when a strategy produces zero trades.
+    if trades_df.empty:
+        trades_df = pd.DataFrame(columns=[
+            "symbol", "strategy", "direction", "signal_time", "entry_time", "exit_time",
+            "entry_price", "exit_price", "gross_return_pct", "net_return_pct", "cost_pct",
+            "exit_reason", "bars_held", "r_multiple",
+        ])
+    if signals_df.empty:
+        signals_df = pd.DataFrame(columns=[
+            "symbol", "strategy", "direction", "signal_i", "entry_i", "signal_time", "entry_time",
+            "signal_close", "stop_price", "target_price", "reason",
+        ])
+    if coverage_df.empty:
+        coverage_df = pd.DataFrame(columns=[
+            "symbol", "linear_bars_test", "linear_coverage_since_first_pct", "linear_coverage_full_test_period_pct", "oi_bars_test",
+            "funding_events_test", "spot_bars_test", "mark_bars_test", "a_d_price_eligible", "b_oi_eligible",
+            "c_carry_eligible", "e_price_eligible",
+        ])
+    trades_df.to_csv(cfg.out_dir / "trades.csv", index=False)
+    if len(trades_df):
+        open_mask = trades_df["exit_reason"].astype(str).str.startswith("OPEN_AT_END")
+        closed_trades_df = trades_df[~open_mask].copy()
+        trades_df[open_mask].to_csv(cfg.out_dir / "open_positions_at_end.csv", index=False)
+    else:
+        closed_trades_df = trades_df.copy()
+        pd.DataFrame(columns=trades_df.columns).to_csv(cfg.out_dir / "open_positions_at_end.csv", index=False)
+    signals_df.to_csv(cfg.out_dir / "signals.csv", index=False)
+    if len(signals_df):
+        signal_summary = signals_df.copy()
+        signal_summary["signal_month"] = pd.to_datetime(signal_summary["signal_time"], utc=True).dt.strftime("%Y-%m")
+        signal_summary.groupby(["strategy", "signal_month", "candidate_status"], dropna=False).size().rename("signals").reset_index().to_csv(
+            cfg.out_dir / "signal_summary.csv", index=False)
+    else:
+        pd.DataFrame(columns=["strategy", "signal_month", "candidate_status", "signals"]).to_csv(
+            cfg.out_dir / "signal_summary.csv", index=False)
+    coverage_df.to_csv(cfg.out_dir / "data_coverage.csv", index=False)
+    summary_df.to_csv(cfg.out_dir / "strategy_summary.csv", index=False)
+    pd.DataFrame(errors, columns=["symbol", "dataset", "error"]).to_csv(cfg.out_dir / "data_errors.csv", index=False)
+
+    # Cost stress test multiplies the observed total friction (fee + adverse slippage).
+    sens_rows = []
+    for strategy in STRATEGIES:
+        part = closed_trades_df[closed_trades_df["strategy"] == strategy]
+        for multiplier in (0.5, 1.0, 1.5, 2.0):
+            if part.empty:
+                sens_rows.append({"strategy": strategy, "cost_multiplier": multiplier, "trades": 0,
+                                  "avg_net_return_pct": np.nan, "sum_net_return_pct": 0.0,
+                                  "profit_factor": np.nan, "win_rate_pct": np.nan})
+                continue
+            gross = pd.to_numeric(part["gross_return_pct"], errors="coerce")
+            base_cost = pd.to_numeric(part["cost_pct"], errors="coerce")
+            net = gross - base_cost * multiplier
+            positive = net[net > 0].sum()
+            negative = -net[net < 0].sum()
+            sens_rows.append({"strategy": strategy, "cost_multiplier": multiplier, "trades": int(len(part)),
+                              "avg_net_return_pct": float(net.mean()), "sum_net_return_pct": float(net.sum()),
+                              "profit_factor": float(positive / negative) if negative > 0 else float("inf"),
+                              "win_rate_pct": float((net > 0).mean() * 100)})
+    pd.DataFrame(sens_rows).to_csv(cfg.out_dir / "cost_sensitivity.csv", index=False)
+
+    if len(closed_trades_df):
+        closed_trades_df.groupby(["strategy", "exit_reason"], dropna=False).agg(
+            trades=("symbol", "size"), avg_net_return_pct=("net_return_pct", "mean"),
+            sum_net_return_pct=("net_return_pct", "sum")
+        ).reset_index().to_csv(cfg.out_dir / "exit_reason_summary.csv", index=False)
+        monthly = closed_trades_df.copy()
+        monthly["entry_month"] = pd.to_datetime(monthly["entry_time"], utc=True).dt.strftime("%Y-%m")
+        if "r_multiple" not in monthly:
+            monthly["r_multiple"] = np.nan
+        monthly.groupby(["strategy", "entry_month"], dropna=False).agg(
+            trades=("symbol", "size"), avg_net_return_pct=("net_return_pct", "mean"),
+            sum_net_return_pct=("net_return_pct", "sum"), avg_r=("r_multiple", "mean")
+        ).reset_index().to_csv(cfg.out_dir / "monthly_summary.csv", index=False)
+        closed_trades_df.groupby(["strategy", "symbol"], dropna=False).agg(
+            trades=("symbol", "size"), avg_net_return_pct=("net_return_pct", "mean"),
+            sum_net_return_pct=("net_return_pct", "sum"), avg_r=("r_multiple", "mean")
+        ).reset_index().to_csv(cfg.out_dir / "symbol_summary.csv", index=False)
+        closed_trades_df.groupby(["strategy", "direction"], dropna=False).agg(
+            trades=("symbol", "size"), avg_net_return_pct=("net_return_pct", "mean"),
+            sum_net_return_pct=("net_return_pct", "sum"), avg_r=("r_multiple", "mean")
+        ).reset_index().to_csv(cfg.out_dir / "direction_summary.csv", index=False)
+    else:
+        pd.DataFrame(columns=["strategy", "exit_reason", "trades", "avg_net_return_pct", "sum_net_return_pct"]).to_csv(cfg.out_dir / "exit_reason_summary.csv", index=False)
+        pd.DataFrame(columns=["strategy", "entry_month", "trades", "avg_net_return_pct", "sum_net_return_pct", "avg_r"]).to_csv(cfg.out_dir / "monthly_summary.csv", index=False)
+        pd.DataFrame(columns=["strategy", "symbol", "trades", "avg_net_return_pct", "sum_net_return_pct", "avg_r"]).to_csv(cfg.out_dir / "symbol_summary.csv", index=False)
+        pd.DataFrame(columns=["strategy", "direction", "trades", "avg_net_return_pct", "sum_net_return_pct", "avg_r"]).to_csv(cfg.out_dir / "direction_summary.csv", index=False)
+
+    run_meta = {
+        "version": VERSION, "data_source": "Bybit V5 public API",
+        "test_start_utc": pd.Timestamp(test_start, unit="ms", tz="UTC").isoformat(),
+        "test_end_utc": pd.Timestamp(test_end, unit="ms", tz="UTC").isoformat(),
+        "fetch_start_utc": pd.Timestamp(fetch_start, unit="ms", tz="UTC").isoformat(),
+        "days": cfg.days, "warmup_days": cfg.warmup_days, "symbols_requested": symbols,
+        "symbols_with_price_data": list(prices), "fee_rate_per_side": cfg.fee_rate,
+        "slippage_per_fill": cfg.slippage,
+        "directional_round_trip_fee_pct": _round_trip_fee_rate(cfg) * 100,
+        "directional_round_trip_estimated_friction_pct": _round_trip_friction_rate(cfg) * 100,
+        "test_timeframe": "4h", "execution": "next 4h candle open; conservative stop-first same-bar ambiguity",
+        "future_leakage_controls": [
+            "signals are evaluated only after a fully closed 4h candle",
+            "entries are at the next 4h candle open, never at the signal close",
+            "Donchian breakout levels are shifted by one candle",
+            "OI values stamped at interval start are made available only after that 4h interval closes",
+            "funding is joined backward as-of by settlement timestamp; a settlement at the entry timestamp is excluded and later settlements are accrued once",
+            "relative-strength lookbacks use exact 7-day and 30-day elapsed timestamps; missing bars do not stretch the horizon; BTC is benchmark only, not a tradable candidate",
+            "spot/perpetual carry entries require matched 4h spot and perpetual timestamps and re-check the filled basis at next-open execution",
+            "incomplete final 4h candle is excluded",
+            "historical data gaps are not forward-filled; rolling price indicators restart after a gap; open trades are flattened at next observed open after a gap",
+        ],
+        "limitations": [
+            "Market data is Bybit, not KCEX/MEXC; confirm venue transferability separately.",
+            "Squeeze uses historical OI + funding + price/volume; signed candle volume is only a proxy, not true trade-level CVD.",
+            "No historical liquidation tape or full historical order book/spread depth is included.",
+            "Cash-and-carry assumes equal spot and perp notionals; borrowing, collateral haircuts, re-hedging, margin liquidation and venue-specific fee tiers are not modelled.",
+            "Cash-and-carry funding cash flow is scaled by the latest completed 4h Mark Price close/entry price; it approximates, but is not the exact tick-level mark price at each funding settlement. A recent mark candle is preferred; a missing mark candle uses a documented recent traded-price close fallback.",
+            "Cash-and-carry will not open a new position when the latest known funding settlement is stale by more than max(12 hours, twice the symbol's median funding interval).",
+            "Cash-and-carry basis widening is checked on synchronized 4h closing spreads; intrabar spread extremes are not reconstructed. Carry eligibility requires mark-price coverage above the configured threshold.",
+            "The symbol universe is a current fixed list and has survivorship/listing bias; symbols with insufficient history are marked in coverage and excluded from affected engines.",
+            "Fees and slippage are configurable assumptions, not measured historical execution costs.",
+            "Portfolio results are reported as independent trade outcomes and non-compounded sums; simultaneous positions are not compounded into one fully constrained account equity curve.",
+            "The reported daily Sharpe diagnostic sums realized trade returns by exit date; it is not an account-level portfolio Sharpe.",
+            "Five strategy families are tested with fixed stated rules; there is no multiple-testing-corrected parameter search or proof of a statistically significant future edge.",
+            "A 4h OHLC bar cannot reveal the exact intra-bar path; stop is assumed to occur before target when both are touched.",
+        ],
+        "strategy_definitions": {
+            STRATEGIES[0]: "20-bar Donchian breakout, daily EMA200 regime, ADX>=18, volume>=1.25x; 2 ATR initial stop, 3 ATR Chandelier trail, 10-bar channel exit, 45-day max hold.",
+            STRATEGIES[1]: "20-bar liquidity sweep/reclaim or reject, 4h OI contraction <=1.5%, funding in crowded-side 15th/85th percentile, volume>=1.5x; 2R target, stop beyond sweep, 20-bar max hold.",
+            STRATEGIES[2]: "Long spot + short perpetual when 3 latest funding rates are positive and projected 7-day funding exceeds 1.25x round-trip cost; exit on 0.75pp basis widening, two negative settlements or 7-day max hold.",
+            STRATEGIES[3]: "Cross-sectional 7d/30d relative momentum vs BTC; top/bottom 20% with daily EMA200 regime; exit on rank retreat to 60th/40th percentile or 30-day max hold; 2.5 ATR stop.",
+            STRATEGIES[4]: "ADX<18, Bollinger 20/2 rejection back inside band, RSI<=40/ >=60; target 20-bar mean, stop beyond rejection candle / 1 ATR, 4-day max hold.",
+        },
+    }
+    (cfg.out_dir / "run_meta.json").write_text(json.dumps(run_meta, ensure_ascii=False, indent=2), encoding="utf-8")
+    report = build_report(summary_df, coverage_df, errors, run_meta)
+    (cfg.out_dir / "REPORT_FA.md").write_text(report, encoding="utf-8")
+    print(report, flush=True)
+    print(f"[DONE] outputs={cfg.out_dir.resolve()}", flush=True)
+    return 0
+
+
+def build_rank_map(frames: dict[str, pd.DataFrame], symbol: str) -> dict[int, float]:
+    if symbol == "BTCUSDT":
+        return {}
+    ranks = _relative_strength_ranks(frames)
+    if ranks.empty or symbol not in ranks.columns:
+        return {}
+    return {int(ts): float(value) for ts, value in ranks[symbol].dropna().items()}
+
+
+def build_report(summary: pd.DataFrame, coverage: pd.DataFrame, errors: list[dict[str, str]], meta: dict[str, Any]) -> str:
+    lines = [
+        "# گزارش بک‌تست مستقل پنج استراتژی — یک‌ساله",
+        "",
+        f"بازه آزمون: **{meta['test_start_utc']} تا {meta['test_end_utc']}** (UTC)",
+        f"داده: **{meta['data_source']}** | تایم‌فریم: **۴ ساعت** | نمادهای درخواست‌شده: **{len(meta['symbols_requested'])}** | نمادهای دارای کندل: **{len(meta['symbols_with_price_data'])}**",
+        f"کارمزد هر سمت: {meta['fee_rate_per_side']*100:.3f}% | اسلیپیج هر اجرا: {meta['slippage_per_fill']*100:.3f}% | کارمزد رفت‌وبرگشت جهت‌دار: {meta['directional_round_trip_fee_pct']:.3f}% | اصطکاک تخمینی شامل اسلیپیج: {meta['directional_round_trip_estimated_friction_pct']:.3f}%",
+        "",
+        "## مقایسه نتایج",
+        "",
+        "| استراتژی | سیگنال | ورود | معاملات بسته | برد٪ | میانگین خالص٪ | جمع ساده٪ (غیرترکیبی) | PF | میانگین R | جمع R | افت R | ۹۵٪ CI میانگین R | باز در پایان | همزمانی بیشینه |",
+        "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|",
+    ]
+    for _, r in summary.iterrows():
+        def fmt(x: Any, n: int = 2) -> str:
+            return "—" if pd.isna(x) else f"{float(x):.{n}f}"
+        ci = f"[{fmt(r.get('ci95_avg_r_low'),3)}, {fmt(r.get('ci95_avg_r_high'),3)}]"
+        lines.append(f"| {r['strategy']} | {int(r.get('signals_generated',0))} | {int(r.get('signals_entered',0))} | {int(r.get('trades',0))} | {fmt(r.get('win_rate_pct'))} | {fmt(r.get('avg_net_return_pct'),3)} | {fmt(r.get('sum_trade_return_pct_noncompounded'),2)} | {fmt(r.get('profit_factor'))} | {fmt(r.get('avg_r'),3)} | {fmt(r.get('total_r'),2)} | {fmt(r.get('max_drawdown_r'),2)} | {ci} | {int(r.get('open_at_end',0))} | {fmt(r.get('max_concurrent_positions'),0)} |")
+    lines += [
+        "",
+        "## روش اجرای بک‌تست و کنترل خطا",
+        "",
+        "- سیگنال فقط پس از بسته‌شدن کندل ۴ساعته محاسبه می‌شود؛ ورود در بازشدن کندل ۴ساعته بعدی است.",
+        "- سطوح شکست Donchian از کندل قبلی ساخته می‌شوند؛ کندل سیگنال در محاسبه سقف/کف قبلی وارد نمی‌شود.",
+        "- Funding با زمان تسویه و OI با زمان دسترس‌پذیری گذشته‌نگر (as-of) به داده قیمت متصل می‌شوند.",
+        "- کندل ناقص انتهای بازه حذف می‌شود؛ کندل گمشده مصنوعی ساخته یا forward-fill نمی‌شود.",
+        "- اگر حد ضرر و هدف در یک کندل هر دو لمس شوند، حد ضرر مقدم فرض می‌شود.",
+        "- قیمت ورود/خروج با اسلیپیج در قیمت fill شبیه‌سازی می‌شود؛ کارمزد جداگانه کسر می‌شود تا اسلیپیج دوبار شمرده نشود. ستون cost_pct مجموع هزینه تخمینی اسلیپیج و کارمزد است.",
+        "- ردیف‌های OPEN_AT_END فقط علامت‌گذاری ارزش بازار در انتهای داده هستند و از آمار معاملات بسته، نرخ برد، PF و CI حذف می‌شوند.",
+        "- جمع بازده معاملات ساده و غیرترکیبی است؛ بازده حساب واقعی با سرمایه و محدودیت هم‌زمانی محاسبه نشده است.",
+        "- برای میانگین R بازه اطمینان ۹۵٪ بلوکی گزارش می‌شود؛ معاملات متوالی مستقل فرض نشده‌اند.",
+        "",
+        "## تعریف پنج بسته آزمون‌شده",
+        "",
+    ]
+    for name, definition in meta["strategy_definitions"].items():
+        lines.append(f"- **{name}:** {definition}")
+    lines += ["", "## پوشش داده و صلاحیت نمادها", ""]
+    if len(coverage):
+        for _, r in coverage.iterrows():
+            lines.append(f"- {r['symbol']}: پوشش کل دوره آزمون={r.get('linear_coverage_full_test_period_pct',0)}٪ (از زمان لیست‌شدن={r['linear_coverage_since_first_pct']}٪)، OI={r['oi_bars_test']} ردیف، Funding آزمون={r['funding_events_test']} رویداد، Funding گرم‌سازی={r.get('funding_warmup_events',0)} رویداد در {r.get('funding_warmup_span_days',0)} روز، Spot={r['spot_bars_test']} کندل، Mark={r.get('mark_bars_test',0)} کندل؛ صلاحیت A/D={r['a_d_price_eligible']}، B={r['b_oi_eligible']}، C={r['c_carry_eligible']}، E={r['e_price_eligible']}.")
+    lines += ["", "## محدودیت‌هایی که نباید نادیده گرفته شوند", ""]
+    for item in meta["limitations"]:
+        lines.append(f"- {item}")
+    if errors:
+        lines += ["", f"## خطاهای داده ({len(errors)})", ""]
+        for e in errors[:80]:
+            lines.append(f"- {e['symbol']} / {e['dataset']}: {e['error']}")
+    lines += [
+        "",
+        "> این گزارش پژوهشی است، نه تضمین سود. انتخاب استراتژی برنده از همین بازه یک‌ساله به‌تنهایی معتبر نیست؛ باید پارامترها ثابت بمانند و برنده احتمالی روی بازه زمانی دست‌نخورده، Paper Trading و در صورت امکان داده صرافی مقصد دوباره آزموده شود.",
+    ]
+    return "\n".join(lines) + "\n"
+
+
+def parse_args() -> argparse.Namespace:
+    p = argparse.ArgumentParser(description="One-year independent five-strategy crypto backtest")
+    p.add_argument("--days", type=int, default=365)
+    p.add_argument("--warmup-days", type=int, default=220)
+    p.add_argument("--symbols", default="", help="Comma-separated Bybit symbols, e.g. BTCUSDT,ETHUSDT")
+    p.add_argument("--symbols-file", default="research_symbols.txt")
+    p.add_argument("--max-symbols", type=int, default=0, help="0 means all symbols in the file")
+    p.add_argument("--fee-rate", type=float, default=0.00055, help="Fee per side as decimal; 0.00055 = 0.055%%")
+    p.add_argument("--slippage", type=float, default=0.00020, help="Slippage per fill as decimal; 0.0002 = 0.02%%")
+    p.add_argument("--min-coverage", type=float, default=0.98)
+    p.add_argument("--min-oi-coverage", type=float, default=0.90)
+    p.add_argument("--min-funding-events", type=int, default=50)
+    p.add_argument("--min-cross-section", type=int, default=8)
+    p.add_argument("--request-delay", type=float, default=0.12)
+    p.add_argument("--retries", type=int, default=5)
+    p.add_argument("--timeout", type=int, default=25)
+    p.add_argument("--cache-dir", default="research_five_cache")
+    p.add_argument("--out-dir", default="research_five_results")
+    args = p.parse_args()
+    if args.days < 30 or args.warmup_days < 200:
+        p.error("Use --days >= 30 and --warmup-days >= 200 to support the daily EMA200 regime filter.")
+    if not (0 <= args.fee_rate <= 0.02 and 0 <= args.slippage <= 0.02):
+        p.error("fee-rate and slippage must be decimal fractions between 0 and 0.02.")
+    if not (0.50 <= args.min_coverage <= 1.0 and 0.50 <= args.min_oi_coverage <= 1.0):
+        p.error("coverage thresholds must be between 0.50 and 1.00.")
+    return args
+
+
+if __name__ == "__main__":
+    raise SystemExit(run_research(parse_args()))

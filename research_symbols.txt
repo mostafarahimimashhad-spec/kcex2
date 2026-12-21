@@ -1,0 +1,27 @@
+# Fixed Bybit USDT perpetual universe for this research run.
+# Current-symbol universe has survivorship/listing bias; all exclusions are written to data_coverage.csv.
+BTCUSDT
+ETHUSDT
+SOLUSDT
+XRPUSDT
+DOGEUSDT
+BNBUSDT
+ADAUSDT
+LINKUSDT
+LTCUSDT
+BCHUSDT
+AVAXUSDT
+DOTUSDT
+TRXUSDT
+TONUSDT
+SUIUSDT
+NEARUSDT
+APTUSDT
+ARBUSDT
+OPUSDT
+UNIUSDT
+ETCUSDT
+FILUSDT
+AAVEUSDT
+ATOMUSDT
+ICPUSDT
