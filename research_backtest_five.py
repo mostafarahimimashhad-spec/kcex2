@@ -26,7 +26,7 @@ import numpy as np
 import pandas as pd
 import requests
 
-VERSION = "1.3.0"
+VERSION = "1.4.2"
 # Match the live bot's original MEXC Futures endpoint. Spot data is fetched
 # separately from MEXC Spot public REST for the cash-and-carry research engine.
 FUTURES_BASE_URL = (os.getenv("MEXC_BASE_URL", "https://contract.mexc.com").strip().rstrip("/")
@@ -49,6 +49,8 @@ STRATEGIES = [
     "A_TREND_BREAKOUT", "B_LIQUIDITY_SQUEEZE", "C_FUNDING_BASIS",
     "D_RELATIVE_STRENGTH", "E_MEAN_REVERSION",
 ]
+D_DAILY_STRATEGY = "D_RELATIVE_STRENGTH_DAILY"
+ALL_RESEARCH_STRATEGIES = STRATEGIES + [D_DAILY_STRATEGY]
 
 
 class DataError(RuntimeError):
@@ -664,6 +666,7 @@ def make_signal(symbol: str, strategy: str, direction: str, i: int, frame: pd.Da
         "signal_close": float(row["close"]), "stop_price": float(stop),
         "target_price": float(target) if target is not None and np.isfinite(target) else np.nan,
         "reason": reason,
+        "candidate_status": "PENDING_REPLAY",
         **extra,
     }
 
@@ -825,6 +828,34 @@ def relative_strength_signals(all_frames: dict[str, pd.DataFrame], test_start: i
     return out
 
 
+def daily_rebalance_relative_strength_signals(
+    base_signals: list[dict[str, Any]], all_frames: dict[str, pd.DataFrame]
+) -> list[dict[str, Any]]:
+    """One cross-sectional decision per UTC day, using only the completed day-end 4h bar.
+
+    The baseline D engine evaluates every completed 4h bar. This audit variant keeps
+    the exact same score, thresholds, EMA regime, stop and exit rules, but restricts
+    new decisions to UTC daily closes (close_time % 24h == 0). It is a cadence test,
+    not a parameter optimization.
+    """
+    daily: list[dict[str, Any]] = []
+    for signal in base_signals:
+        frame = all_frames.get(str(signal.get("symbol")))
+        idx = int(signal.get("signal_i", -1))
+        if frame is None or idx < 0 or idx >= len(frame):
+            continue
+        close_ms = int(frame.iloc[idx]["close_time"])
+        if close_ms % DAY_MS != 0:
+            continue
+        item = dict(signal)
+        item["strategy"] = D_DAILY_STRATEGY
+        item["research_variant"] = "UTC_DAILY_REBALANCE"
+        item["candidate_status"] = "PENDING_REPLAY"
+        item["reason"] = str(item.get("reason", "")) + "; evaluated once at completed UTC daily close"
+        daily.append(item)
+    return daily
+
+
 def _round_trip_fee_rate(cfg: Config) -> float:
     """Approximate round-trip exchange fees; slippage is already embedded in fill prices."""
     return 2.0 * cfg.fee_rate
@@ -848,6 +879,7 @@ def simulate_directional(symbol: str, df: pd.DataFrame, signals: list[dict[str, 
     """One-position-per-symbol replay. Stop wins when TP and SL occur in the same 4h bar."""
     by_i: dict[int, list[dict[str, Any]]] = {}
     for sig in signals:
+        sig.setdefault("candidate_status", "PENDING_REPLAY")
         by_i.setdefault(int(sig["entry_i"]), []).append(sig)
     trades: list[dict[str, Any]] = []
     active: dict[str, Any] | None = None
@@ -855,7 +887,12 @@ def simulate_directional(symbol: str, df: pd.DataFrame, signals: list[dict[str, 
     open_arr = df["open"].to_numpy(float); high_arr = df["high"].to_numpy(float)
     low_arr = df["low"].to_numpy(float); close_arr = df["close"].to_numpy(float)
     time_arr = df["time"].to_numpy("int64"); atr_arr = df["atr14"].to_numpy(float)
-    for i in range(len(df)):
+    # No position exists before the earliest candidate in this replay. Starting here
+    # preserves the exact execution logic while making independent candidate-path
+    # simulations cheap enough to run for every D signal.
+    start_i = min(by_i) if by_i else len(df)
+    last_candidate_i = max(by_i) if by_i else -1
+    for i in range(start_i, len(df)):
         row = df.iloc[i]
         was_active_at_bar_open = active is not None
         # If data has a gap while a position is open, flatten at next observed open.
@@ -889,7 +926,7 @@ def simulate_directional(symbol: str, df: pd.DataFrame, signals: list[dict[str, 
                         exit_reason = "CHANNEL_EXIT"
                     elif direction == "SHORT" and np.isfinite(row.get("donchian10_high", np.nan)) and cl > row["donchian10_high"]:
                         exit_reason = "CHANNEL_EXIT"
-                elif active["strategy"] == STRATEGIES[3]:
+                elif str(active["strategy"]).startswith("D_RELATIVE_STRENGTH"):
                     rank = (rank_map or {}).get(int(row["close_time"]), np.nan)
                     if (direction == "LONG" and np.isfinite(rank) and rank < 0.60) or (direction == "SHORT" and np.isfinite(rank) and rank > 0.40):
                         exit_reason = "RANK_EXIT"
@@ -918,55 +955,77 @@ def simulate_directional(symbol: str, df: pd.DataFrame, signals: list[dict[str, 
                     active["mfe_raw"] = max(active["mfe_raw"], hi - active["entry_fill"] if direction == "LONG" else active["entry_fill"] - lo)
                     active["mae_raw"] = min(active["mae_raw"], lo - active["entry_fill"] if direction == "LONG" else active["entry_fill"] - hi)
         # New signal is generated after the previous candle close; entry is THIS candle open.
-        if active is None and not was_active_at_bar_open and i in by_i and i not in blocked_entry_indices:
-            # Do not execute a second signal that was generated while this same
-            # strategy/symbol position was still open; such an order was never free.
-            # A signal cannot be carried across a missing interval into a stale next-open fill.
-            if i == 0 or int(time_arr[i] - time_arr[i - 1]) != BAR_MS:
-                continue
-            sig = by_i[i][0]
-            direction = sig["direction"]
-            entry = _entry_fill(direction, open_arr[i], cfg.slippage)
-            stop = float(sig["stop_price"])
-            target_value = sig.get("target_price", np.nan)
-            target = float(target_value) if target_value is not None and pd.notna(target_value) else None
-            # If the market gaps beyond the intended stop/target before entry, do not invent a fill.
-            if (direction == "LONG" and entry <= stop) or (direction == "SHORT" and entry >= stop):
-                continue
-            if target is not None and ((direction == "LONG" and entry >= target) or (direction == "SHORT" and entry <= target)):
-                continue
-            risk_price = abs(entry - stop) / entry
-            # Entry slippage is already reflected in `entry`; reserve one exit
-            # slippage plus round-trip fees on top of price risk to size R conservatively.
-            risk_fraction = risk_price + cfg.slippage + _round_trip_fee_rate(cfg)
-            if risk_fraction <= 0 or risk_fraction > 0.20:
-                continue
-            active = {
-                **sig, "entry_i": i, "entry_fill": entry, "entry_raw": open_arr[i],
-                "stop_initial": stop, "stop_current": stop, "target": target,
-                "risk_fraction": risk_fraction, "last_i": i,
-                "best_price": high_arr[i] if direction == "LONG" else low_arr[i],
-                "mfe_raw": max(0.0, high_arr[i] - entry if direction == "LONG" else entry - low_arr[i]),
-                "mae_raw": min(0.0, low_arr[i] - entry if direction == "LONG" else entry - high_arr[i]),
-            }
-            # The entry candle is part of the trade. Resolve same-candle stop/target
-            # conservatively (stop first), then trail only for subsequent candles.
-            stop_hit_entry = (low_arr[i] <= stop) if direction == "LONG" else (high_arr[i] >= stop)
-            target_hit_entry = (target is not None and
-                                ((high_arr[i] >= target) if direction == "LONG" else (low_arr[i] <= target)))
-            if stop_hit_entry:
-                raw_exit = min(stop, open_arr[i]) if direction == "LONG" else max(stop, open_arr[i])
-                trades.append(finish_directional(active, i, raw_exit, "STOP_ENTRY_BAR", time_arr, cfg))
-                active = None
-            elif target_hit_entry:
-                raw_exit = max(target, open_arr[i]) if direction == "LONG" else min(target, open_arr[i])
-                trades.append(finish_directional(active, i, raw_exit, "TARGET_ENTRY_BAR", time_arr, cfg))
-                active = None
-            elif active["strategy"] == STRATEGIES[0] and np.isfinite(atr_arr[i]) and atr_arr[i] > 0:
-                if direction == "LONG":
-                    active["stop_current"] = max(active["stop_current"], active["best_price"] - 3.0 * atr_arr[i])
+        # Every candidate receives an explicit reason if it cannot become a trade.
+        candidates = by_i.get(i, [])
+        if candidates:
+            if active is not None:
+                for candidate in candidates:
+                    candidate["candidate_status"] = "BLOCKED_POSITION_ALREADY_OPEN"
+            elif was_active_at_bar_open:
+                for candidate in candidates:
+                    candidate["candidate_status"] = "BLOCKED_POSITION_CLOSED_DURING_ENTRY_BAR"
+            elif i in blocked_entry_indices:
+                for candidate in candidates:
+                    candidate["candidate_status"] = "BLOCKED_EXIT_ON_ENTRY_OPEN"
+            elif i == 0 or int(time_arr[i] - time_arr[i - 1]) != BAR_MS:
+                for candidate in candidates:
+                    candidate["candidate_status"] = "BLOCKED_MISSING_PREVIOUS_4H_BAR"
+            else:
+                sig = candidates[0]
+                for duplicate in candidates[1:]:
+                    duplicate["candidate_status"] = "BLOCKED_DUPLICATE_ENTRY_SLOT"
+                direction = sig["direction"]
+                entry = _entry_fill(direction, open_arr[i], cfg.slippage)
+                stop = float(sig["stop_price"])
+                target_value = sig.get("target_price", np.nan)
+                target = float(target_value) if target_value is not None and pd.notna(target_value) else None
+                # If the market gaps beyond the intended stop/target before entry, do not invent a fill.
+                if (direction == "LONG" and entry <= stop) or (direction == "SHORT" and entry >= stop):
+                    sig["candidate_status"] = "BLOCKED_GAP_PAST_STOP"
+                elif target is not None and ((direction == "LONG" and entry >= target) or (direction == "SHORT" and entry <= target)):
+                    sig["candidate_status"] = "BLOCKED_GAP_PAST_TARGET"
                 else:
-                    active["stop_current"] = min(active["stop_current"], active["best_price"] + 3.0 * atr_arr[i])
+                    risk_price = abs(entry - stop) / entry
+                    # Entry slippage is already reflected in `entry`; reserve one exit
+                    # slippage plus round-trip fees on top of price risk to size R conservatively.
+                    risk_fraction = risk_price + cfg.slippage + _round_trip_fee_rate(cfg)
+                    if risk_fraction <= 0 or risk_fraction > 0.20:
+                        sig["candidate_status"] = "BLOCKED_RISK_DISTANCE_OVER_20PCT"
+                    else:
+                        sig["candidate_status"] = "ENTERED"
+                        active = {
+                            **sig, "entry_i": i, "entry_fill": entry, "entry_raw": open_arr[i],
+                            "stop_initial": stop, "stop_current": stop, "target": target,
+                            "risk_fraction": risk_fraction, "last_i": i,
+                            "best_price": high_arr[i] if direction == "LONG" else low_arr[i],
+                            "mfe_raw": max(0.0, high_arr[i] - entry if direction == "LONG" else entry - low_arr[i]),
+                            "mae_raw": min(0.0, low_arr[i] - entry if direction == "LONG" else entry - high_arr[i]),
+                        }
+                        # The entry candle is part of the trade. Resolve same-candle stop/target
+                        # conservatively (stop first), then trail only for subsequent candles.
+                        stop_hit_entry = (low_arr[i] <= stop) if direction == "LONG" else (high_arr[i] >= stop)
+                        target_hit_entry = (target is not None and
+                                            ((high_arr[i] >= target) if direction == "LONG" else (low_arr[i] <= target)))
+                        if stop_hit_entry:
+                            raw_exit = min(stop, open_arr[i]) if direction == "LONG" else max(stop, open_arr[i])
+                            trades.append(finish_directional(active, i, raw_exit, "STOP_ENTRY_BAR", time_arr, cfg))
+                            active = None
+                        elif target_hit_entry:
+                            raw_exit = max(target, open_arr[i]) if direction == "LONG" else min(target, open_arr[i])
+                            trades.append(finish_directional(active, i, raw_exit, "TARGET_ENTRY_BAR", time_arr, cfg))
+                            active = None
+                        elif active["strategy"] == STRATEGIES[0] and np.isfinite(atr_arr[i]) and atr_arr[i] > 0:
+                            if direction == "LONG":
+                                active["stop_current"] = max(active["stop_current"], active["best_price"] - 3.0 * atr_arr[i])
+                            else:
+                                active["stop_current"] = min(active["stop_current"], active["best_price"] + 3.0 * atr_arr[i])
+        # Once the final candidate has been evaluated and its position is flat, later
+        # bars cannot affect this replay. This especially accelerates one-signal paths.
+        if active is None and i >= last_candidate_i:
+            break
+    for pending_sig in signals:
+        if pending_sig.get("candidate_status") == "PENDING_REPLAY":
+            pending_sig["candidate_status"] = "BLOCKED_NO_EXECUTABLE_NEXT_BAR"
     if active is not None and len(df):
         pending = active.get("pending_exit_reason")
         reason = f"OPEN_AT_END_{pending}_PENDING" if pending else "OPEN_AT_END"
@@ -1427,6 +1486,11 @@ def load_symbols(path: Path | None, inline: str | None) -> list[str]:
 
 
 def run_research(args: argparse.Namespace) -> int:
+    portfolio_initial_equity = float(getattr(args, "portfolio_initial_equity", 10_000.0))
+    portfolio_risk_per_trade = float(getattr(args, "portfolio_risk_per_trade", 0.005))
+    portfolio_max_positions = int(getattr(args, "portfolio_max_positions", 4))
+    portfolio_max_gross_exposure = float(getattr(args, "portfolio_max_gross_exposure", 1.0))
+    portfolio_max_total_risk = float(getattr(args, "portfolio_max_total_risk", 0.02))
     cfg = Config(days=args.days, warmup_days=args.warmup_days, fee_rate=args.fee_rate,
                  slippage=args.slippage, min_coverage=args.min_coverage,
                  min_oi_coverage=args.min_oi_coverage, min_funding_events=args.min_funding_events,
@@ -1501,8 +1565,8 @@ def run_research(args: argparse.Namespace) -> int:
         if len(in_test) == 0 or not np.isfinite(in_test.iloc[0]["daily_ema200"]):
             eligible[symbol]["a_d_price_eligible"] = False
 
-    signals_by_strategy: dict[str, list[dict[str, Any]]] = {name: [] for name in STRATEGIES}
-    trades_by_strategy: dict[str, list[dict[str, Any]]] = {name: [] for name in STRATEGIES}
+    signals_by_strategy: dict[str, list[dict[str, Any]]] = {name: [] for name in ALL_RESEARCH_STRATEGIES}
+    trades_by_strategy: dict[str, list[dict[str, Any]]] = {name: [] for name in ALL_RESEARCH_STRATEGIES}
     all_signals: list[dict[str, Any]] = []
 
     # A: Trend breakout. B: OI/funding squeeze. E: range mean reversion.
@@ -1517,9 +1581,18 @@ def run_research(args: argparse.Namespace) -> int:
 
     # D: cross-sectional relative strength requires a sufficiently broad same-time universe.
     eligible_rs = {s: f for s, f in frames.items() if eligible.get(s, {}).get("a_d_price_eligible")}
+    d_rank_maps: dict[str, dict[int, float]] = {}
     if len(eligible_rs) >= cfg.min_cross_section:
         signals_by_strategy[STRATEGIES[3]] = relative_strength_signals(
             eligible_rs, test_start, test_end, cfg.min_cross_section)
+        signals_by_strategy[D_DAILY_STRATEGY] = daily_rebalance_relative_strength_signals(
+            signals_by_strategy[STRATEGIES[3]], eligible_rs)
+        # Compute the full cross-section only once; both D cadences share the same exit ranks.
+        rank_frame = _relative_strength_ranks(eligible_rs)
+        d_rank_maps = {
+            symbol: {int(ts): float(value) for ts, value in rank_frame[symbol].dropna().items()}
+            for symbol in rank_frame.columns
+        }
 
     # C: cash-and-carry only when both spot and futures price histories and funding exist.
     for symbol, frame in frames.items():
@@ -1531,7 +1604,7 @@ def run_research(args: argparse.Namespace) -> int:
             all_signals.extend(carry_signal_log)
 
     # Replay independent directional engines; one active trade per strategy/symbol.
-    for strategy in [STRATEGIES[0], STRATEGIES[1], STRATEGIES[3], STRATEGIES[4]]:
+    for strategy in [STRATEGIES[0], STRATEGIES[1], STRATEGIES[3], STRATEGIES[4], D_DAILY_STRATEGY]:
         bucket: dict[str, list[dict[str, Any]]] = {}
         for sig in signals_by_strategy[strategy]:
             bucket.setdefault(sig["symbol"], []).append(sig)
@@ -1541,10 +1614,10 @@ def run_research(args: argparse.Namespace) -> int:
             frame = frames[symbol]
             # D exits when the cross-sectional rank falls out of the selected tail.
             # Keep the rank lookup outside each signal row to avoid huge/duplicated CSV cells.
-            score_map = build_rank_map(eligible_rs, symbol) if strategy == STRATEGIES[3] else None
+            score_map = d_rank_maps.get(symbol) if strategy in {STRATEGIES[3], D_DAILY_STRATEGY} else None
             trades_by_strategy[strategy].extend(simulate_directional(symbol, frame, sigs, cfg, score_map))
 
-    trades = [r for s in STRATEGIES for r in trades_by_strategy[s]]
+    trades = [r for s in ALL_RESEARCH_STRATEGIES for r in trades_by_strategy[s]]
     signals_df = pd.DataFrame(all_signals)
     trades_df = pd.DataFrame(trades)
     coverage_df = pd.DataFrame(coverage)
@@ -1553,12 +1626,20 @@ def run_research(args: argparse.Namespace) -> int:
             (str(row.get("symbol")), str(row.get("strategy")), str(row.get("signal_time")))
             for row in trades if row.get("signal_time") is not None
         }
-        signals_df["candidate_status"] = [
-            "ENTERED" if (str(row.get("symbol")), str(row.get("strategy")), str(row.get("signal_time"))) in trade_signal_keys
-            else "NOT_ENTERED_OR_BLOCKED"
-            for row in signals_df.to_dict(orient="records")
-        ]
-    summaries = [strategy_metrics(trades_df, s) for s in STRATEGIES]
+        resolved = []
+        for row in signals_df.to_dict(orient="records"):
+            status = row.get("candidate_status")
+            if status in (None, "", "PENDING_REPLAY", "nan"):
+                key = (str(row.get("symbol")), str(row.get("strategy")), str(row.get("signal_time")))
+                if key in trade_signal_keys:
+                    status = "ENTERED"
+                elif row.get("entry_time") is None or pd.isna(row.get("entry_time")):
+                    status = "BLOCKED_NO_EXECUTABLE_NEXT_BAR"
+                else:
+                    status = "NOT_ENTERED_OR_BLOCKED_BY_CARRY_REPLAY"
+            resolved.append(str(status))
+        signals_df["candidate_status"] = resolved
+    summaries = [strategy_metrics(trades_df, s) for s in ALL_RESEARCH_STRATEGIES]
     signal_counts = signals_df.groupby("strategy").size().to_dict() if len(signals_df) else {}
     entered_counts = (signals_df[signals_df.get("candidate_status", pd.Series(dtype=str)) == "ENTERED"]
                       .groupby("strategy").size().to_dict()) if len(signals_df) else {}
@@ -1572,6 +1653,7 @@ def run_research(args: argparse.Namespace) -> int:
         STRATEGIES[2]: ("TESTED" if any_c else "NOT_TESTED_INSUFFICIENT_SPOT_FUNDING_OR_FAIR_PRICE"),
         STRATEGIES[3]: ("TESTED" if d_testable else "NOT_TESTED_INSUFFICIENT_CROSS_SECTION"),
         STRATEGIES[4]: ("TESTED" if any_e else "NOT_TESTED_INSUFFICIENT_PRICE_HISTORY"),
+        D_DAILY_STRATEGY: ("TESTED" if d_testable else "NOT_TESTED_INSUFFICIENT_CROSS_SECTION"),
     }
     for row in summaries:
         strategy = row["strategy"]
@@ -1584,6 +1666,7 @@ def run_research(args: argparse.Namespace) -> int:
             STRATEGIES[2]: "Spot، Funding و Fair Price پوشش کافی دارند" if research_status[strategy] == "TESTED" else "پوشش همزمان Spot/Funding/Fair Price برای این بسته کافی نیست",
             STRATEGIES[3]: f"حداقل {cfg.min_cross_section} نماد همزمان واجد شرایط" if research_status[strategy] == "TESTED" else f"کمتر از {cfg.min_cross_section} نماد همزمان واجد شرایط",
             STRATEGIES[4]: "قیمت کافی" if research_status[strategy] == "TESTED" else "کندل قیمت کافی نیست",
+            D_DAILY_STRATEGY: "همان رتبه و آستانه D پایه؛ فقط یک ارزیابی در پایان هر روز UTC" if research_status[strategy] == "TESTED" else f"کمتر از {cfg.min_cross_section} نماد همزمان واجد شرایط",
         }[strategy]
         row["signals_generated"] = generated if research_status[strategy] == "TESTED" else np.nan
         row["signals_entered"] = entered if research_status[strategy] == "TESTED" else np.nan
@@ -1629,9 +1712,23 @@ def run_research(args: argparse.Namespace) -> int:
     summary_df.to_csv(cfg.out_dir / "strategy_summary.csv", index=False)
     pd.DataFrame(errors, columns=["symbol", "dataset", "error"]).to_csv(cfg.out_dir / "data_errors.csv", index=False)
 
+    # Second-stage D audit: outlier concentration, time split, weekly block bootstrap,
+    # explicit UTC-daily cadence variant, and a risk-sized capacity-constrained portfolio.
+    d_outputs = build_d_validation_outputs(
+        trades_df=trades_df, signals_df=signals_df, test_start_ms=test_start, test_end_ms=test_end,
+        initial_equity=portfolio_initial_equity,
+        risk_per_trade=portfolio_risk_per_trade,
+        max_positions=portfolio_max_positions,
+        max_gross_exposure=portfolio_max_gross_exposure,
+        max_total_risk=portfolio_max_total_risk,
+        all_frames=frames, rank_maps=d_rank_maps, cfg=cfg,
+    )
+    for filename, frame in d_outputs.items():
+        frame.to_csv(cfg.out_dir / filename, index=False)
+
     # Cost stress test multiplies the observed total friction (fee + adverse slippage).
     sens_rows = []
-    for strategy in STRATEGIES:
+    for strategy in ALL_RESEARCH_STRATEGIES:
         part = closed_trades_df[closed_trades_df["strategy"] == strategy]
         for multiplier in (0.5, 1.0, 1.5, 2.0):
             if part.empty:
@@ -1700,6 +1797,20 @@ def run_research(args: argparse.Namespace) -> int:
         "test_end_utc": pd.Timestamp(test_end, unit="ms", tz="UTC").isoformat(),
         "fetch_start_utc": pd.Timestamp(fetch_start, unit="ms", tz="UTC").isoformat(),
         "days": cfg.days, "warmup_days": cfg.warmup_days, "symbols_requested": symbols,
+        "d_validation": {
+            "baseline_strategy": STRATEGIES[3],
+            "cadence_variant": D_DAILY_STRATEGY,
+            "daily_decision_rule": "completed 4h candle close at 00:00 UTC only; entry at next 4h open",
+            "chronological_split": "first 60 percent development / final 40 percent holdout; continuous replay plus per-symbol position reset sensitivity; no parameter fitting",
+            "portfolio_candidate_replay": "each D candidate path is simulated independently, then capacity and one-position-per-symbol constraints are applied in chronological order",
+            "portfolio_assumptions": {
+                "initial_equity_usd": portfolio_initial_equity,
+                "risk_per_trade_pct": portfolio_risk_per_trade * 100,
+                "max_open_positions": portfolio_max_positions,
+                "max_gross_exposure_x": portfolio_max_gross_exposure,
+                "max_total_open_risk_pct": portfolio_max_total_risk * 100,
+            },
+        },
         "symbols_with_price_data": list(prices), "fee_rate_per_side": cfg.fee_rate,
         "slippage_per_fill": cfg.slippage,
         "directional_round_trip_fee_pct": _round_trip_fee_rate(cfg) * 100,
@@ -1728,7 +1839,8 @@ def run_research(args: argparse.Namespace) -> int:
             "Cash-and-carry basis widening is checked on synchronized 4h closing spreads; intrabar spread extremes are not reconstructed. Carry eligibility requires Fair Price coverage above the configured threshold.",
             "The symbol universe is a current fixed list and has survivorship/listing bias; symbols with insufficient history are marked in coverage and excluded from affected engines.",
             "Fees and slippage are configurable assumptions, not measured historical execution costs.",
-            "Portfolio results are reported as independent trade outcomes and non-compounded sums; simultaneous positions are not compounded into one fully constrained account equity curve.",
+            "The five-strategy summary keeps sequential per-symbol trade outcomes for cross-strategy comparability. The D portfolio audit re-simulates every D candidate independently, then applies one-position-per-symbol, max-position, risk and gross-exposure constraints chronologically; this avoids losing later candidates merely because an earlier candidate was rejected. It remains an OHLC-based simulation, not live fills or liquidation modeling.",
+            "The final-40-percent holdout is reported both as the continuous one-position-per-symbol replay and as a reset replay with positions flattened at the split; indicators and cross-sectional ranks still use only prior history for warm-up.",
             "The reported daily Sharpe diagnostic sums realized trade returns by exit date; it is not an account-level portfolio Sharpe.",
             "Five strategy families are tested with fixed stated rules; there is no multiple-testing-corrected parameter search or proof of a statistically significant future edge.",
             "A 4h OHLC bar cannot reveal the exact intra-bar path; stop is assumed to occur before target when both are touched.",
@@ -1737,11 +1849,15 @@ def run_research(args: argparse.Namespace) -> int:
             STRATEGIES[0]: "20-bar Donchian breakout, daily EMA200 regime, ADX>=18, volume>=1.25x; 2 ATR initial stop, 3 ATR Chandelier trail, 10-bar channel exit, 45-day max hold.",
             STRATEGIES[1]: "RESEARCH RULE DEFINED BUT NOT TESTED on MEXC: 20-bar liquidity sweep/reclaim or reject, 4h OI contraction <=1.5%, funding in crowded-side 15th/85th percentile, volume>=1.5x; 2R target, stop beyond sweep, 20-bar max hold. Historical OI is unavailable from this adapter.",
             STRATEGIES[2]: "Long spot + short perpetual when 3 latest funding rates are positive and projected 7-day funding exceeds 1.25x round-trip cost; exit on 0.75pp basis widening, two negative settlements or 7-day max hold.",
-            STRATEGIES[3]: "Cross-sectional 7d/30d relative momentum vs BTC; top/bottom 20% with daily EMA200 regime; exit on rank retreat to 60th/40th percentile or 30-day max hold; 2.5 ATR stop.",
+            STRATEGIES[3]: "Cross-sectional 7d/30d relative momentum vs BTC; top/bottom 20% with daily EMA200 regime; signal evaluated on every completed 4h bar; exit on rank retreat to 60th/40th percentile or 30-day max hold; 2.5 ATR stop.",
+            D_DAILY_STRATEGY: "Same D score, thresholds, daily EMA200 regime, 2.5 ATR stop and rank-based exit as D_RELATIVE_STRENGTH; only generate decisions at completed UTC daily closes (one cross-sectional evaluation per day). Cadence robustness variant; no threshold tuning.",
             STRATEGIES[4]: "ADX<18, Bollinger 20/2 rejection back inside band, RSI<=40/ >=60; target 20-bar mean, stop beyond rejection candle / 1 ATR, 4-day max hold.",
         },
     }
     (cfg.out_dir / "run_meta.json").write_text(json.dumps(run_meta, ensure_ascii=False, indent=2), encoding="utf-8")
+    (cfg.out_dir / "D_VALIDATION_REPORT_FA.md").write_text(
+        build_d_audit_report(d_outputs, run_meta), encoding="utf-8"
+    )
     report = build_report(summary_df, coverage_df, errors, run_meta)
     (cfg.out_dir / "REPORT_FA.md").write_text(report, encoding="utf-8")
     print(report, flush=True)
@@ -1756,6 +1872,806 @@ def build_rank_map(frames: dict[str, pd.DataFrame], symbol: str) -> dict[int, fl
     if ranks.empty or symbol not in ranks.columns:
         return {}
     return {int(ts): float(value) for ts, value in ranks[symbol].dropna().items()}
+
+
+def _closed_trade_rows(trades: pd.DataFrame, strategy: str) -> pd.DataFrame:
+    if trades.empty or "strategy" not in trades:
+        return pd.DataFrame()
+    part = trades[trades["strategy"].astype(str) == strategy].copy()
+    if part.empty:
+        return part
+    if "exit_reason" in part:
+        part = part[~part["exit_reason"].astype(str).str.startswith("OPEN_AT_END")].copy()
+    part["entry_dt"] = pd.to_datetime(part.get("entry_time"), utc=True, errors="coerce")
+    part["exit_dt"] = pd.to_datetime(part.get("exit_time"), utc=True, errors="coerce")
+    part["net_return_pct"] = pd.to_numeric(part.get("net_return_pct"), errors="coerce")
+    part["r_multiple"] = pd.to_numeric(part.get("r_multiple"), errors="coerce")
+    return part.dropna(subset=["entry_dt", "net_return_pct"]).sort_values(["entry_dt", "symbol"]).reset_index(drop=True)
+
+
+def _build_independent_d_trade_paths(
+    signals_df: pd.DataFrame, all_frames: dict[str, pd.DataFrame],
+    rank_maps: dict[str, dict[int, float]], cfg: Config,
+) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Simulate each D signal independently to create complete portfolio candidates.
+
+    This is intentionally separate from the per-symbol one-position baseline replay:
+    a signal blocked by an earlier *rejected* portfolio candidate must remain eligible
+    for a later portfolio entry. The portfolio layer then applies the real one-position-
+    per-symbol and account capacity constraints in chronological order.
+    """
+    trade_paths: list[dict[str, Any]] = []
+    status_rows: list[dict[str, Any]] = []
+    if signals_df.empty or not all_frames:
+        return pd.DataFrame(), pd.DataFrame(columns=[
+            "candidate_id", "strategy", "symbol", "direction", "signal_time", "path_status"
+        ])
+
+    wanted = signals_df[signals_df["strategy"].astype(str).isin([STRATEGIES[3], D_DAILY_STRATEGY])].copy()
+    if wanted.empty:
+        return pd.DataFrame(), pd.DataFrame(columns=[
+            "candidate_id", "strategy", "symbol", "direction", "signal_time", "path_status"
+        ])
+    wanted["_sort_time"] = pd.to_datetime(wanted["signal_time"], utc=True, errors="coerce")
+    wanted = wanted.sort_values(["_sort_time", "symbol", "strategy"], kind="stable")
+
+    for _, row in wanted.iterrows():
+        sig = row.drop(labels=["_sort_time"], errors="ignore").to_dict()
+        symbol = str(sig.get("symbol", ""))
+        strategy = str(sig.get("strategy", ""))
+        signal_time = str(sig.get("signal_time", ""))
+        candidate_id = f"{strategy}|{symbol}|{signal_time}"
+        frame = all_frames.get(symbol)
+        path_status = "BLOCKED_NO_PRICE_FRAME"
+        if frame is not None and len(frame):
+            sig["candidate_status"] = "PENDING_REPLAY"
+            candidate_paths = simulate_directional(
+                symbol, frame, [sig], cfg, rank_maps.get(symbol)
+            )
+            path_status = str(sig.get("candidate_status", "BLOCKED_UNKNOWN"))
+            if candidate_paths:
+                path = candidate_paths[0]
+                path["candidate_id"] = candidate_id
+                path["independent_path_status"] = path_status
+                trade_paths.append(path)
+        status_rows.append({
+            "candidate_id": candidate_id, "strategy": strategy, "symbol": symbol,
+            "direction": str(sig.get("direction", "")), "signal_time": signal_time,
+            "path_status": path_status,
+        })
+    return pd.DataFrame(trade_paths), pd.DataFrame(status_rows)
+
+
+def _build_holdout_reset_d_trades(
+    signals_df: pd.DataFrame, all_frames: dict[str, pd.DataFrame],
+    rank_maps: dict[str, dict[int, float]], cfg: Config, cutoff_ms: int,
+) -> pd.DataFrame:
+    """Replay the final holdout from flat per-symbol state using only holdout signals.
+
+    Indicators/ranks retain their historical warm-up, but no development-period
+    position is carried across the split. This provides a clean reset sensitivity
+    beside the continuous full-period replay.
+    """
+    if signals_df.empty or not all_frames:
+        return pd.DataFrame()
+    wanted = signals_df[signals_df["strategy"].astype(str).isin([STRATEGIES[3], D_DAILY_STRATEGY])].copy()
+    if wanted.empty:
+        return pd.DataFrame()
+    signal_dt = pd.to_datetime(wanted["signal_time"], utc=True, errors="coerce")
+    wanted = wanted[signal_dt.astype("int64") // 1_000_000 >= int(cutoff_ms)].copy()
+    if wanted.empty:
+        return pd.DataFrame()
+
+    reset_trades: list[dict[str, Any]] = []
+    for (strategy, symbol), group in wanted.groupby(["strategy", "symbol"], sort=True):
+        frame = all_frames.get(str(symbol))
+        if frame is None or frame.empty:
+            continue
+        fresh_signals = []
+        for sig in group.to_dict(orient="records"):
+            sig["candidate_status"] = "PENDING_REPLAY"
+            fresh_signals.append(sig)
+        fresh_signals.sort(key=lambda x: int(x.get("entry_i", 0)))
+        reset_trades.extend(simulate_directional(
+            str(symbol), frame, fresh_signals, cfg, rank_maps.get(str(symbol))
+        ))
+    return pd.DataFrame(reset_trades)
+
+
+def _basic_trade_stats(frame: pd.DataFrame) -> dict[str, Any]:
+    if frame.empty:
+        return {
+            "trades": 0, "wins": 0, "win_rate_pct": np.nan,
+            "avg_net_return_pct": np.nan, "median_net_return_pct": np.nan,
+            "sum_net_return_pct_noncompounded": 0.0, "profit_factor": np.nan,
+            "avg_r": np.nan, "sum_r": 0.0, "best_trade_pct": np.nan,
+            "worst_trade_pct": np.nan,
+        }
+    ret = pd.to_numeric(frame["net_return_pct"], errors="coerce").dropna()
+    r = pd.to_numeric(frame.get("r_multiple", pd.Series(dtype=float)), errors="coerce").dropna()
+    wins = ret[ret > 0]
+    losses = ret[ret < 0]
+    pf = float(wins.sum() / (-losses.sum())) if len(losses) and -losses.sum() > 0 else (float("inf") if len(wins) else np.nan)
+    return {
+        "trades": int(len(ret)), "wins": int((ret > 0).sum()),
+        "win_rate_pct": float((ret > 0).mean() * 100.0),
+        "avg_net_return_pct": float(ret.mean()),
+        "median_net_return_pct": float(ret.median()),
+        "sum_net_return_pct_noncompounded": float(ret.sum()),
+        "profit_factor": pf,
+        "avg_r": float(r.mean()) if len(r) else np.nan,
+        "sum_r": float(r.sum()) if len(r) else np.nan,
+        "best_trade_pct": float(ret.max()), "worst_trade_pct": float(ret.min()),
+    }
+
+
+def _weekly_block_bootstrap_mean_r(
+    frame: pd.DataFrame, test_start_ms: int, test_end_ms: int,
+    seed: int = 4107, reps: int = 2000, block_weeks: int = 4,
+) -> tuple[float, float, float]:
+    """CI for mean *weekly sum of R*, with contiguous 4-week blocks and zero-trade weeks.
+
+    This is deliberately not a trade-independent bootstrap. Weeks include all symbols,
+    so contemporaneous cross-sectional trades remain in the same time bucket.
+    """
+    span = max(1, int(test_end_ms) - int(test_start_ms))
+    n_weeks = max(1, int(math.ceil(span / (7 * DAY_MS))))
+    weekly = np.zeros(n_weeks, dtype=float)
+    if not frame.empty:
+        entry_ms = pd.to_datetime(frame["entry_dt"], utc=True).astype("int64").to_numpy() // 1_000_000
+        rs = pd.to_numeric(frame["r_multiple"], errors="coerce").to_numpy(float)
+        idx = ((entry_ms - int(test_start_ms)) // (7 * DAY_MS)).astype(int)
+        for w, value in zip(idx, rs):
+            if 0 <= w < n_weeks and np.isfinite(value):
+                weekly[w] += value
+    observed = float(np.mean(weekly))
+    if reps <= 0 or n_weeks < max(8, block_weeks * 2):
+        return observed, np.nan, np.nan
+    rng = np.random.default_rng(seed)
+    means = np.empty(reps, dtype=float)
+    block = min(max(1, block_weeks), n_weeks)
+    for j in range(reps):
+        sample: list[float] = []
+        while len(sample) < n_weeks:
+            start = int(rng.integers(0, n_weeks))
+            sample.extend(weekly[(start + np.arange(block)) % n_weeks].tolist())
+        means[j] = float(np.mean(sample[:n_weeks]))
+    return observed, float(np.quantile(means, 0.025)), float(np.quantile(means, 0.975))
+
+
+def _portfolio_replay_d(
+    trades: pd.DataFrame, strategy: str, scope: str,
+    initial_equity: float, risk_per_trade: float,
+    max_positions: int, max_gross_exposure: float, max_total_risk: float,
+    test_end_ms: int,
+) -> tuple[dict[str, Any], list[dict[str, Any]], list[dict[str, Any]]]:
+    """Risk-sized portfolio replay over independently simulated D signal paths.
+
+    The portfolio applies symbol, position-count, stop-risk and gross-notional caps
+    in chronological order and compounds realized PnL. It does not claim tick-by-tick
+    equity or liquidation data.
+    """
+    if trades.empty or "strategy" not in trades:
+        part = pd.DataFrame()
+    else:
+        part = trades[trades["strategy"].astype(str) == strategy].copy()
+    if not part.empty and "exit_reason" in part:
+        part = part[part["direction"].isin(["LONG", "SHORT"])].copy()
+        if scope == "LONG_ONLY":
+            part = part[part["direction"] == "LONG"].copy()
+        elif scope == "SHORT_ONLY":
+            part = part[part["direction"] == "SHORT"].copy()
+    if len(part):
+        part["entry_dt"] = pd.to_datetime(part["entry_time"], utc=True, errors="coerce")
+        part["exit_dt"] = pd.to_datetime(part["exit_time"], utc=True, errors="coerce")
+        part["rank_pct_num"] = pd.to_numeric(part.get("rank_pct", np.nan), errors="coerce")
+        part["net_return_num"] = pd.to_numeric(part.get("net_return_pct", np.nan), errors="coerce")
+        part["risk_fraction_num"] = pd.to_numeric(part.get("risk_fraction", np.nan), errors="coerce")
+        part["is_open_at_end"] = part["exit_reason"].astype(str).str.startswith("OPEN_AT_END")
+        part["selection_strength"] = np.where(
+            part["direction"].astype(str).eq("SHORT"), 1.0 - part["rank_pct_num"], part["rank_pct_num"]
+        )
+        part["selection_strength"] = part["selection_strength"].fillna(0.5)
+        part = part.dropna(subset=["entry_dt", "exit_dt", "net_return_num", "risk_fraction_num"])
+        part = part.sort_values(["entry_dt", "selection_strength", "symbol"], ascending=[True, False, True])
+    equity = float(initial_equity)
+    open_positions: list[dict[str, Any]] = []
+    portfolio_trades: list[dict[str, Any]] = []
+    equity_events: list[dict[str, Any]] = [{
+        "strategy": strategy, "scope": scope, "time": None,
+        "event": "START", "equity_realized_usd": equity,
+        "unrealized_pnl_usd": 0.0, "equity_marked_usd": equity,
+    }]
+    peak_positions = 0
+    max_gross_pct = 0.0
+    max_open_risk_pct = 0.0
+    max_drawdown_pct = 0.0
+    equity_peak = equity
+    same_open_reentry_blocks: set[tuple[str, int]] = set()
+
+    def close_due(now: pd.Timestamp) -> None:
+        nonlocal equity, open_positions, equity_peak, max_drawdown_pct, max_gross_pct, max_open_risk_pct
+        due = [p for p in open_positions if (not p["is_open_at_end"]) and p["exit_dt"] <= now]
+        if not due:
+            return
+        due_ids = {p["portfolio_id"] for p in due}
+        for pos in sorted(due, key=lambda x: (x["exit_dt"], x["symbol"])):
+            pnl = pos["notional_usd"] * pos["net_return_pct"] / 100.0
+            before = equity
+            equity += pnl
+            pos["portfolio_status"] = "CLOSED"
+            pos["pnl_usd"] = pnl
+            pos["equity_before_exit_usd"] = before
+            pos["equity_after_exit_usd"] = equity
+            portfolio_trades.append(pos)
+            # The base directional engine deliberately does not re-enter at the same
+            # next-open used to execute a close-based exit or a data-gap flatten.
+            if str(pos.get("exit_reason", "")).endswith("_NEXT_OPEN") or str(pos.get("exit_reason", "")) == "DATA_GAP_FLATTENED":
+                same_open_reentry_blocks.add((str(pos["symbol"]), int(pos["exit_dt"].value // 1_000_000)))
+            equity_peak = max(equity_peak, equity)
+            dd = (equity_peak - equity) / equity_peak * 100.0 if equity_peak > 0 else np.nan
+            if np.isfinite(dd):
+                max_drawdown_pct = max(max_drawdown_pct, float(dd))
+            equity_events.append({
+                "strategy": strategy, "scope": scope,
+                "time": pos["exit_dt"].isoformat(), "event": "CLOSE",
+                "symbol": pos["symbol"], "direction": pos["direction"],
+                "equity_realized_usd": equity, "unrealized_pnl_usd": np.nan,
+                "equity_marked_usd": np.nan, "pnl_usd": pnl,
+            })
+        open_positions = [p for p in open_positions if p["portfolio_id"] not in due_ids]
+        # Realized PnL changes equity while surviving notionals/stop-risk remain fixed.
+        # Measure exposure again after exits so a drawdown cannot hide a cap breach.
+        if equity > 0:
+            live_notional = sum(x["notional_usd"] for x in open_positions)
+            live_risk = sum(x["risk_usd"] for x in open_positions)
+            max_gross_pct = max(max_gross_pct, live_notional / equity * 100.0)
+            max_open_risk_pct = max(max_open_risk_pct, live_risk / equity * 100.0)
+
+    for ordinal, (_, row) in enumerate(part.iterrows(), start=1):
+        entry_dt = row["entry_dt"]
+        close_due(entry_dt)  # exits at the same timestamp are freed before new entries
+        base = {
+            "strategy": strategy, "scope": scope, "portfolio_id": ordinal,
+            "candidate_id": row.get("candidate_id"),
+            "independent_path_status": row.get("independent_path_status", "PRECOMPUTED_TRADE_PATH"),
+            "symbol": str(row["symbol"]), "direction": str(row["direction"]),
+            "signal_time": row.get("signal_time"), "entry_time": row.get("entry_time"),
+            "exit_time": row.get("exit_time"), "exit_reason": str(row.get("exit_reason", "")),
+            "rank_pct": row.get("rank_pct", np.nan),
+            "selection_strength": float(row["selection_strength"]),
+            "net_return_pct": float(row["net_return_num"]),
+            "risk_fraction": float(row["risk_fraction_num"]),
+            "is_open_at_end": bool(row["is_open_at_end"]),
+            "equity_at_entry_usd": equity,
+        }
+        reason = None
+        entry_ms = int(entry_dt.value // 1_000_000)
+        if (base["symbol"], entry_ms) in same_open_reentry_blocks:
+            reason = "REJECTED_SAME_OPEN_REENTRY_AFTER_EXIT"
+        elif any(x["symbol"] == base["symbol"] for x in open_positions):
+            reason = "REJECTED_SYMBOL_ALREADY_OPEN"
+        elif len(open_positions) >= max_positions:
+            reason = "REJECTED_MAX_OPEN_POSITIONS"
+        available_gross = max(0.0, equity * max_gross_exposure - sum(x["notional_usd"] for x in open_positions))
+        available_risk = max(0.0, equity * max_total_risk - sum(x["risk_usd"] for x in open_positions))
+        if reason is None and available_gross <= 0:
+            reason = "REJECTED_GROSS_EXPOSURE_CAP"
+        if reason is None and available_risk <= 0:
+            reason = "REJECTED_TOTAL_RISK_CAP"
+        if reason is None and (not np.isfinite(base["risk_fraction"]) or base["risk_fraction"] <= 0):
+            reason = "REJECTED_INVALID_STOP_RISK"
+        if reason is not None:
+            portfolio_trades.append({**base, "portfolio_status": reason, "notional_usd": 0.0,
+                                     "risk_usd": 0.0, "pnl_usd": 0.0,
+                                     "equity_after_exit_usd": np.nan})
+            continue
+        risk_budget_usd = min(equity * risk_per_trade, available_risk)
+        notional_usd = min(risk_budget_usd / base["risk_fraction"], available_gross)
+        if notional_usd <= 1e-12:
+            portfolio_trades.append({**base, "portfolio_status": "REJECTED_NO_AVAILABLE_CAPACITY",
+                                     "notional_usd": 0.0, "risk_usd": 0.0, "pnl_usd": 0.0,
+                                     "equity_after_exit_usd": np.nan})
+            continue
+        risk_usd = notional_usd * base["risk_fraction"]
+        pos = {
+            **base, "portfolio_status": "ACCEPTED",
+            "notional_usd": float(notional_usd), "risk_usd": float(risk_usd),
+            "notional_pct_of_equity": float(notional_usd / equity * 100.0) if equity else np.nan,
+            "risk_pct_of_equity": float(risk_usd / equity * 100.0) if equity else np.nan,
+            "pnl_usd": np.nan, "equity_after_exit_usd": np.nan,
+            "exit_dt": row["exit_dt"],
+        }
+        open_positions.append(pos)
+        peak_positions = max(peak_positions, len(open_positions))
+        gross_pct = sum(x["notional_usd"] for x in open_positions) / equity * 100.0 if equity else 0.0
+        risk_pct = sum(x["risk_usd"] for x in open_positions) / equity * 100.0 if equity else 0.0
+        max_gross_pct = max(max_gross_pct, gross_pct)
+        max_open_risk_pct = max(max_open_risk_pct, risk_pct)
+        equity_events.append({
+            "strategy": strategy, "scope": scope, "time": row.get("entry_time"),
+            "event": "ENTRY", "symbol": str(row["symbol"]), "direction": str(row["direction"]),
+            "equity_realized_usd": equity, "unrealized_pnl_usd": np.nan,
+            "equity_marked_usd": np.nan, "pnl_usd": np.nan,
+        })
+
+    # Close any remaining historical exits after the final entry has been processed.
+    close_due(pd.Timestamp(test_end_ms, unit="ms", tz="UTC"))
+    open_unrealized = 0.0
+    for pos in open_positions:
+        estimated_pnl = pos["notional_usd"] * pos["net_return_pct"] / 100.0
+        open_unrealized += estimated_pnl
+        pos["portfolio_status"] = "OPEN_AT_END_MARKED"
+        pos["pnl_usd"] = estimated_pnl
+        pos["equity_after_exit_usd"] = np.nan
+        portfolio_trades.append(pos)
+    final_equity = equity + open_unrealized
+    if equity > 0:
+        max_gross_pct = max(max_gross_pct, sum(x["notional_usd"] for x in open_positions) / equity * 100.0)
+        max_open_risk_pct = max(max_open_risk_pct, sum(x["risk_usd"] for x in open_positions) / equity * 100.0)
+    equity_peak = max(equity_peak, final_equity)
+    if equity_peak > 0:
+        max_drawdown_pct = max(max_drawdown_pct, (equity_peak - final_equity) / equity_peak * 100.0)
+    equity_events.append({
+        "strategy": strategy, "scope": scope,
+        "time": pd.Timestamp(test_end_ms, unit="ms", tz="UTC").isoformat(),
+        "event": "END_MARK", "equity_realized_usd": equity,
+        "unrealized_pnl_usd": open_unrealized, "equity_marked_usd": final_equity,
+    })
+    accepted = [x for x in portfolio_trades if x.get("portfolio_status") in {"CLOSED", "OPEN_AT_END_MARKED"}]
+    closed = [x for x in portfolio_trades if x.get("portfolio_status") == "CLOSED"]
+    rejected = [x for x in portfolio_trades if str(x.get("portfolio_status", "")).startswith("REJECTED_")]
+    profits = [x["pnl_usd"] for x in closed if x.get("pnl_usd", 0) > 0]
+    losses = [-x["pnl_usd"] for x in closed if x.get("pnl_usd", 0) < 0]
+    summary = {
+        "strategy": strategy, "scope": scope,
+        "initial_equity_usd": initial_equity, "realized_equity_end_usd": equity,
+        "open_unrealized_pnl_usd": open_unrealized, "final_equity_including_open_mtm_usd": final_equity,
+        "final_return_pct_including_open_mtm": (final_equity / initial_equity - 1.0) * 100.0,
+        "realized_return_pct": (equity / initial_equity - 1.0) * 100.0,
+        "candidate_trades": int(len(part)), "accepted_trades": int(len(accepted)),
+        "closed_accepted_trades": int(len(closed)), "rejected_trades": int(len(rejected)),
+        "rejected_same_symbol_open": int(sum(x.get("portfolio_status") == "REJECTED_SYMBOL_ALREADY_OPEN" for x in rejected)),
+        "rejected_same_open_reentry": int(sum(x.get("portfolio_status") == "REJECTED_SAME_OPEN_REENTRY_AFTER_EXIT" for x in rejected)),
+        "open_positions_at_end": int(len(open_positions)),
+        "win_rate_closed_pct": (sum(x["pnl_usd"] > 0 for x in closed) / len(closed) * 100.0) if closed else np.nan,
+        "profit_factor_usd_closed": (sum(profits) / sum(losses)) if losses else (float("inf") if profits else np.nan),
+        "max_drawdown_realized_close_equity_pct": max_drawdown_pct,
+        "max_concurrent_positions": int(peak_positions),
+        "max_gross_exposure_pct": max_gross_pct,
+        "max_open_stop_risk_pct": max_open_risk_pct,
+        "risk_per_trade_pct": risk_per_trade * 100.0,
+        "max_total_open_risk_pct": max_total_risk * 100.0,
+        "max_gross_exposure_x": max_gross_exposure,
+    }
+    return summary, portfolio_trades, equity_events
+
+
+def build_d_validation_outputs(
+    trades_df: pd.DataFrame, signals_df: pd.DataFrame,
+    test_start_ms: int, test_end_ms: int,
+    initial_equity: float = 10_000.0, risk_per_trade: float = 0.005,
+    max_positions: int = 4, max_gross_exposure: float = 1.0,
+    max_total_risk: float = 0.02,
+    all_frames: dict[str, pd.DataFrame] | None = None,
+    rank_maps: dict[str, dict[int, float]] | None = None,
+    cfg: Config | None = None,
+) -> dict[str, pd.DataFrame]:
+    """Create the auditable second-stage outputs for both D signal cadences."""
+    validation_rows: list[dict[str, Any]] = []
+    outlier_rows: list[dict[str, Any]] = []
+    monthly_rows: list[dict[str, Any]] = []
+    portfolio_summaries: list[dict[str, Any]] = []
+    portfolio_trade_rows: list[dict[str, Any]] = []
+    portfolio_equity_rows: list[dict[str, Any]] = []
+    top_trade_rows: list[dict[str, Any]] = []
+    bootstrap_rows: list[dict[str, Any]] = []
+    candidate_rows: list[dict[str, Any]] = []
+    portfolio_candidate_diag_rows: list[dict[str, Any]] = []
+    split_cut = int(test_start_ms + 0.60 * (test_end_ms - test_start_ms))
+    split_cut_iso = pd.Timestamp(split_cut, unit="ms", tz="UTC").isoformat()
+    strategy_names = [STRATEGIES[3], D_DAILY_STRATEGY]
+    rank_maps = rank_maps or {}
+    independent_paths = pd.DataFrame()
+    independent_path_status = pd.DataFrame()
+    holdout_reset_trades = pd.DataFrame()
+    can_rebuild_paths = all_frames is not None and cfg is not None
+    if can_rebuild_paths:
+        independent_paths, independent_path_status = _build_independent_d_trade_paths(
+            signals_df, all_frames or {}, rank_maps, cfg
+        )
+        holdout_reset_trades = _build_holdout_reset_d_trades(
+            signals_df, all_frames or {}, rank_maps, cfg, split_cut
+        )
+
+    for strategy in strategy_names:
+        closed = _closed_trade_rows(trades_df, strategy)
+        if not closed.empty:
+            closed["entry_month"] = closed["entry_dt"].dt.strftime("%Y-%m")
+            for (month, direction), group in closed.groupby(["entry_month", "direction"], dropna=False):
+                monthly_rows.append({
+                    "strategy": strategy, "entry_month": str(month), "direction": str(direction),
+                    **_basic_trade_stats(group),
+                })
+        for scope in ["ALL", "LONG_ONLY", "SHORT_ONLY"]:
+            scoped = closed.copy()
+            if scope == "LONG_ONLY":
+                scoped = scoped[scoped["direction"] == "LONG"]
+            elif scope == "SHORT_ONLY":
+                scoped = scoped[scoped["direction"] == "SHORT"]
+            for period_name, start_ms, end_ms, mask in [
+                ("FULL_PERIOD", test_start_ms, test_end_ms, pd.Series(True, index=scoped.index)),
+                ("DEVELOPMENT_FIRST_60PCT", test_start_ms, split_cut,
+                 scoped["entry_dt"].astype("int64") // 1_000_000 < split_cut if not scoped.empty else pd.Series([], dtype=bool)),
+                ("HOLDOUT_FINAL_40PCT", split_cut, test_end_ms,
+                 scoped["entry_dt"].astype("int64") // 1_000_000 >= split_cut if not scoped.empty else pd.Series([], dtype=bool)),
+            ]:
+                sample = scoped.loc[mask].copy() if len(scoped) else scoped.copy()
+                stats = _basic_trade_stats(sample)
+                period_start = pd.Timestamp(start_ms, unit="ms", tz="UTC").isoformat()
+                period_end = pd.Timestamp(end_ms, unit="ms", tz="UTC").isoformat()
+                validation_rows.append({
+                    "strategy": strategy, "direction_scope": scope, "period": period_name,
+                    "period_start_utc": period_start, "period_end_utc": period_end,
+                    "holdout_cutoff_utc": split_cut_iso, **stats,
+                    "positive_entry_months": int((sample.groupby(sample["entry_dt"].dt.strftime("%Y-%m"))["net_return_pct"].sum() > 0).sum()) if len(sample) else 0,
+                    "months_with_trades": int(sample["entry_month"].nunique()) if len(sample) else 0,
+                })
+            if can_rebuild_paths:
+                reset_sample = _closed_trade_rows(holdout_reset_trades, strategy)
+                if scope == "LONG_ONLY":
+                    reset_sample = reset_sample[reset_sample["direction"] == "LONG"]
+                elif scope == "SHORT_ONLY":
+                    reset_sample = reset_sample[reset_sample["direction"] == "SHORT"]
+                reset_sample = reset_sample.copy()
+                if len(reset_sample):
+                    reset_sample["entry_month"] = reset_sample["entry_dt"].dt.strftime("%Y-%m")
+                reset_stats = _basic_trade_stats(reset_sample)
+                validation_rows.append({
+                    "strategy": strategy, "direction_scope": scope,
+                    "period": "HOLDOUT_FINAL_40PCT_RESET",
+                    "period_start_utc": pd.Timestamp(split_cut, unit="ms", tz="UTC").isoformat(),
+                    "period_end_utc": pd.Timestamp(test_end_ms, unit="ms", tz="UTC").isoformat(),
+                    "holdout_cutoff_utc": split_cut_iso, **reset_stats,
+                    "positive_entry_months": int((reset_sample.groupby("entry_month")["net_return_pct"].sum() > 0).sum()) if len(reset_sample) else 0,
+                    "months_with_trades": int(reset_sample["entry_month"].nunique()) if len(reset_sample) else 0,
+                    "open_at_end_positions": int((
+                        holdout_reset_trades[
+                            (holdout_reset_trades["strategy"].astype(str) == strategy) &
+                            (holdout_reset_trades["direction"] == ("LONG" if scope == "LONG_ONLY" else "SHORT"))
+                        ]["exit_reason"].astype(str).str.startswith("OPEN_AT_END")).sum()
+                    ) if len(holdout_reset_trades) and "exit_reason" in holdout_reset_trades else 0,
+                    "reset_per_symbol_positions_at_cutoff": True,
+                })
+            stats = _basic_trade_stats(scoped)
+            best = scoped.nlargest(3, "net_return_pct") if len(scoped) else scoped
+            worst = scoped.nsmallest(3, "net_return_pct") if len(scoped) else scoped
+            sum_total = stats["sum_net_return_pct_noncompounded"]
+            sum_ex_best3 = float(scoped.drop(best.index)["net_return_pct"].sum()) if len(scoped) else 0.0
+            ex_best3 = scoped.drop(best.index) if len(scoped) else scoped
+            ex_stats = _basic_trade_stats(ex_best3)
+            observed_weekly, ci_low, ci_high = _weekly_block_bootstrap_mean_r(scoped, test_start_ms, test_end_ms)
+            outlier_rows.append({
+                "strategy": strategy, "direction_scope": scope,
+                **stats,
+                "best_1_trade_pct": float(scoped["net_return_pct"].max()) if len(scoped) else np.nan,
+                "best_3_trades_sum_pct": float(best["net_return_pct"].sum()) if len(best) else 0.0,
+                "best_3_contribution_pct_of_simple_sum": (float(best["net_return_pct"].sum() / sum_total * 100.0) if sum_total > 0 else np.nan),
+                "simple_sum_excluding_best_3_pct": sum_ex_best3,
+                "avg_return_excluding_best_3_pct": ex_stats["avg_net_return_pct"],
+                "profit_factor_excluding_best_3": ex_stats["profit_factor"],
+                "worst_3_trades_sum_pct": float(worst["net_return_pct"].sum()) if len(worst) else 0.0,
+                "positive_entry_months": int((scoped.groupby("entry_month")["net_return_pct"].sum() > 0).sum()) if len(scoped) else 0,
+                "months_with_trades": int(scoped["entry_month"].nunique()) if len(scoped) else 0,
+                "mean_weekly_sum_r": observed_weekly,
+                "ci95_mean_weekly_sum_r_low": ci_low,
+                "ci95_mean_weekly_sum_r_high": ci_high,
+                "bootstrap_method": "4-week moving-block bootstrap over calendar-week sums of R; zero-trade weeks retained",
+            })
+            bootstrap_rows.append({
+                "strategy": strategy, "direction_scope": scope,
+                "mean_weekly_sum_r": observed_weekly,
+                "ci95_low": ci_low, "ci95_high": ci_high,
+                "block_weeks": 4, "bootstrap_reps": 2000,
+                "zero_trade_weeks_included": True,
+            })
+            for tag, sample in [("TOP_10", scoped.nlargest(10, "net_return_pct")),
+                                ("BOTTOM_10", scoped.nsmallest(10, "net_return_pct"))]:
+                for rank, (_, tr) in enumerate(sample.iterrows(), start=1):
+                    top_trade_rows.append({
+                        "strategy": strategy, "direction_scope": scope, "selection": tag,
+                        "rank_within_selection": rank, "symbol": tr.get("symbol"),
+                        "direction": tr.get("direction"), "entry_time": tr.get("entry_time"),
+                        "exit_time": tr.get("exit_time"), "net_return_pct": tr.get("net_return_pct"),
+                        "r_multiple": tr.get("r_multiple"), "bars_held": tr.get("bars_held"),
+                        "exit_reason": tr.get("exit_reason"), "rank_pct": tr.get("rank_pct"),
+                    })
+        else:
+            for scope in ["ALL", "LONG_ONLY", "SHORT_ONLY"]:
+                empty_stats = _basic_trade_stats(pd.DataFrame())
+                for period_name, start_ms, end_ms in [
+                    ("FULL_PERIOD", test_start_ms, test_end_ms),
+                    ("DEVELOPMENT_FIRST_60PCT", test_start_ms, split_cut),
+                    ("HOLDOUT_FINAL_40PCT", split_cut, test_end_ms),
+                ]:
+                    validation_rows.append({
+                        "strategy": strategy, "direction_scope": scope, "period": period_name,
+                        "period_start_utc": pd.Timestamp(start_ms, unit="ms", tz="UTC").isoformat(),
+                        "period_end_utc": pd.Timestamp(end_ms, unit="ms", tz="UTC").isoformat(),
+                        "holdout_cutoff_utc": split_cut_iso, **empty_stats,
+                        "positive_entry_months": 0, "months_with_trades": 0,
+                    })
+                if can_rebuild_paths:
+                    reset_sample = _closed_trade_rows(holdout_reset_trades, strategy)
+                    if scope == "LONG_ONLY":
+                        reset_sample = reset_sample[reset_sample["direction"] == "LONG"]
+                    elif scope == "SHORT_ONLY":
+                        reset_sample = reset_sample[reset_sample["direction"] == "SHORT"]
+                    reset_sample = reset_sample.copy()
+                    if len(reset_sample):
+                        reset_sample["entry_month"] = reset_sample["entry_dt"].dt.strftime("%Y-%m")
+                    reset_stats = _basic_trade_stats(reset_sample)
+                    reset_open = holdout_reset_trades[
+                        holdout_reset_trades["strategy"].astype(str) == strategy
+                    ] if len(holdout_reset_trades) and "strategy" in holdout_reset_trades else pd.DataFrame()
+                    if scope == "LONG_ONLY" and len(reset_open):
+                        reset_open = reset_open[reset_open["direction"] == "LONG"]
+                    elif scope == "SHORT_ONLY" and len(reset_open):
+                        reset_open = reset_open[reset_open["direction"] == "SHORT"]
+                    reset_open_count = int(reset_open["exit_reason"].astype(str).str.startswith("OPEN_AT_END").sum()) if len(reset_open) and "exit_reason" in reset_open else 0
+                    validation_rows.append({
+                        "strategy": strategy, "direction_scope": scope,
+                        "period": "HOLDOUT_FINAL_40PCT_RESET",
+                        "period_start_utc": pd.Timestamp(split_cut, unit="ms", tz="UTC").isoformat(),
+                        "period_end_utc": pd.Timestamp(test_end_ms, unit="ms", tz="UTC").isoformat(),
+                        "holdout_cutoff_utc": split_cut_iso, **reset_stats,
+                        "positive_entry_months": int((reset_sample.groupby("entry_month")["net_return_pct"].sum() > 0).sum()) if len(reset_sample) else 0,
+                        "months_with_trades": int(reset_sample["entry_month"].nunique()) if len(reset_sample) else 0,
+                        "open_at_end_positions": reset_open_count,
+                        "reset_per_symbol_positions_at_cutoff": True,
+                    })
+                outlier_rows.append({"strategy": strategy, "direction_scope": scope, **empty_stats,
+                                     "positive_entry_months": 0, "months_with_trades": 0,
+                                     "best_1_trade_pct": np.nan, "best_3_trades_sum_pct": 0.0,
+                                     "best_3_contribution_pct_of_simple_sum": np.nan,
+                                     "simple_sum_excluding_best_3_pct": 0.0,
+                                     "avg_return_excluding_best_3_pct": np.nan,
+                                     "profit_factor_excluding_best_3": np.nan,
+                                     "worst_3_trades_sum_pct": 0.0,
+                                     "mean_weekly_sum_r": 0.0, "ci95_mean_weekly_sum_r_low": np.nan,
+                                     "ci95_mean_weekly_sum_r_high": np.nan})
+                bootstrap_rows.append({"strategy": strategy, "direction_scope": scope,
+                                       "mean_weekly_sum_r": 0.0, "ci95_low": np.nan, "ci95_high": np.nan,
+                                       "block_weeks": 4, "bootstrap_reps": 2000,
+                                       "zero_trade_weeks_included": True})
+        # Portfolio variants are independent scope runs, with fixed, declared sizing assumptions.
+        for scope in ["ALL", "LONG_ONLY", "SHORT_ONLY"]:
+            portfolio_source = independent_paths if can_rebuild_paths else trades_df
+            summary, p_trades, p_equity = _portfolio_replay_d(
+                portfolio_source, strategy, scope, initial_equity, risk_per_trade,
+                max_positions, max_gross_exposure, max_total_risk, test_end_ms,
+            )
+            if can_rebuild_paths:
+                signal_scope = independent_path_status[
+                    independent_path_status["strategy"].astype(str) == strategy
+                ].copy() if len(independent_path_status) else pd.DataFrame()
+                if scope == "LONG_ONLY" and len(signal_scope):
+                    signal_scope = signal_scope[signal_scope["direction"] == "LONG"]
+                elif scope == "SHORT_ONLY" and len(signal_scope):
+                    signal_scope = signal_scope[signal_scope["direction"] == "SHORT"]
+                summary["total_signal_candidates"] = int(len(signal_scope))
+                summary["independent_executable_paths"] = int(
+                    (signal_scope["path_status"].astype(str) == "ENTERED").sum()
+                ) if len(signal_scope) else 0
+            else:
+                summary["total_signal_candidates"] = np.nan
+                summary["independent_executable_paths"] = int(summary.get("candidate_trades", 0))
+            portfolio_summaries.append(summary)
+            portfolio_trade_rows.extend(p_trades)
+            portfolio_equity_rows.extend(p_equity)
+            if scope == "ALL" and can_rebuild_paths and p_trades:
+                status_by_id = {str(x.get("candidate_id")): str(x.get("portfolio_status"))
+                                for x in p_trades if x.get("candidate_id")}
+                for _, cand in independent_path_status[independent_path_status["strategy"] == strategy].iterrows():
+                    cid = str(cand["candidate_id"])
+                    portfolio_status = status_by_id.get(cid)
+                    if portfolio_status is None:
+                        portfolio_status = ("NOT_APPLICABLE_NO_EXECUTABLE_PATH"
+                                            if str(cand["path_status"]) != "ENTERED"
+                                            else "NOT_REACHED_OR_NO_CAPACITY_RESULT")
+                    portfolio_candidate_diag_rows.append({
+                        **cand.to_dict(), "portfolio_status": portfolio_status,
+                    })
+
+    if len(signals_df):
+        d_signals = signals_df[signals_df["strategy"].astype(str).isin(strategy_names)].copy()
+        if len(d_signals):
+            candidate_rows = (d_signals.groupby(["strategy", "direction", "candidate_status"], dropna=False)
+                              .size().rename("candidate_count").reset_index().to_dict(orient="records"))
+    portfolio_candidate_detail = pd.DataFrame(columns=[
+        "candidate_id", "strategy", "symbol", "direction", "signal_time",
+        "path_status", "portfolio_status",
+    ])
+    portfolio_candidate_summary = pd.DataFrame(columns=[
+        "strategy", "direction", "path_status", "portfolio_status", "candidate_count",
+    ])
+    if can_rebuild_paths and len(independent_path_status):
+        portfolio_diag = pd.DataFrame(portfolio_candidate_diag_rows)
+        if len(portfolio_diag):
+            missing_ids = set(independent_path_status["candidate_id"].astype(str)) - set(portfolio_diag["candidate_id"].astype(str))
+            if missing_ids:
+                not_reached = independent_path_status[independent_path_status["candidate_id"].astype(str).isin(missing_ids)].copy()
+                not_reached["portfolio_status"] = np.where(
+                    not_reached["path_status"].astype(str).eq("ENTERED"),
+                    "NOT_REACHED_OR_NO_CAPACITY_RESULT", "NOT_APPLICABLE_NO_EXECUTABLE_PATH"
+                )
+                portfolio_diag = pd.concat([portfolio_diag, not_reached], ignore_index=True)
+        else:
+            portfolio_diag = independent_path_status.copy()
+            portfolio_diag["portfolio_status"] = np.where(
+                portfolio_diag["path_status"].astype(str).eq("ENTERED"),
+                "NOT_REACHED_OR_NO_CAPACITY_RESULT", "NOT_APPLICABLE_NO_EXECUTABLE_PATH"
+            )
+        portfolio_candidate_detail = portfolio_diag.reindex(columns=[
+            "candidate_id", "strategy", "symbol", "direction", "signal_time",
+            "path_status", "portfolio_status",
+        ])
+        portfolio_candidate_summary = (portfolio_diag.groupby(
+            ["strategy", "direction", "path_status", "portfolio_status"], dropna=False
+        ).size().rename("candidate_count").reset_index())
+    return {
+        "d_validation_periods.csv": pd.DataFrame(validation_rows),
+        "d_outlier_sensitivity.csv": pd.DataFrame(outlier_rows),
+        "d_monthly_direction_summary.csv": pd.DataFrame(monthly_rows),
+        "d_block_bootstrap.csv": pd.DataFrame(bootstrap_rows),
+        "d_portfolio_summary.csv": pd.DataFrame(portfolio_summaries),
+        "d_portfolio_trades.csv": pd.DataFrame(portfolio_trade_rows),
+        "d_portfolio_equity.csv": pd.DataFrame(portfolio_equity_rows),
+        "d_top_and_bottom_trades.csv": pd.DataFrame(top_trade_rows),
+        "d_candidate_diagnostics.csv": pd.DataFrame(candidate_rows, columns=["strategy", "direction", "candidate_status", "candidate_count"]),
+        "d_portfolio_candidate_diagnostics.csv": portfolio_candidate_detail,
+        "d_portfolio_candidate_summary.csv": portfolio_candidate_summary,
+    }
+
+
+def _md_num(value: Any, decimals: int = 2) -> str:
+    try:
+        if value is None or pd.isna(value):
+            return "—"
+        x = float(value)
+        if np.isinf(x):
+            return "∞"
+        return f"{x:.{decimals}f}"
+    except (TypeError, ValueError):
+        return "—"
+
+
+def build_d_audit_report(outputs: dict[str, pd.DataFrame], meta: dict[str, Any]) -> str:
+    periods = outputs.get("d_validation_periods.csv", pd.DataFrame())
+    outliers = outputs.get("d_outlier_sensitivity.csv", pd.DataFrame())
+    portfolios = outputs.get("d_portfolio_summary.csv", pd.DataFrame())
+    candidates = outputs.get("d_candidate_diagnostics.csv", pd.DataFrame())
+    lines = [
+        "# گزارش اعتبارسنجی عمیق استراتژی D — MEXC",
+        "",
+        f"بازه آزمون: **{meta.get('test_start_utc')} تا {meta.get('test_end_utc')}** (UTC)",
+        "این گزارش، D را بدون جست‌وجوی پارامتر و بدون دست‌کاری آستانه‌ها در دو cadence مقایسه می‌کند.",
+        "",
+        "## ۱) دو نسخه D",
+        "",
+        "- `D_RELATIVE_STRENGTH`: محاسبه رتبه بعد از هر کندل کامل ۴ساعته؛ رفتار نسخه قبلی حفظ شده است.",
+        "- `D_RELATIVE_STRENGTH_DAILY`: همان فرمول امتیاز، صدک‌ها، فیلتر EMA200، حد ضرر و خروج؛ فقط تصمیم جدید در بسته‌شدن UTC روز (کندل ۲۰:۰۰ تا ۰۰:۰۰ UTC) گرفته می‌شود.",
+        "- ورود هر دو نسخه در Open کندل بعدی است. BTC فقط Benchmark است، نه نامزد معامله.",
+        "- نسخه روزانه یک آزمایش حساسیت به دفعات تصمیم‌گیری است؛ نسخه بهتر بر اساس همین بازه انتخاب یا برای معاملات زنده فعال نمی‌شود.",
+        "",
+        "## ۲) تفکیک زمانی ۶۰/۴۰",
+        "",
+        f"مرز زمانی از پیش تعیین‌شده: **{periods['holdout_cutoff_utc'].iloc[0] if len(periods) else '—'}**. بخش اول ۶۰٪ دوره، Development و ۴۰٪ انتهایی Holdout است. هیچ پارامتری روی Holdout تنظیم نشده است.",
+        "",
+        "| نسخه | جهت | بخش | تعداد معامله | برد٪ | میانگین خالص٪ | میانه٪ | جمع ساده٪ | PF | میانگین R |",
+        "|---|---|---|---:|---:|---:|---:|---:|---:|---:|",
+    ]
+    if len(periods):
+        selection = periods[periods["direction_scope"].isin(["ALL", "LONG_ONLY", "SHORT_ONLY"]) &
+                            periods["period"].isin(["DEVELOPMENT_FIRST_60PCT", "HOLDOUT_FINAL_40PCT", "HOLDOUT_FINAL_40PCT_RESET"])]
+        for _, r in selection.iterrows():
+            label = {
+                "DEVELOPMENT_FIRST_60PCT": "Development 60٪",
+                "HOLDOUT_FINAL_40PCT": "Holdout پیوسته 40٪",
+                "HOLDOUT_FINAL_40PCT_RESET": "Holdout با Reset 40٪",
+            }.get(str(r["period"]), str(r["period"]))
+            lines.append(
+                f"| {r['strategy']} | {r['direction_scope']} | {label} | {int(r['trades'])} | "
+                f"{_md_num(r['win_rate_pct'])} | {_md_num(r['avg_net_return_pct'],3)} | "
+                f"{_md_num(r['median_net_return_pct'],3)} | {_md_num(r['sum_net_return_pct_noncompounded'])} | "
+                f"{_md_num(r['profit_factor'])} | {_md_num(r['avg_r'],3)} |"
+            )
+    else:
+        lines.append("| — | — | — | 0 | — | — | — | 0 | — | — |")
+    lines += [
+        "",
+        "**تفسیر:** `HOLDOUT_FINAL_40PCT` مسیر پیوسته را نشان می‌دهد؛ موقعیت‌های بازشده در Development می‌توانند بخشی از Holdout را اشغال کرده باشند. `HOLDOUT_FINAL_40PCT_RESET` آزمون مکمل است که در نقطه جداسازی، موقعیت هر نماد را از صفر شروع می‌کند، اما warm-up اندیکاتورها و رتبه‌های تاریخی را نگه می‌دارد. هر دو ردیف را کنار هم بخوانید؛ Holdout نباید برای تنظیم آستانه‌ها استفاده شود.",
+        "",
+        "## ۳) آزمون تمرکز سود و حذف سه معامله برتر",
+        "",
+        "| نسخه | جهت | معاملات | میانگین٪ | میانه٪ | PF | بهترین سه معامله٪ | سهم از جمع ساده٪ | جمع پس از حذف بهترین سه٪ | PF پس از حذف | ماه مثبت / ماه دارای معامله |",
+        "|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|",
+    ]
+    if len(outliers):
+        for _, r in outliers[outliers["direction_scope"] == "ALL"].iterrows():
+            lines.append(
+                f"| {r['strategy']} | ALL | {int(r['trades'])} | {_md_num(r['avg_net_return_pct'],3)} | "
+                f"{_md_num(r['median_net_return_pct'],3)} | {_md_num(r['profit_factor'])} | "
+                f"{_md_num(r['best_3_trades_sum_pct'])} | {_md_num(r['best_3_contribution_pct_of_simple_sum'])} | "
+                f"{_md_num(r['simple_sum_excluding_best_3_pct'])} | {_md_num(r['profit_factor_excluding_best_3'])} | "
+                f"{int(r['positive_entry_months'] if pd.notna(r['positive_entry_months']) else 0)}/{int(r['months_with_trades'] if pd.notna(r['months_with_trades']) else 0)} |"
+            )
+    else:
+        lines.append("| — | — | 0 | — | — | — | — | — | — | — | — |")
+    lines += [
+        "",
+        "اگر جمع پس از حذف سه معامله برتر منفی شود یا PF به زیر ۱ برسد، گزارش باید وابستگی نتیجه به برندگان استثنایی را برجسته تلقی کند؛ این آزمون، پیش‌بینی آینده نیست.",
+        "",
+        "## ۴) بازنمونه‌گیری زمانی",
+        "",
+        "فایل `d_block_bootstrap.csv` بازه اطمینان ۹۵٪ میانگین مجموع R هفتگی را با Moving Block Bootstrap چهار‌هفته‌ای محاسبه می‌کند. هفته‌های بدون معامله نیز با مقدار صفر وارد می‌شوند و هم‌بستگی معاملات هم‌زمان بین نمادها تا حدی حفظ می‌شود. این CI با CI معامله‌ای فرق دارد و بازده حساب واقعی نیست.",
+        "",
+        "## ۵) شبیه‌سازی پرتفوی با اندازه پوزیشن و محدودیت ظرفیت",
+        "",
+        f"فرض‌ها: سرمایه شروع **${meta.get('d_validation',{}).get('portfolio_assumptions',{}).get('initial_equity_usd',10000):,.0f}**، ریسک برنامه‌ریزی‌شده هر معامله **{_md_num(meta.get('d_validation',{}).get('portfolio_assumptions',{}).get('risk_per_trade_pct',0.5),2)}٪**، حداکثر **{meta.get('d_validation',{}).get('portfolio_assumptions',{}).get('max_open_positions',4)}** موقعیت باز، سقف اهرم ناخالص **{_md_num(meta.get('d_validation',{}).get('portfolio_assumptions',{}).get('max_gross_exposure_x',1),2)}x** و سقف ریسک مجموع Stopهای باز **{_md_num(meta.get('d_validation',{}).get('portfolio_assumptions',{}).get('max_total_open_risk_pct',2),2)}٪**.",
+        "",
+        "| نسخه | جهت | کل سیگنال | مسیر اجرایی مستقل | پذیرفته | ردشده | باز پایان | بازده نهایی MTM٪ | بازده تحقق‌یافته٪ | افت سرمایه تحقق‌یافته٪ | بیشترین هم‌زمانی | بیشترین اکسپوژر٪ | بیشترین ریسک باز٪ | PF دلاری |",
+        "|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|",
+    ]
+    if len(portfolios):
+        for _, r in portfolios.iterrows():
+            lines.append(
+                f"| {r['strategy']} | {r['scope']} | {int(r['total_signal_candidates']) if pd.notna(r.get('total_signal_candidates', np.nan)) else '—'} | "
+                f"{int(r['independent_executable_paths']) if pd.notna(r.get('independent_executable_paths', np.nan)) else '—'} | "
+                f"{int(r['accepted_trades'])} | {int(r['rejected_trades'])} | {int(r['open_positions_at_end'])} | "
+                f"{_md_num(r['final_return_pct_including_open_mtm'])} | {_md_num(r['realized_return_pct'])} | "
+                f"{_md_num(r['max_drawdown_realized_close_equity_pct'])} | {int(r['max_concurrent_positions'])} | "
+                f"{_md_num(r['max_gross_exposure_pct'])} | {_md_num(r['max_open_stop_risk_pct'])} | "
+                f"{_md_num(r['profit_factor_usd_closed'])} |"
+            )
+    else:
+        lines.append("| — | — | 0 | 0 | 0 | 0 | 0 | — | — | — | 0 | — | — | — |")
+    lines += [
+        "",
+        "نکات مهم شبیه‌سازی پرتفوی:",
+        "- هر سیگنال D ابتدا به‌صورت مستقل روی مسیر OHLC خود شبیه‌سازی می‌شود؛ سپس پرتفوی در ترتیب زمانی، با سقف یک موقعیت برای هر نماد، حداکثر تعداد پوزیشن، بودجه ریسک و سقف اکسپوژر تصمیم می‌گیرد. بنابراین سیگنال بعدی پس از یک سیگنال ردشده از دست نمی‌رود.",
+        "- در صورت بسته‌شدن مبتنی بر شرط پایان کندل که در بازشدن کندل بعدی اجرا می‌شود، ورود مجدد همان نماد در همان بازشدن مسدود می‌شود؛ همچنین هنگام بازبودن یک پوزیشن، سیگنال جدید همان نماد رد می‌شود.",
+        "- اندازه اسمی هر موقعیت = کمترین مقدار بین بودجه ریسک تقسیم بر فاصله ریسک Stop، سقف اکسپوژر آزاد و سقف ریسک آزاد.",
+        "- سود و زیان معاملات بسته به سرمایه اضافه می‌شود؛ موقعیت‌های هم‌زمان تا زمان خروج، بودجه ریسک و سقف اکسپوژر را اشغال می‌کنند.",
+        "- معاملات هم‌زمان با اولویت قدرت رتبه‌بندی (فاصله از ۵۰٪) مرتب می‌شوند؛ در تساوی، نماد الفبایی معیار ثابت است.",
+        "- `OPEN_AT_END` بسته‌شده فرض نمی‌شود؛ بازده آن فقط به‌صورت MTM نهایی با هزینه خروج تخمینی گزارش می‌شود.",
+        "- چون مسیر equity درون هر کندل ۴ساعته، قیمت لیکوییدیشن، Funding پوزیشن‌های جهت‌دار، و پرشدن واقعی سفارش‌ها بازسازی نشده، Drawdown پرتفوی فقط بر مبنای رویدادهای خروج تحقق‌یافته و MTM نهایی است؛ افت درون‌معامله‌ای واقعی احتمالاً بزرگ‌تر است.",
+        "",
+        "## ۶) علت عدم ورود سیگنال‌ها",
+        "",
+        "فایل `d_candidate_diagnostics.csv` تعداد سیگنال‌ها را بر اساس جهت و وضعیت واقعی Replay دسته‌بندی می‌کند: ورود، موقعیت قبلاً باز، بسته‌شدن موقعیت در همان کندل ورود، شکاف داده، عبور قیمت از Stop/Target پیش از ورود، فاصله Stop بیش از ۲۰٪، و نبود کندل اجرایی بعدی. این گزارش جای نسبت ساده سیگنال به معامله را می‌گیرد.",
+        "",
+        "## ۷) فایل‌های خروجی این ممیزی",
+        "",
+        "- `d_validation_periods.csv`: تفکیک Development/Holdout و لانگ/شورت.",
+        "- `d_outlier_sensitivity.csv`: عملکرد با و بدون سه معامله برتر.",
+        "- `d_monthly_direction_summary.csv`: ماه و جهت معامله.",
+        "- `d_block_bootstrap.csv`: CI هفتگی بلوکی.",
+        "- `d_portfolio_summary.csv`: تعداد کل سیگنال‌ها، مسیرهای مستقل قابل‌اجرا و نتیجه پرتفوی ترکیبی/لانگ/شورت.",
+        "- `d_portfolio_trades.csv`: دفتر معاملات پذیرفته/ردشده و اندازه پوزیشن.",
+        "- `d_portfolio_equity.csv`: رویدادهای Equity تحقق‌یافته و MTM انتهایی.",
+        "- `d_top_and_bottom_trades.csv`: ده معامله برتر و بدتر.",
+        "- `d_candidate_diagnostics.csv`: تعداد و علت وضعیت سیگنال‌ها در موتور پایه یک‌پوزیشن‌برای‌هرنماد.",
+        "- `d_portfolio_candidate_diagnostics.csv`: ردیف دقیق هر سیگنال D، نماد، زمان، وضعیت مسیر مستقل و وضعیت پرتفوی.",
+        "- `d_portfolio_candidate_summary.csv`: شمارش تجمیعی علت قابل‌اجرا نبودن، پذیرش و رد سیگنال‌ها.",
+        "",
+        "## ۸) تصمیم پژوهشی",
+        "",
+        "این ممیزی باید بررسی کند که آیا نتیجه D در Holdout، لانگ/شورت مستقل، حذف برندگان استثنایی و حساب دارای محدودیت ظرفیت پایدار می‌ماند یا نه. هیچ تنظیمی بر اساس Holdout خودکار انتخاب نمی‌شود. در صورت عدم پایداری، نتیجه مناسب «مزیت اثبات نشد» است، نه تغییر آستانه تا رسیدن به عدد مثبت.",
+        "",
+        "این خروجی پژوهشی است و به‌صورت خودکار منطق ربات زنده را تغییر نمی‌دهد.",
+    ]
+    return "\n".join(lines) + "\n"
 
 
 def build_report(summary: pd.DataFrame, coverage: pd.DataFrame, errors: list[dict[str, str]], meta: dict[str, Any]) -> str:
@@ -1793,6 +2709,9 @@ def build_report(summary: pd.DataFrame, coverage: pd.DataFrame, errors: list[dic
         "- ردیف‌های OPEN_AT_END فقط علامت‌گذاری ارزش بازار در انتهای داده هستند و از آمار معاملات بسته، نرخ برد، PF و CI حذف می‌شوند.",
         "- جمع بازده معاملات ساده و غیرترکیبی است؛ بازده حساب واقعی با سرمایه و محدودیت هم‌زمانی محاسبه نشده است.",
         "- برای میانگین R بازه اطمینان ۹۵٪ بلوکی گزارش می‌شود؛ معاملات متوالی مستقل فرض نشده‌اند.",
+        "- برای D دو نسخه گزارش می‌شود: ارزیابی روی هر کندل ۴ساعته و نسخه بازمتوازن روزانه فقط در بسته‌شدن UTC روز؛ آستانه و اندیکاتورها تغییر نمی‌کنند.",
+        "- گزارش تکمیلی D در `D_VALIDATION_REPORT_FA.md` است: تفکیک زمانی ۶۰/۴۰، حذف بهترین سه معامله، بازنمونه‌گیری بلوکی هفتگی و شبیه‌سازی پرتفوی با ریسک ثابت و سقف پوزیشن.",
+        "- شبیه‌سازی پرتفوی اندازه پوزیشن را از فاصله Stop و بودجه ریسک محاسبه می‌کند؛ اهرم ناخالص مجاز حداکثر ۱ برابر است و سرمایه اولیه/ریسک‌ها در `run_meta.json` ثبت می‌شوند.",
         "",
         "## تعریف پنج بسته آزمون‌شده",
         "",
@@ -1835,6 +2754,16 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--timeout", type=int, default=25)
     p.add_argument("--cache-dir", default="research_five_cache")
     p.add_argument("--out-dir", default="research_five_results")
+    p.add_argument("--portfolio-initial-equity", type=float, default=10_000.0,
+                    help="Starting USD equity for D risk-sized portfolio audit; default 10000")
+    p.add_argument("--portfolio-risk-per-trade", type=float, default=0.005,
+                    help="Risk budget per D position as equity fraction; default 0.005 = 0.5%%")
+    p.add_argument("--portfolio-max-positions", type=int, default=4,
+                    help="Maximum simultaneous D positions per portfolio replay")
+    p.add_argument("--portfolio-max-gross-exposure", type=float, default=1.0,
+                    help="Maximum total notional / equity; 1.0 means no gross leverage")
+    p.add_argument("--portfolio-max-total-risk", type=float, default=0.02,
+                    help="Maximum planned stop risk across open D positions; default 2%%")
     args = p.parse_args()
     if args.days < 30 or args.warmup_days < 200:
         p.error("Use --days >= 30 and --warmup-days >= 200 to support the daily EMA200 regime filter.")
@@ -1842,6 +2771,16 @@ def parse_args() -> argparse.Namespace:
         p.error("fee-rate and slippage must be decimal fractions between 0 and 0.02.")
     if not (0.50 <= args.min_coverage <= 1.0 and 0.50 <= args.min_oi_coverage <= 1.0):
         p.error("coverage thresholds must be between 0.50 and 1.00.")
+    if args.portfolio_initial_equity <= 0:
+        p.error("portfolio-initial-equity must be positive.")
+    if not (0 < args.portfolio_risk_per_trade <= 0.02):
+        p.error("portfolio-risk-per-trade must be between 0 and 0.02 (2%).")
+    if not (1 <= args.portfolio_max_positions <= 32):
+        p.error("portfolio-max-positions must be between 1 and 32.")
+    if not (0.05 <= args.portfolio_max_gross_exposure <= 1.0):
+        p.error("portfolio-max-gross-exposure must be between 0.05 and 1.0 (no leverage).")
+    if not (args.portfolio_risk_per_trade <= args.portfolio_max_total_risk <= 0.10):
+        p.error("portfolio-max-total-risk must be >= per-trade risk and <= 0.10.")
     return args
 
 
