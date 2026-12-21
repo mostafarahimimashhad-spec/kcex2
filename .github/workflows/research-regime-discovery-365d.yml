@@ -1,0 +1,95 @@
+name: MEXC Market Regime Discovery (365D)
+
+on:
+  workflow_dispatch:
+    inputs:
+      days:
+        description: 'تعداد روزهای آزمون'
+        required: true
+        default: '365'
+        type: choice
+        options: ['365', '540', '730']
+      bootstrap_reps:
+        description: 'تعداد بازنمونه‌گیری بلوکی'
+        required: true
+        default: '2000'
+        type: choice
+        options: ['1000', '2000', '5000']
+      refresh_data:
+        description: 'دریافت مجدد همه داده‌ها و نادیده گرفتن Cache'
+        required: true
+        default: false
+        type: boolean
+permissions:
+  contents: read
+
+env:
+  PYTHONUNBUFFERED: '1'
+  MEXC_FUTURES_BASE_URL: 'https://api.mexc.com'
+
+jobs:
+  research:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: requirements-regime-discovery.txt
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements-regime-discovery.txt
+
+      - name: Run offline tests
+        run: python -m unittest discover -s tests -p 'test_regime_research.py' -v
+
+      - name: Run 365D regime research
+        env:
+          DAYS_INPUT: ${{ inputs.days || '365' }}
+          BOOTSTRAP_INPUT: ${{ inputs.bootstrap_reps || '2000' }}
+          REFRESH_INPUT: ${{ inputs.refresh_data || 'false' }}
+        run: |
+          EXTRA_ARGS=""
+          if [ "$REFRESH_INPUT" = "true" ]; then EXTRA_ARGS="--refresh"; fi
+          set -o pipefail
+          python research_regime_discovery.py \
+            --days "$DAYS_INPUT" \
+            --warmup-days 220 \
+            --min-coverage 0.90 \
+            --directional-quantile 0.60 \
+            --bootstrap-reps "$BOOTSTRAP_INPUT" \
+            --bootstrap-block 42 \
+            --request-delay 0.12 \
+            --cache-dir regime_data_cache \
+            --out-dir regime_discovery_results \
+            $EXTRA_ARGS 2>&1 | tee regime_discovery.log
+
+      - name: Add research summary
+        if: always()
+        run: |
+          if [ -f regime_discovery_results/REPORT_FA.md ]; then
+            cat regime_discovery_results/REPORT_FA.md >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo '## تحقیق کامل نشد' >> "$GITHUB_STEP_SUMMARY"
+            echo 'لاگ و فایل data_errors را بررسی کنید.' >> "$GITHUB_STEP_SUMMARY"
+            if [ -f regime_discovery.log ]; then tail -n 100 regime_discovery.log >> "$GITHUB_STEP_SUMMARY"; fi
+          fi
+
+      - name: Upload research artifact
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: mexc-market-regime-discovery-${{ inputs.days || '365' }}d-results
+          path: |
+            regime_discovery_results/
+            regime_data_cache/
+            regime_discovery.log
+          if-no-files-found: warn
+          retention-days: 30
