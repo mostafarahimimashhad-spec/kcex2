@@ -1,4 +1,4 @@
-name: Five Strategies 365D Research Backtest
+name: MEXC Five Strategies + D Validation Audit (365D) v1.4.2
 
 on:
   workflow_dispatch:
@@ -28,7 +28,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: five-strategies-365d-${{ github.ref }}
+  group: mexc-five-d-audit-365d-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
@@ -37,10 +37,10 @@ jobs:
     timeout-minutes: 360
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
 
       - name: Set up Python
-        uses: actions/setup-python@v6
+        uses: actions/setup-python@v7
         with:
           python-version: "3.12"
           cache: pip
@@ -55,12 +55,12 @@ jobs:
         run: python -m unittest tests.test_research_five -v
 
       - name: Restore public market-data cache
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: research_five_cache/
-          key: mexc-five-v1.3.0-${{ runner.os }}-${{ hashFiles('research_symbols.txt') }}
+          key: mexc-five-v1.4.2-${{ runner.os }}-${{ hashFiles('research_symbols.txt') }}
           restore-keys: |
-            mexc-five-v1.3.0-${{ runner.os }}-${{ hashFiles('research_symbols.txt') }}-
+            mexc-five-v1.4.2-${{ runner.os }}-${{ hashFiles('research_symbols.txt') }}-
 
       - name: Run five-strategy historical research
         env:
@@ -86,6 +86,11 @@ jobs:
             --timeout 25 \
             --cache-dir research_five_cache \
             --out-dir research_five_results \
+            --portfolio-initial-equity 10000 \
+            --portfolio-risk-per-trade 0.005 \
+            --portfolio-max-positions 4 \
+            --portfolio-max-gross-exposure 1.0 \
+            --portfolio-max-total-risk 0.02 \
             2>&1 | tee research_five_backtest.log
 
       - name: Add research report to GitHub Actions summary
@@ -93,6 +98,9 @@ jobs:
         run: |
           if [ -f research_five_results/REPORT_FA.md ]; then
             cat research_five_results/REPORT_FA.md >> "$GITHUB_STEP_SUMMARY"
+            if [ -f research_five_results/D_VALIDATION_REPORT_FA.md ]; then
+              cat research_five_results/D_VALIDATION_REPORT_FA.md >> "$GITHUB_STEP_SUMMARY"
+            fi
           else
             echo "## بک‌تست کامل نشد" >> "$GITHUB_STEP_SUMMARY"
             echo "فایل گزارش ساخته نشده؛ لاگ زیر را بررسی کنید." >> "$GITHUB_STEP_SUMMARY"
@@ -101,9 +109,9 @@ jobs:
 
       - name: Upload all research outputs and logs
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
-          name: mexc-five-strategies-${{ inputs.days }}d-results
+          name: mexc-five-strategies-d-audit-v1.4.2-${{ inputs.days }}d-results
           path: |
             research_five_results/
             research_five_backtest.log
