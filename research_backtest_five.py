@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
 """Independent 1-year research backtest for five crypto strategy families.
 
-Data source: Bybit public V5 market data (linear perpetual + spot + historical OI + funding).
-Signal timeframe: 4h. Directional fills: next 4h candle open, with configurable fees/slippage.
-No live bot files are imported or modified.
+Data source: the same MEXC Futures venue used by the original live bot, plus MEXC Spot
+for the cash-and-carry research engine. Signal timeframe: 4h. Directional fills: next
+4h candle open, with configurable fees/slippage. No live bot files are imported/modified.
 
-Important: OI is real Bybit historical OI. CVD and liquidation prints are NOT available
-as a consistent one-year public history in this dataset; the squeeze engine therefore
-uses OI/funding/price/volume and logs a signed-volume candle proxy (not true CVD).
+Important: MEXC public market endpoints expose current ticker holdVol but do not document
+a historical OI time-series endpoint. Strategy B is therefore explicitly NOT TESTED;
+no current OI snapshot is backfilled. CVD and liquidation/order-book history are also
+not available in this dataset.
 """
 from __future__ import annotations
 
@@ -25,29 +26,24 @@ import numpy as np
 import pandas as pd
 import requests
 
-VERSION = "1.2.1"
-# Bybit documents api.bybit.com and api.bytick.com as equivalent mainnet REST
-# endpoints. Some runner IP ranges receive an HTTP 403; try the official
-# alternate host before declaring the source unavailable.
-def _bybit_base_urls() -> list[str]:
-    raw = os.getenv("BYBIT_BASE_URLS", "").strip()
-    if raw:
-        values = [x.strip().rstrip("/") for x in raw.split(",") if x.strip()]
-    else:
-        primary = os.getenv("BYBIT_BASE_URL", "https://api.bybit.com").strip().rstrip("/")
-        values = [primary, "https://api.bytick.com"]
-    return list(dict.fromkeys(values))
-
-BASE_URLS = _bybit_base_urls()
-INTERVAL = "240"
+VERSION = "1.3.0"
+# Match the live bot's original MEXC Futures endpoint. Spot data is fetched
+# separately from MEXC Spot public REST for the cash-and-carry research engine.
+FUTURES_BASE_URL = (os.getenv("MEXC_BASE_URL", "https://contract.mexc.com").strip().rstrip("/")
+                    or "https://contract.mexc.com")
+SPOT_BASE_URL = (os.getenv("MEXC_SPOT_BASE_URL", "https://api.mexc.com").strip().rstrip("/")
+                 or "https://api.mexc.com")
+FUTURES_INTERVAL = "Hour4"
+SPOT_INTERVAL = "4h"
 BAR_MS = 4 * 60 * 60 * 1000
 DAY_MS = 24 * 60 * 60 * 1000
+# MEXC Futures contract symbols use BASE_USDT; Spot uses BASEUSDT.
+# Canonical internal symbol IDs stay compact (BTCUSDT); adapters map these to
+# MEXC Futures BTC_USDT and Spot BTCUSDT. Universe mirrors bot.py exactly.
 DEFAULT_SYMBOLS = [
-    "BTCUSDT", "ETHUSDT", "SOLUSDT", "XRPUSDT", "DOGEUSDT",
-    "BNBUSDT", "ADAUSDT", "LINKUSDT", "LTCUSDT", "BCHUSDT",
-    "AVAXUSDT", "DOTUSDT", "TRXUSDT", "TONUSDT", "SUIUSDT",
-    "NEARUSDT", "APTUSDT", "ARBUSDT", "OPUSDT", "UNIUSDT",
-    "ETCUSDT", "FILUSDT", "AAVEUSDT", "ATOMUSDT", "ICPUSDT",
+    "BTCUSDT", "ETHUSDT", "ZECUSDT", "SOLUSDT", "XRPUSDT", "PEPEUSDT",
+    "HYPEUSDT", "SUIUSDT", "DOGEUSDT", "TAOUSDT", "NEARUSDT", "WLDUSDT",
+    "LINKUSDT", "LTCUSDT", "ENAUSDT", "QNTUSDT",
 ]
 STRATEGIES = [
     "A_TREND_BREAKOUT", "B_LIQUIDITY_SQUEEZE", "C_FUNDING_BASIS",
@@ -63,8 +59,8 @@ class DataError(RuntimeError):
 class Config:
     days: int = 365
     warmup_days: int = 220
-    fee_rate: float = 0.00055       # 5.5 bps per side, assumption; change to your fee tier
-    slippage: float = 0.00020       # 2 bps per fill, explicit assumption
+    fee_rate: float = 0.00055       # 5.5 bps per side; editable assumption
+    slippage: float = 0.00020       # 2 bps per fill; editable assumption
     min_coverage: float = 0.98
     min_oi_coverage: float = 0.90
     min_funding_events: int = 50
@@ -76,66 +72,102 @@ class Config:
     out_dir: Path = Path("research_five_results")
 
 
-class BybitPublicClient:
+def mexc_contract_symbol(symbol: str) -> str:
+    """Normalize BTCUSDT/BTC_USDT into MEXC Futures' BTC_USDT notation."""
+    value = str(symbol).strip().upper().replace("/", "_").replace("-", "_")
+    if "_" in value:
+        return value
+    if value.endswith("USDT") and len(value) > 4:
+        return value[:-4] + "_USDT"
+    raise ValueError(f"Unsupported MEXC USDT symbol format: {symbol}")
+
+
+def mexc_spot_symbol(symbol: str) -> str:
+    """Normalize BTC_USDT/BTCUSDT into MEXC Spot's BTCUSDT notation."""
+    return mexc_contract_symbol(symbol).replace("_", "")
+
+
+class MexcPublicClient:
+    """Public MEXC REST client; no API key and no private/order endpoints used.
+
+    Futures: https://contract.mexc.com/api/v1/contract/...
+    Spot:    https://api.mexc.com/api/v3/...
+
+    MEXC's documented public ticker contains *current* holdVol (OI), but the
+    public Futures market-endpoint reference has no historical OI time-series
+    endpoint. This adapter therefore refuses to fabricate/backfill historical OI.
+    """
+
     def __init__(self, config: Config):
         self.cfg = config
-        self.base_urls = BASE_URLS or ["https://api.bybit.com", "https://api.bytick.com"]
+        self.futures_base_url = FUTURES_BASE_URL
+        self.spot_base_url = SPOT_BASE_URL
         self.session = requests.Session()
         self.session.headers.update({
-            "User-Agent": f"Mozilla/5.0 (compatible; crypto-five-strategy-research/{VERSION})",
+            "User-Agent": f"Mozilla/5.0 (compatible; mexc-five-strategy-research/{VERSION})",
             "Accept": "application/json",
         })
 
-    def _get(self, path: str, params: dict[str, Any]) -> dict[str, Any]:
+    def _get_json(self, base_url: str, path: str, params: dict[str, Any] | None = None) -> Any:
         last: Exception | None = None
-        forbidden_hosts: list[str] = []
-        for base_url in self.base_urls:
-            host_forbidden = False
-            for attempt in range(self.cfg.retries + 1):
-                if self.cfg.request_delay:
-                    time.sleep(self.cfg.request_delay)
-                try:
-                    response = self.session.get(base_url + path, params=params, timeout=self.cfg.timeout)
-                    # 403 is not a transient/rate-limit error. Try the documented
-                    # alternate hostname immediately rather than sleeping/retrying
-                    # the same blocked host five times for every symbol.
-                    if response.status_code == 403:
-                        forbidden_hosts.append(base_url)
-                        print(f"[HOST 403] {base_url} denied access to {path}; trying next official Bybit host", flush=True)
-                        host_forbidden = True
-                        break
-                    if response.status_code == 429 or response.status_code >= 500:
-                        raise requests.HTTPError(f"HTTP {response.status_code}: {response.text[:250]}")
-                    response.raise_for_status()
-                    payload = response.json()
-                    if not isinstance(payload, dict):
-                        raise DataError(f"Unexpected API response at {path}")
-                    code = payload.get("retCode", 0)
-                    if code not in (0, "0", None):
-                        if str(code) in {"10006", "10018", "10016"}:
-                            raise requests.HTTPError(f"Bybit retCode={code}: {payload.get('retMsg')}")
-                        raise DataError(f"Bybit API error {code} at {path}: {payload.get('retMsg')}")
-                    return payload
-                except (requests.RequestException, ValueError) as exc:
-                    last = exc
-                    if attempt >= self.cfg.retries:
-                        break
-                    wait = min(2 ** attempt, 20)
-                    print(f"[RETRY] {base_url}{path} attempt {attempt + 1}/{self.cfg.retries}: {exc}; sleep {wait}s", flush=True)
+        for attempt in range(self.cfg.retries + 1):
+            if self.cfg.request_delay:
+                time.sleep(self.cfg.request_delay)
+            try:
+                response = self.session.get(base_url + path, params=params or {}, timeout=self.cfg.timeout)
+                if response.status_code == 403:
+                    raise DataError(
+                        f"MEXC_ACCESS_BLOCKED: HTTP 403 from {base_url}{path}. "
+                        "MEXC documents 403 as access denied/WAF for public Spot requests; "
+                        "check runner/IP access and do not treat this as a strategy result."
+                    )
+                if response.status_code in (418, 429):
+                    retry_after = getattr(response, "headers", {}).get("Retry-After")
+                    try:
+                        wait = max(1.0, float(retry_after)) if retry_after is not None else min(2 ** attempt, 20)
+                    except (TypeError, ValueError):
+                        wait = min(2 ** attempt, 20)
+                    if attempt >= self.cfg.retries or wait > 120:
+                        raise DataError(
+                            f"MEXC_RATE_LIMIT: HTTP {response.status_code} from {path}; "
+                            f"Retry-After={retry_after!r}. Stop and rerun after the exchange limit clears."
+                        )
+                    print(f"[RATE LIMIT] HTTP {response.status_code} {path}; wait {wait:.1f}s", flush=True)
                     time.sleep(wait)
-            if host_forbidden:
-                continue
-            # A non-403 failure after retries is not evidence that another host
-            # will work, but try it once the first endpoint is exhausted.
-        if forbidden_hosts and len(forbidden_hosts) == len(self.base_urls):
+                    continue
+                if response.status_code >= 500:
+                    raise requests.HTTPError(f"HTTP {response.status_code}: {getattr(response, 'text', '')[:250]}")
+                response.raise_for_status()
+                try:
+                    return response.json()
+                except ValueError as exc:
+                    raise DataError(f"MEXC returned invalid JSON from {path}") from exc
+            except DataError:
+                raise
+            except (requests.RequestException, ValueError) as exc:
+                last = exc
+                if attempt >= self.cfg.retries:
+                    break
+                wait = min(2 ** attempt, 20)
+                print(f"[RETRY] {base_url}{path} attempt {attempt + 1}/{self.cfg.retries}: {exc}; sleep {wait}s", flush=True)
+                time.sleep(wait)
+        raise DataError(f"MEXC request failed after retries: {path} {params or {}}: {last}")
+
+    def _futures_data(self, path: str, params: dict[str, Any]) -> Any:
+        payload = self._get_json(self.futures_base_url, path, params)
+        if not isinstance(payload, dict):
+            raise DataError(f"Unexpected MEXC Futures response type at {path}: {type(payload).__name__}")
+        if payload.get("success") is False:
             raise DataError(
-                "BYBIT_ACCESS_BLOCKED: all official Bybit REST hosts returned HTTP 403: "
-                + ", ".join(forbidden_hosts)
-                + ". Bybit's official API guide states that requests from US and Mainland China IPs are restricted. "
-                  "Run this workflow on a self-hosted runner in a supported region, or migrate the research data adapter "
-                  "to another exchange; do not skip symbols or interpret this as a trading-strategy failure."
+                f"MEXC Futures API error at {path}: code={payload.get('code')}, "
+                f"message={payload.get('message') or payload.get('msg')}"
             )
-        raise DataError(f"Request failed after retries: {path} {params}: {last}")
+        code = payload.get("code", 0)
+        if code not in (0, "0", None):
+            raise DataError(f"MEXC Futures API error {code} at {path}: {payload.get('message') or payload.get('msg')}")
+        if "data" not in payload or payload.get("data") is None:
+            raise DataError(f"MEXC Futures returned no data at {path}")
+        return payload["data"]
 
     def _cache_path(self, kind: str, symbol: str, start_ms: int, end_ms: int) -> Path:
         safe = symbol.replace("/", "_").replace(":", "_")
@@ -143,132 +175,221 @@ class BybitPublicClient:
         folder.mkdir(parents=True, exist_ok=True)
         return folder / f"{kind}_{safe}_{start_ms}_{end_ms}.csv"
 
+    @staticmethod
+    def _futures_kline_frame(data: Any, symbol: str, dataset: str) -> pd.DataFrame:
+        if isinstance(data, dict):
+            keys = ("time", "open", "high", "low", "close", "vol")
+            missing = [key for key in keys if key not in data]
+            if missing:
+                raise DataError(f"{symbol} {dataset}: MEXC kline response missing fields {missing}")
+            lengths = [len(data.get(key, [])) for key in keys]
+            if len(set(lengths)) != 1:
+                raise DataError(f"{symbol} {dataset}: inconsistent MEXC kline array lengths {dict(zip(keys, lengths))}")
+            frame = pd.DataFrame({
+                "time": data["time"], "open": data["open"], "high": data["high"],
+                "low": data["low"], "close": data["close"], "volume": data["vol"],
+            })
+            amount = data.get("amount")
+            frame["turnover"] = amount if amount is not None and len(amount) == len(frame) else np.nan
+        elif isinstance(data, list):
+            # MEXC's published response is columnar, but the original bot also
+            # handled row-oriented responses. Accept both shapes defensively.
+            normalized = []
+            for row in data:
+                if not isinstance(row, (list, tuple)) or len(row) < 6:
+                    continue
+                normalized.append({
+                    "time": row[0], "open": row[1], "high": row[2], "low": row[3],
+                    "close": row[4], "volume": row[5],
+                    "turnover": row[6] if len(row) > 6 else np.nan,
+                })
+            if not normalized:
+                raise DataError(f"{symbol} {dataset}: empty/unrecognized MEXC row-oriented kline data")
+            frame = pd.DataFrame(normalized)
+        else:
+            raise DataError(f"{symbol} {dataset}: expected MEXC kline object/rows, got {type(data).__name__}")
+        frame["time"] = pd.to_numeric(frame["time"], errors="coerce")
+        # MEXC Futures candle times are Unix seconds; normalize to milliseconds.
+        if frame["time"].notna().any() and float(frame["time"].dropna().max()) < 100_000_000_000:
+            frame["time"] = frame["time"] * 1000
+        return frame
+
+    @staticmethod
+    def _spot_kline_frame(rows: Any, symbol: str) -> pd.DataFrame:
+        if not isinstance(rows, list):
+            raise DataError(f"{symbol} Spot: expected MEXC Spot kline array, got {type(rows).__name__}")
+        normalized = []
+        for row in rows:
+            if not isinstance(row, (list, tuple)) or len(row) < 6:
+                continue
+            normalized.append({
+                "time": row[0], "open": row[1], "high": row[2], "low": row[3],
+                "close": row[4], "volume": row[5],
+                "turnover": row[7] if len(row) > 7 else np.nan,
+            })
+        if not normalized:
+            raise DataError(f"{symbol} Spot: MEXC returned no usable 4h candles")
+        return pd.DataFrame(normalized)
+
     def get_klines(self, category: str, symbol: str, start_ms: int, end_ms: int) -> pd.DataFrame:
-        """Fetch closed 4h candles, paging backwards (Bybit returns newest-first)."""
-        kind = f"kline_{category}_{INTERVAL}"
+        """Fetch complete closed 4h Futures or Spot candles in bounded API windows."""
+        category = category.lower()
+        if category not in {"linear", "futures", "spot"}:
+            raise ValueError(f"Unsupported MEXC market category: {category}")
+        kind = f"kline_{category}_4h"
         cache = self._cache_path(kind, symbol, start_ms, end_ms)
         if cache.exists():
-            df = pd.read_csv(cache)
-            return validate_ohlcv(df, symbol, category)
-        rows: list[list[Any]] = []
-        cursor_end = end_ms - 1
+            return validate_ohlcv(pd.read_csv(cache), symbol, category)
+
+        rows: list[pd.DataFrame] = []
+        # Futures endpoint documents a 2,000-candle maximum. Spot docs have
+        # historically differed on their maximum; use only 450 bars and limit=500.
+        page_bars = 1800 if category in {"linear", "futures"} else 450
+        cursor = start_ms
         pages = 0
-        while cursor_end >= start_ms:
-            p = self._get("/v5/market/kline", {
-                "category": category, "symbol": symbol, "interval": INTERVAL,
-                "start": start_ms, "end": cursor_end, "limit": 1000,
-            })
-            data = p.get("result", {}).get("list", [])
-            if not data:
-                break
-            page = [r for r in data if len(r) >= 7 and start_ms <= int(r[0]) < end_ms]
-            rows.extend(page)
-            oldest = min((int(r[0]) for r in page), default=None)
+        while cursor < end_ms:
+            chunk_end = min(end_ms, cursor + page_bars * BAR_MS)
+            if category in {"linear", "futures"}:
+                contract = mexc_contract_symbol(symbol)
+                path = f"/api/v1/contract/kline/{contract}"
+                params = {
+                    "interval": FUTURES_INTERVAL,
+                    "start": int(cursor // 1000),
+                    "end": int((chunk_end - 1) // 1000),
+                }
+                data = self._futures_data(path, params)
+                part = self._futures_kline_frame(data, symbol, "Futures")
+            else:
+                spot = mexc_spot_symbol(symbol)
+                path = "/api/v3/klines"
+                params = {
+                    "symbol": spot, "interval": SPOT_INTERVAL,
+                    "startTime": int(cursor), "endTime": int(chunk_end - 1), "limit": 500,
+                }
+                data = self._get_json(self.spot_base_url, path, params)
+                part = self._spot_kline_frame(data, symbol)
+            part["time"] = pd.to_numeric(part["time"], errors="coerce")
+            part = part.dropna(subset=["time"])
+            part["time"] = part["time"].astype("int64")
+            part = part[(part["time"] >= cursor) & (part["time"] < chunk_end)]
+            if not part.empty:
+                rows.append(part)
+            cursor = chunk_end
             pages += 1
-            if oldest is None or oldest <= start_ms or oldest >= cursor_end:
-                break
-            cursor_end = oldest - 1
             if pages > 100:
-                raise DataError(f"Kline pagination safety stop for {symbol} {category}")
+                raise DataError(f"MEXC kline pagination safety stop for {symbol} {category}")
+
         if not rows:
-            raise DataError(f"No {category} 4h candles for {symbol} in requested interval")
-        df = pd.DataFrame(rows, columns=["time", "open", "high", "low", "close", "volume", "turnover"])
-        df = validate_ohlcv(df, symbol, category)
-        df.to_csv(cache, index=False)
-        return df
+            raise DataError(f"No MEXC {category} 4h candles for {symbol} in requested interval")
+        frame = pd.concat(rows, ignore_index=True)
+        frame = validate_ohlcv(frame, symbol, category)
+        # API times are candle-open timestamps; only retain candles fully closed by end_ms.
+        frame = frame[frame["time"] + BAR_MS <= end_ms].reset_index(drop=True)
+        if frame.empty:
+            raise DataError(f"No fully closed MEXC {category} 4h candles for {symbol}")
+        frame.to_csv(cache, index=False)
+        return frame
 
     def get_mark_klines(self, symbol: str, start_ms: int, end_ms: int) -> pd.DataFrame:
-        """Fetch historical 4h mark-price candles; API response has five fields."""
-        cache = self._cache_path(f"mark_kline_linear_{INTERVAL}", symbol, start_ms, end_ms)
+        """Fetch historical MEXC Fair Price candles (mark-reference proxy) at 4h."""
+        cache = self._cache_path("fair_price_kline_4h", symbol, start_ms, end_ms)
         if cache.exists():
             return validate_mark_ohlcv(pd.read_csv(cache), symbol)
-        rows: list[list[Any]] = []
-        cursor_end = end_ms - 1
+        contract = mexc_contract_symbol(symbol)
+        rows: list[pd.DataFrame] = []
+        cursor = start_ms
         pages = 0
-        while cursor_end >= start_ms:
-            payload = self._get("/v5/market/mark-price-kline", {
-                "category": "linear", "symbol": symbol, "interval": INTERVAL,
-                "start": start_ms, "end": cursor_end, "limit": 1000,
+        while cursor < end_ms:
+            chunk_end = min(end_ms, cursor + 1800 * BAR_MS)
+            path = f"/api/v1/contract/kline/fair_price/{contract}"
+            data = self._futures_data(path, {
+                "interval": FUTURES_INTERVAL,
+                "start": int(cursor // 1000),
+                "end": int((chunk_end - 1) // 1000),
             })
-            page_data = payload.get("result", {}).get("list", [])
-            if not page_data:
-                break
-            page = [r for r in page_data if len(r) >= 5 and start_ms <= int(r[0]) < end_ms]
-            rows.extend(page)
-            oldest = min((int(r[0]) for r in page), default=None)
+            part = self._futures_kline_frame(data, symbol, "Fair Price")
+            part = part[["time", "open", "high", "low", "close"]]
+            part = part.dropna(subset=["time"])
+            part["time"] = part["time"].astype("int64")
+            part = part[(part["time"] >= cursor) & (part["time"] < chunk_end)]
+            if not part.empty:
+                rows.append(part)
+            cursor = chunk_end
             pages += 1
-            if oldest is None or oldest <= start_ms or oldest >= cursor_end:
-                break
-            cursor_end = oldest - 1
             if pages > 100:
-                raise DataError(f"Mark-price pagination safety stop for {symbol}")
+                raise DataError(f"MEXC Fair Price pagination safety stop for {symbol}")
         if not rows:
-            raise DataError(f"No mark-price 4h candles for {symbol}")
-        df = pd.DataFrame(rows, columns=["time", "open", "high", "low", "close"])
-        df = validate_mark_ohlcv(df, symbol)
-        df.to_csv(cache, index=False)
-        return df
+            raise DataError(f"No MEXC Fair Price 4h candles for {symbol}")
+        frame = validate_mark_ohlcv(pd.concat(rows, ignore_index=True), symbol)
+        frame = frame[frame["time"] + BAR_MS <= end_ms].reset_index(drop=True)
+        if frame.empty:
+            raise DataError(f"No fully closed MEXC Fair Price candles for {symbol}")
+        frame.to_csv(cache, index=False)
+        return frame
 
     def get_open_interest(self, symbol: str, start_ms: int, end_ms: int) -> pd.DataFrame:
-        """Fetch 4h historical OI in chunks of <= 199 bars; no synthetic backfill."""
-        cache = self._cache_path("open_interest_4h", symbol, start_ms, end_ms)
-        if cache.exists():
-            return validate_oi(pd.read_csv(cache), symbol)
-        rows: list[dict[str, Any]] = []
-        chunk_bars = 190
-        cursor = start_ms
-        while cursor < end_ms:
-            chunk_end = min(end_ms - 1, cursor + chunk_bars * BAR_MS - 1)
-            p = self._get("/v5/market/open-interest", {
-                "category": "linear", "symbol": symbol, "intervalTime": "4h",
-                "startTime": cursor, "endTime": chunk_end, "limit": 200,
-            })
-            data = p.get("result", {}).get("list", [])
-            for item in data:
-                if "timestamp" in item and "openInterest" in item:
-                    rows.append({"timestamp": int(item["timestamp"]), "open_interest": float(item["openInterest"])})
-            cursor = chunk_end + 1
-        if not rows:
-            raise DataError(f"No historical OI for {symbol}")
-        df = validate_oi(pd.DataFrame(rows), symbol)
-        df.to_csv(cache, index=False)
-        return df
+        """Historical OI is deliberately unsupported rather than fabricated.
+
+        MEXC's documented public ticker includes current `holdVol`, but its public
+        market API reference does not document an OI history endpoint. A current
+        snapshot cannot be backfilled into a 4h history without look-ahead bias.
+        """
+        raise DataError(
+            "MEXC_HISTORICAL_OI_UNAVAILABLE: the public Futures ticker exposes only current holdVol; "
+            "the documented public API has no historical OI time series. Strategy B is marked NOT TESTED. "
+            "Do not forward-fill the current OI value or infer historical OI from price/volume."
+        )
 
     def get_funding(self, symbol: str, start_ms: int, end_ms: int) -> pd.DataFrame:
-        """Fetch historical funding events backwards using endTime-only pagination."""
-        cache = self._cache_path("funding", symbol, start_ms, end_ms)
+        """Fetch historical MEXC funding events using documented page_num/page_size."""
+        cache = self._cache_path("funding_history", symbol, start_ms, end_ms)
         if cache.exists():
             return validate_funding(pd.read_csv(cache), symbol)
+        contract = mexc_contract_symbol(symbol)
         rows: list[dict[str, Any]] = []
-        cursor_end = end_ms - 1
-        pages = 0
-        while cursor_end > start_ms:
-            p = self._get("/v5/market/funding/history", {
-                "category": "linear", "symbol": symbol,
-                "endTime": cursor_end, "limit": 200,
+        page_num = 1
+        max_pages = 1000
+        total_pages: int | None = None
+        while page_num <= max_pages:
+            data = self._futures_data("/api/v1/contract/funding_rate/history", {
+                "symbol": contract, "page_num": page_num, "page_size": 1000,
             })
-            data = p.get("result", {}).get("list", [])
-            if not data:
-                break
-            page = []
-            for item in data:
-                ts = int(item["fundingRateTimestamp"])
+            if not isinstance(data, dict):
+                raise DataError(f"{symbol}: unexpected MEXC Funding history format")
+            result_list = data.get("resultList", [])
+            if not isinstance(result_list, list):
+                raise DataError(f"{symbol}: MEXC Funding resultList is not a list")
+            if total_pages is None:
+                try:
+                    total_pages = int(data.get("totalPage", 0)) or None
+                except (TypeError, ValueError):
+                    total_pages = None
+            page_times: list[int] = []
+            for item in result_list:
+                try:
+                    ts = int(item["settleTime"])
+                    rate = float(item["fundingRate"])
+                except (KeyError, TypeError, ValueError):
+                    continue
+                page_times.append(ts)
                 if start_ms <= ts < end_ms:
-                    page.append({"timestamp": ts, "funding_rate": float(item["fundingRate"])})
-            rows.extend(page)
-            oldest = min((x["timestamp"] for x in data), default=None)
-            pages += 1
-            if oldest is None or oldest <= start_ms or oldest >= cursor_end:
+                    rows.append({"timestamp": ts, "funding_rate": rate})
+            if not result_list:
                 break
-            cursor_end = oldest - 1
-            if pages > 100:
-                raise DataError(f"Funding pagination safety stop for {symbol}")
+            # MEXC examples return newest events first. Once this page has moved
+            # entirely before start_ms, older pages cannot contribute to the range.
+            if page_times and max(page_times) < start_ms:
+                break
+            if total_pages is not None and page_num >= total_pages:
+                break
+            page_num += 1
+            if page_num > max_pages:
+                raise DataError(f"{symbol}: MEXC Funding history exceeded {max_pages} pages")
         if not rows:
-            raise DataError(f"No funding history for {symbol}")
-        df = validate_funding(pd.DataFrame(rows), symbol)
-        df.to_csv(cache, index=False)
-        return df
-
+            raise DataError(f"No MEXC Funding history for {symbol} in requested interval")
+        frame = validate_funding(pd.DataFrame(rows), symbol)
+        frame.to_csv(cache, index=False)
+        return frame
 
 def validate_ohlcv(df: pd.DataFrame, symbol: str, category: str) -> pd.DataFrame:
     required = ["time", "open", "high", "low", "close", "volume"]
@@ -887,7 +1008,7 @@ def _funding_cashflow_sum(events: pd.DataFrame, close_times: np.ndarray,
                           mark_closes: np.ndarray | None = None) -> float:
     """Funding received by a fixed-quantity short, scaled by settlement mark/entry notional.
 
-    Prefer the latest completed 4h Bybit Mark Price close at/before each settlement.
+    Prefer the latest completed 4h MEXC Fair Price close at/before each settlement.
     Only when that mark candle is missing/stale does the function use the latest
     completed traded-price close as a documented approximation.
     """
@@ -1271,6 +1392,7 @@ def coverage_row(symbol: str, price: pd.DataFrame, oi: pd.DataFrame | None, fund
         "first_price_time": pd.Timestamp(first, unit="ms", tz="UTC").isoformat(),
         "warmup_bars_before_test": warmup_bars,
         "oi_bars_test": int(len(oi_test)), "oi_coverage_pct": round(oi_cov * 100, 3),
+        "historical_oi_source_available": bool(oi is not None),
         "funding_events_test": int(len(f_test)), "funding_coverage_pct": round(f_cov * 100, 3),
         "funding_interval_median_hours": round(f_interval_h, 2),
         "funding_warmup_events": funding_warmup_events,
@@ -1297,7 +1419,8 @@ def load_symbols(path: Path | None, inline: str | None) -> list[str]:
                  if line.strip() and not line.lstrip().startswith("#")]
     else:
         items = DEFAULT_SYMBOLS[:]
-    out = list(dict.fromkeys(items))
+    # Accept both original bot form (BTC_USDT) and API/internal form (BTCUSDT).
+    out = list(dict.fromkeys(mexc_contract_symbol(x).replace("_", "") for x in items))
     if not out:
         raise SystemExit("No symbols configured.")
     return out
@@ -1319,9 +1442,9 @@ def run_research(args: argparse.Namespace) -> int:
     symbols = load_symbols(Path(args.symbols_file) if args.symbols_file else None, args.symbols)
     if args.max_symbols and args.max_symbols > 0:
         symbols = symbols[:args.max_symbols]
-    client = BybitPublicClient(cfg)
+    client = MexcPublicClient(cfg)
     cfg.out_dir.mkdir(parents=True, exist_ok=True)
-    print(f"[INFO] source=Bybit V5; endpoints={BASE_URLS}; symbols={len(symbols)}; test={pd.Timestamp(test_start, unit='ms', tz='UTC')}..{pd.Timestamp(test_end, unit='ms', tz='UTC')}; fetch_start={pd.Timestamp(fetch_start, unit='ms', tz='UTC')}", flush=True)
+    print(f"[INFO] source=MEXC Futures + Spot; futures_endpoint={FUTURES_BASE_URL}; spot_endpoint={SPOT_BASE_URL}; symbols={len(symbols)}; test={pd.Timestamp(test_start, unit='ms', tz='UTC')}..{pd.Timestamp(test_end, unit='ms', tz='UTC')}; fetch_start={pd.Timestamp(fetch_start, unit='ms', tz='UTC')}", flush=True)
 
     prices: dict[str, pd.DataFrame] = {}
     spots: dict[str, pd.DataFrame | None] = {}
@@ -1335,10 +1458,10 @@ def run_research(args: argparse.Namespace) -> int:
         try:
             prices[symbol] = client.get_klines("linear", symbol, fetch_start, test_end)
         except Exception as exc:
-            if "BYBIT_ACCESS_BLOCKED" in str(exc):
+            if "MEXC_ACCESS_BLOCKED" in str(exc):
                 raise SystemExit(str(exc))
-            errors.append({"symbol": symbol, "dataset": "linear_klines", "error": f"{type(exc).__name__}: {exc}"})
-            print(f"[SKIP] {symbol} linear candles: {exc}", flush=True)
+            errors.append({"symbol": symbol, "dataset": "futures_klines", "error": f"{type(exc).__name__}: {exc}"})
+            print(f"[SKIP] {symbol} Futures candles: {exc}", flush=True)
             continue
         try:
             ois[symbol] = client.get_open_interest(symbol, fetch_start, test_end)
@@ -1362,13 +1485,13 @@ def run_research(args: argparse.Namespace) -> int:
             marks[symbol] = client.get_mark_klines(symbol, fetch_start, test_end)
         except Exception as exc:
             marks[symbol] = None
-            errors.append({"symbol": symbol, "dataset": "mark_price_klines", "error": f"{type(exc).__name__}: {exc}"})
-            print(f"[WARN] {symbol} mark price unavailable: {exc}", flush=True)
+            errors.append({"symbol": symbol, "dataset": "fair_price_klines", "error": f"{type(exc).__name__}: {exc}"})
+            print(f"[WARN] {symbol} Fair Price unavailable: {exc}", flush=True)
         coverage.append(coverage_row(symbol, prices[symbol], ois[symbol], fundings[symbol], spots[symbol], marks[symbol],
                                      test_start, test_end, cfg))
 
     if not prices:
-        raise SystemExit("No price data downloaded. Check Bybit API access from this runner; see BYBIT_ACCESS_BLOCKED diagnostics or use a supported-region self-hosted runner.")
+        raise SystemExit("No MEXC Futures price data downloaded. Check MEXC API/WAF access from this runner; see MEXC_ACCESS_BLOCKED diagnostics. No strategy result can be calculated without price data.")
 
     frames: dict[str, pd.DataFrame] = {}
     eligible = {x["symbol"]: x for x in coverage}
@@ -1439,12 +1562,32 @@ def run_research(args: argparse.Namespace) -> int:
     signal_counts = signals_df.groupby("strategy").size().to_dict() if len(signals_df) else {}
     entered_counts = (signals_df[signals_df.get("candidate_status", pd.Series(dtype=str)) == "ENTERED"]
                       .groupby("strategy").size().to_dict()) if len(signals_df) else {}
+    any_ad = any(bool(x.get("a_d_price_eligible")) for x in coverage)
+    any_c = any(bool(x.get("c_carry_eligible")) for x in coverage)
+    any_e = any(bool(x.get("e_price_eligible")) for x in coverage)
+    d_testable = len(eligible_rs) >= cfg.min_cross_section
+    research_status = {
+        STRATEGIES[0]: ("TESTED" if any_ad else "NOT_TESTED_INSUFFICIENT_PRICE_HISTORY"),
+        STRATEGIES[1]: "NOT_TESTED_MISSING_HISTORICAL_OI",
+        STRATEGIES[2]: ("TESTED" if any_c else "NOT_TESTED_INSUFFICIENT_SPOT_FUNDING_OR_FAIR_PRICE"),
+        STRATEGIES[3]: ("TESTED" if d_testable else "NOT_TESTED_INSUFFICIENT_CROSS_SECTION"),
+        STRATEGIES[4]: ("TESTED" if any_e else "NOT_TESTED_INSUFFICIENT_PRICE_HISTORY"),
+    }
     for row in summaries:
-        generated = int(signal_counts.get(row["strategy"], 0))
-        entered = int(entered_counts.get(row["strategy"], 0))
-        row["signals_generated"] = generated
-        row["signals_entered"] = entered
-        row["signal_conversion_pct"] = (entered / generated * 100.0) if generated else np.nan
+        strategy = row["strategy"]
+        generated = int(signal_counts.get(strategy, 0))
+        entered = int(entered_counts.get(strategy, 0))
+        row["research_status"] = research_status[strategy]
+        row["status_reason"] = {
+            STRATEGIES[0]: "قیمت/گرم‌سازی کافی" if research_status[strategy] == "TESTED" else "کندل قیمت یا warm-up کافی نیست",
+            STRATEGIES[1]: "MEXC داده تاریخی OI عمومی ندارد؛ هیچ بک‌تستی انجام نشده است",
+            STRATEGIES[2]: "Spot، Funding و Fair Price پوشش کافی دارند" if research_status[strategy] == "TESTED" else "پوشش همزمان Spot/Funding/Fair Price برای این بسته کافی نیست",
+            STRATEGIES[3]: f"حداقل {cfg.min_cross_section} نماد همزمان واجد شرایط" if research_status[strategy] == "TESTED" else f"کمتر از {cfg.min_cross_section} نماد همزمان واجد شرایط",
+            STRATEGIES[4]: "قیمت کافی" if research_status[strategy] == "TESTED" else "کندل قیمت کافی نیست",
+        }[strategy]
+        row["signals_generated"] = generated if research_status[strategy] == "TESTED" else np.nan
+        row["signals_entered"] = entered if research_status[strategy] == "TESTED" else np.nan
+        row["signal_conversion_pct"] = (entered / generated * 100.0) if generated and research_status[strategy] == "TESTED" else np.nan
     summary_df = pd.DataFrame(summaries)
 
     # Always emit the full report set, even when a strategy produces zero trades.
@@ -1505,7 +1648,10 @@ def run_research(args: argparse.Namespace) -> int:
                               "avg_net_return_pct": float(net.mean()), "sum_net_return_pct": float(net.sum()),
                               "profit_factor": float(positive / negative) if negative > 0 else float("inf"),
                               "win_rate_pct": float((net > 0).mean() * 100)})
-    pd.DataFrame(sens_rows).to_csv(cfg.out_dir / "cost_sensitivity.csv", index=False)
+    cost_sensitivity_df = pd.DataFrame(sens_rows)
+    if len(cost_sensitivity_df):
+        cost_sensitivity_df["research_status"] = cost_sensitivity_df["strategy"].map(research_status)
+    cost_sensitivity_df.to_csv(cfg.out_dir / "cost_sensitivity.csv", index=False)
 
     if len(closed_trades_df):
         closed_trades_df.groupby(["strategy", "exit_reason"], dropna=False).agg(
@@ -1535,7 +1681,21 @@ def run_research(args: argparse.Namespace) -> int:
         pd.DataFrame(columns=["strategy", "direction", "trades", "avg_net_return_pct", "sum_net_return_pct", "avg_r"]).to_csv(cfg.out_dir / "direction_summary.csv", index=False)
 
     run_meta = {
-        "version": VERSION, "data_source": "Bybit V5 public API",
+        "version": VERSION, "data_source": "MEXC Futures public API + MEXC Spot public API",
+        "futures_base_url": FUTURES_BASE_URL, "spot_base_url": SPOT_BASE_URL,
+        "historical_open_interest_available": False,
+        "historical_open_interest_limitation": "MEXC public Futures API exposes current ticker holdVol but no documented historical OI time series; Strategy B is NOT TESTED.",
+        "strategy_research_status": research_status,
+        "market_data_scope": {
+            "futures_symbols": symbols,
+            "internal_symbol_format": "BASEUSDT",
+            "mexc_futures_symbol_format": "BASE_USDT",
+            "futures_interval": FUTURES_INTERVAL,
+            "spot_interval": SPOT_INTERVAL,
+            "fair_price_interval": FUTURES_INTERVAL,
+            "funding_history": "page_num/page_size; settleTime milliseconds",
+            "historical_oi": "not available from this adapter; no synthetic series",
+        },
         "test_start_utc": pd.Timestamp(test_start, unit="ms", tz="UTC").isoformat(),
         "test_end_utc": pd.Timestamp(test_end, unit="ms", tz="UTC").isoformat(),
         "fetch_start_utc": pd.Timestamp(fetch_start, unit="ms", tz="UTC").isoformat(),
@@ -1549,7 +1709,7 @@ def run_research(args: argparse.Namespace) -> int:
             "signals are evaluated only after a fully closed 4h candle",
             "entries are at the next 4h candle open, never at the signal close",
             "Donchian breakout levels are shifted by one candle",
-            "OI values stamped at interval start are made available only after that 4h interval closes",
+            "OI values, if supplied by an external historical source, would be made available only after that 4h interval closes; MEXC adapter intentionally supplies no historical OI",
             "funding is joined backward as-of by settlement timestamp; a settlement at the entry timestamp is excluded and later settlements are accrued once",
             "relative-strength lookbacks use exact 7-day and 30-day elapsed timestamps; missing bars do not stretch the horizon; BTC is benchmark only, not a tradable candidate",
             "spot/perpetual carry entries require matched 4h spot and perpetual timestamps and re-check the filled basis at next-open execution",
@@ -1557,13 +1717,15 @@ def run_research(args: argparse.Namespace) -> int:
             "historical data gaps are not forward-filled; rolling price indicators restart after a gap; open trades are flattened at next observed open after a gap",
         ],
         "limitations": [
-            "Market data is Bybit, not KCEX/MEXC; confirm venue transferability separately.",
-            "Squeeze uses historical OI + funding + price/volume; signed candle volume is only a proxy, not true trade-level CVD.",
+            "Market data comes from the same MEXC Futures venue as the original bot; spot leg is MEXC Spot.",
+            "Strategy B is NOT TESTED because MEXC public endpoints do not provide a documented historical OI time series. Current ticker holdVol is not backfilled or treated as history.",
+            "If historical OI later becomes available from a verified archive/provider, Strategy B must be rerun with its timestamp/coverage controls; the present report cannot rank B.",
+            "Squeeze design uses OI + funding + price/volume when supported; signed candle volume is only a proxy, not true trade-level CVD.",
             "No historical liquidation tape or full historical order book/spread depth is included.",
             "Cash-and-carry assumes equal spot and perp notionals; borrowing, collateral haircuts, re-hedging, margin liquidation and venue-specific fee tiers are not modelled.",
-            "Cash-and-carry funding cash flow is scaled by the latest completed 4h Mark Price close/entry price; it approximates, but is not the exact tick-level mark price at each funding settlement. A recent mark candle is preferred; a missing mark candle uses a documented recent traded-price close fallback.",
+            "Cash-and-carry funding cash flow is scaled by the latest completed MEXC Fair Price 4h close/entry price; this approximates, but is not the exact tick-level fair price at each funding settlement. A recent fair-price candle is preferred; a missing fair-price candle uses a documented recent traded-price close fallback.",
             "Cash-and-carry will not open a new position when the latest known funding settlement is stale by more than max(12 hours, twice the symbol's median funding interval).",
-            "Cash-and-carry basis widening is checked on synchronized 4h closing spreads; intrabar spread extremes are not reconstructed. Carry eligibility requires mark-price coverage above the configured threshold.",
+            "Cash-and-carry basis widening is checked on synchronized 4h closing spreads; intrabar spread extremes are not reconstructed. Carry eligibility requires Fair Price coverage above the configured threshold.",
             "The symbol universe is a current fixed list and has survivorship/listing bias; symbols with insufficient history are marked in coverage and excluded from affected engines.",
             "Fees and slippage are configurable assumptions, not measured historical execution costs.",
             "Portfolio results are reported as independent trade outcomes and non-compounded sums; simultaneous positions are not compounded into one fully constrained account equity curve.",
@@ -1573,7 +1735,7 @@ def run_research(args: argparse.Namespace) -> int:
         ],
         "strategy_definitions": {
             STRATEGIES[0]: "20-bar Donchian breakout, daily EMA200 regime, ADX>=18, volume>=1.25x; 2 ATR initial stop, 3 ATR Chandelier trail, 10-bar channel exit, 45-day max hold.",
-            STRATEGIES[1]: "20-bar liquidity sweep/reclaim or reject, 4h OI contraction <=1.5%, funding in crowded-side 15th/85th percentile, volume>=1.5x; 2R target, stop beyond sweep, 20-bar max hold.",
+            STRATEGIES[1]: "RESEARCH RULE DEFINED BUT NOT TESTED on MEXC: 20-bar liquidity sweep/reclaim or reject, 4h OI contraction <=1.5%, funding in crowded-side 15th/85th percentile, volume>=1.5x; 2R target, stop beyond sweep, 20-bar max hold. Historical OI is unavailable from this adapter.",
             STRATEGIES[2]: "Long spot + short perpetual when 3 latest funding rates are positive and projected 7-day funding exceeds 1.25x round-trip cost; exit on 0.75pp basis widening, two negative settlements or 7-day max hold.",
             STRATEGIES[3]: "Cross-sectional 7d/30d relative momentum vs BTC; top/bottom 20% with daily EMA200 regime; exit on rank retreat to 60th/40th percentile or 30-day max hold; 2.5 ATR stop.",
             STRATEGIES[4]: "ADX<18, Bollinger 20/2 rejection back inside band, RSI<=40/ >=60; target 20-bar mean, stop beyond rejection candle / 1 ATR, 4-day max hold.",
@@ -1606,21 +1768,25 @@ def build_report(summary: pd.DataFrame, coverage: pd.DataFrame, errors: list[dic
         "",
         "## مقایسه نتایج",
         "",
-        "| استراتژی | سیگنال | ورود | معاملات بسته | برد٪ | میانگین خالص٪ | جمع ساده٪ (غیرترکیبی) | PF | میانگین R | جمع R | افت R | ۹۵٪ CI میانگین R | باز در پایان | همزمانی بیشینه |",
-        "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|",
+        "| استراتژی | وضعیت آزمایش | دلیل/محدودیت | سیگنال | ورود | معاملات بسته | برد٪ | میانگین خالص٪ | جمع ساده٪ (غیرترکیبی) | PF | میانگین R | جمع R | افت R | ۹۵٪ CI میانگین R | باز در پایان | همزمانی بیشینه |",
+        "|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|",
     ]
     for _, r in summary.iterrows():
         def fmt(x: Any, n: int = 2) -> str:
             return "—" if pd.isna(x) else f"{float(x):.{n}f}"
         ci = f"[{fmt(r.get('ci95_avg_r_low'),3)}, {fmt(r.get('ci95_avg_r_high'),3)}]"
-        lines.append(f"| {r['strategy']} | {int(r.get('signals_generated',0))} | {int(r.get('signals_entered',0))} | {int(r.get('trades',0))} | {fmt(r.get('win_rate_pct'))} | {fmt(r.get('avg_net_return_pct'),3)} | {fmt(r.get('sum_trade_return_pct_noncompounded'),2)} | {fmt(r.get('profit_factor'))} | {fmt(r.get('avg_r'),3)} | {fmt(r.get('total_r'),2)} | {fmt(r.get('max_drawdown_r'),2)} | {ci} | {int(r.get('open_at_end',0))} | {fmt(r.get('max_concurrent_positions'),0)} |")
+        tested = str(r.get("research_status", "TESTED")) == "TESTED"
+        status_label = "آزمایش شد" if tested else "آزمایش نشد"
+        reason = str(r.get("status_reason", ""))
+        count = (lambda key: str(int(r.get(key, 0))) if tested and pd.notna(r.get(key, np.nan)) else "—")
+        lines.append(f"| {r['strategy']} | {status_label} ({r.get('research_status','')}) | {reason} | {count('signals_generated')} | {count('signals_entered')} | {count('trades')} | {fmt(r.get('win_rate_pct') if tested else np.nan)} | {fmt(r.get('avg_net_return_pct') if tested else np.nan,3)} | {fmt(r.get('sum_trade_return_pct_noncompounded') if tested else np.nan,2)} | {fmt(r.get('profit_factor') if tested else np.nan)} | {fmt(r.get('avg_r') if tested else np.nan,3)} | {fmt(r.get('total_r') if tested else np.nan,2)} | {fmt(r.get('max_drawdown_r') if tested else np.nan,2)} | {ci if tested else '—'} | {count('open_at_end')} | {fmt(r.get('max_concurrent_positions') if tested else np.nan,0)} |")
     lines += [
         "",
         "## روش اجرای بک‌تست و کنترل خطا",
         "",
         "- سیگنال فقط پس از بسته‌شدن کندل ۴ساعته محاسبه می‌شود؛ ورود در بازشدن کندل ۴ساعته بعدی است.",
         "- سطوح شکست Donchian از کندل قبلی ساخته می‌شوند؛ کندل سیگنال در محاسبه سقف/کف قبلی وارد نمی‌شود.",
-        "- Funding با زمان تسویه و OI با زمان دسترس‌پذیری گذشته‌نگر (as-of) به داده قیمت متصل می‌شوند.",
+        "- Funding با زمان تسویه به روش backward as-of متصل می‌شود. آداپتور MEXC داده تاریخی OI ارائه نمی‌کند؛ استراتژی B در این اجرا آزمایش نشده و صفر معامله آن به‌عنوان زیان/نتیجه تفسیر نمی‌شود.",
         "- کندل ناقص انتهای بازه حذف می‌شود؛ کندل گمشده مصنوعی ساخته یا forward-fill نمی‌شود.",
         "- اگر حد ضرر و هدف در یک کندل هر دو لمس شوند، حد ضرر مقدم فرض می‌شود.",
         "- قیمت ورود/خروج با اسلیپیج در قیمت fill شبیه‌سازی می‌شود؛ کارمزد جداگانه کسر می‌شود تا اسلیپیج دوبار شمرده نشود. ستون cost_pct مجموع هزینه تخمینی اسلیپیج و کارمزد است.",
@@ -1636,7 +1802,7 @@ def build_report(summary: pd.DataFrame, coverage: pd.DataFrame, errors: list[dic
     lines += ["", "## پوشش داده و صلاحیت نمادها", ""]
     if len(coverage):
         for _, r in coverage.iterrows():
-            lines.append(f"- {r['symbol']}: پوشش کل دوره آزمون={r.get('linear_coverage_full_test_period_pct',0)}٪ (از زمان لیست‌شدن={r['linear_coverage_since_first_pct']}٪)، OI={r['oi_bars_test']} ردیف، Funding آزمون={r['funding_events_test']} رویداد، Funding گرم‌سازی={r.get('funding_warmup_events',0)} رویداد در {r.get('funding_warmup_span_days',0)} روز، Spot={r['spot_bars_test']} کندل، Mark={r.get('mark_bars_test',0)} کندل؛ صلاحیت A/D={r['a_d_price_eligible']}، B={r['b_oi_eligible']}، C={r['c_carry_eligible']}، E={r['e_price_eligible']}.")
+            lines.append(f"- {r['symbol']}: پوشش Futures کل دوره آزمون={r.get('linear_coverage_full_test_period_pct',0)}٪ (از زمان اولین کندل={r['linear_coverage_since_first_pct']}٪)، OI تاریخی={r['oi_bars_test']} ردیف، Funding آزمون={r['funding_events_test']} رویداد، Funding گرم‌سازی={r.get('funding_warmup_events',0)} رویداد در {r.get('funding_warmup_span_days',0)} روز، Spot={r['spot_bars_test']} کندل، Fair Price={r.get('mark_bars_test',0)} کندل؛ صلاحیت A/D={r['a_d_price_eligible']}، B={r['b_oi_eligible']}، C={r['c_carry_eligible']}، E={r['e_price_eligible']}.")
     lines += ["", "## محدودیت‌هایی که نباید نادیده گرفته شوند", ""]
     for item in meta["limitations"]:
         lines.append(f"- {item}")
@@ -1655,7 +1821,7 @@ def parse_args() -> argparse.Namespace:
     p = argparse.ArgumentParser(description="One-year independent five-strategy crypto backtest")
     p.add_argument("--days", type=int, default=365)
     p.add_argument("--warmup-days", type=int, default=220)
-    p.add_argument("--symbols", default="", help="Comma-separated Bybit symbols, e.g. BTCUSDT,ETHUSDT")
+    p.add_argument("--symbols", default="", help="Comma-separated MEXC symbols, e.g. BTC_USDT,ETH_USDT")
     p.add_argument("--symbols-file", default="research_symbols.txt")
     p.add_argument("--max-symbols", type=int, default=0, help="0 means all symbols in the file")
     p.add_argument("--fee-rate", type=float, default=0.00055, help="Fee per side as decimal; 0.00055 = 0.055%%")
