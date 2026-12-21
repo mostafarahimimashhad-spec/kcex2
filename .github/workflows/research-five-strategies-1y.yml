@@ -1,0 +1,108 @@
+name: Five Strategies 365D Research Backtest
+
+on:
+  workflow_dispatch:
+    inputs:
+      days:
+        description: "طول دوره آزمون (روز؛ مقدار پیش‌فرض 365)"
+        required: true
+        default: "365"
+        type: number
+      max_symbols:
+        description: "حداکثر تعداد نماد؛ صفر یعنی همه 25 نماد"
+        required: true
+        default: "0"
+        type: number
+      fee_rate:
+        description: "کارمزد هر سمت به‌صورت اعشاری؛ 0.00055 یعنی 0.055 درصد"
+        required: true
+        default: "0.00055"
+        type: string
+      slippage:
+        description: "اسلیپیج هر اجرا به‌صورت اعشاری؛ 0.00020 یعنی 0.02 درصد"
+        required: true
+        default: "0.00020"
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: five-strategies-365d-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  research:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements.txt
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt
+
+      - name: Run validation and offline pipeline tests
+        run: python -m unittest tests.test_research_five -v
+
+      - name: Restore public market-data cache
+        uses: actions/cache@v4
+        with:
+          path: research_five_cache/
+          key: bybit-five-v1.2.0-${{ runner.os }}-${{ hashFiles('research_symbols.txt') }}
+          restore-keys: |
+            bybit-five-v1.2.0-${{ runner.os }}-${{ hashFiles('research_symbols.txt') }}-
+
+      - name: Run five-strategy historical research
+        env:
+          PYTHONUNBUFFERED: "1"
+        run: |
+          set -o pipefail
+          python -u research_backtest_five.py \
+            --days "${{ inputs.days }}" \
+            --warmup-days 220 \
+            --symbols-file research_symbols.txt \
+            --max-symbols "${{ inputs.max_symbols }}" \
+            --fee-rate "${{ inputs.fee_rate }}" \
+            --slippage "${{ inputs.slippage }}" \
+            --min-coverage 0.98 \
+            --min-oi-coverage 0.90 \
+            --min-funding-events 50 \
+            --min-cross-section 8 \
+            --request-delay 0.12 \
+            --retries 5 \
+            --timeout 25 \
+            --cache-dir research_five_cache \
+            --out-dir research_five_results \
+            2>&1 | tee research_five_backtest.log
+
+      - name: Add research report to GitHub Actions summary
+        if: always()
+        run: |
+          if [ -f research_five_results/REPORT_FA.md ]; then
+            cat research_five_results/REPORT_FA.md >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "## بک‌تست کامل نشد" >> "$GITHUB_STEP_SUMMARY"
+            echo "فایل گزارش ساخته نشده؛ لاگ زیر را بررسی کنید." >> "$GITHUB_STEP_SUMMARY"
+            tail -n 100 research_five_backtest.log >> "$GITHUB_STEP_SUMMARY" || true
+          fi
+
+      - name: Upload all research outputs and logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: five-strategies-${{ inputs.days }}d-results
+          path: |
+            research_five_results/
+            research_five_backtest.log
+          if-no-files-found: warn
+          retention-days: 90
