@@ -58,13 +58,15 @@ jobs:
         uses: actions/cache@v4
         with:
           path: research_five_cache/
-          key: bybit-five-v1.2.0-${{ runner.os }}-${{ hashFiles('research_symbols.txt') }}
+          key: bybit-five-v1.2.1-${{ runner.os }}-${{ hashFiles('research_symbols.txt') }}
           restore-keys: |
-            bybit-five-v1.2.0-${{ runner.os }}-${{ hashFiles('research_symbols.txt') }}-
+            bybit-five-v1.2.1-${{ runner.os }}-${{ hashFiles('research_symbols.txt') }}-
 
       - name: Run five-strategy historical research
         env:
           PYTHONUNBUFFERED: "1"
+          # Optional repository variable BYBIT_BASE_URLS can override the host list.
+          BYBIT_BASE_URLS: ${{ vars.BYBIT_BASE_URLS }}
         run: |
           set -o pipefail
           python -u research_backtest_five.py \
