@@ -544,3 +544,44 @@ class PositiveSignalGenerationTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+class BybitEndpointFailoverTests(unittest.TestCase):
+    class FakeResponse:
+        def __init__(self, status_code, payload=None, text="blocked"):
+            self.status_code = status_code
+            self._payload = payload or {"retCode": 0, "result": {}}
+            self.text = text
+
+        def raise_for_status(self):
+            if self.status_code >= 400:
+                import requests
+                raise requests.HTTPError(f"HTTP {self.status_code}: {self.text}")
+
+        def json(self):
+            return self._payload
+
+    def test_403_on_primary_uses_official_alternate_host(self):
+        from unittest.mock import patch
+        cfg = bt.Config(request_delay=0, retries=0)
+        client = bt.BybitPublicClient(cfg)
+        client.base_urls = ["https://primary.example", "https://alternate.example"]
+        with patch.object(client.session, "get", side_effect=[
+            self.FakeResponse(403), self.FakeResponse(200)
+        ]) as mocked:
+            result = client._get("/v5/market/kline", {"symbol": "BTCUSDT"})
+        self.assertEqual(result["retCode"], 0)
+        self.assertEqual(mocked.call_count, 2)
+        self.assertIn("alternate.example", mocked.call_args_list[1].args[0])
+
+    def test_403_on_all_hosts_returns_clear_access_blocked_error(self):
+        from unittest.mock import patch
+        cfg = bt.Config(request_delay=0, retries=0)
+        client = bt.BybitPublicClient(cfg)
+        client.base_urls = ["https://primary.example", "https://alternate.example"]
+        with patch.object(client.session, "get", side_effect=[
+            self.FakeResponse(403), self.FakeResponse(403)
+        ]):
+            with self.assertRaises(bt.DataError) as caught:
+                client._get("/v5/market/kline", {"symbol": "BTCUSDT"})
+        self.assertIn("BYBIT_ACCESS_BLOCKED", str(caught.exception))
+        self.assertIn("US and Mainland China IPs", str(caught.exception))
