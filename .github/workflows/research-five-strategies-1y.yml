@@ -9,7 +9,7 @@ on:
         default: "365"
         type: number
       max_symbols:
-        description: "حداکثر تعداد نماد؛ صفر یعنی همه 25 نماد"
+        description: "حداکثر تعداد نماد؛ صفر یعنی همه 16 نماد ربات اصلی"
         required: true
         default: "0"
         type: number
@@ -58,15 +58,16 @@ jobs:
         uses: actions/cache@v4
         with:
           path: research_five_cache/
-          key: bybit-five-v1.2.1-${{ runner.os }}-${{ hashFiles('research_symbols.txt') }}
+          key: mexc-five-v1.3.0-${{ runner.os }}-${{ hashFiles('research_symbols.txt') }}
           restore-keys: |
-            bybit-five-v1.2.1-${{ runner.os }}-${{ hashFiles('research_symbols.txt') }}-
+            mexc-five-v1.3.0-${{ runner.os }}-${{ hashFiles('research_symbols.txt') }}-
 
       - name: Run five-strategy historical research
         env:
           PYTHONUNBUFFERED: "1"
-          # Optional repository variable BYBIT_BASE_URLS can override the host list.
-          BYBIT_BASE_URLS: ${{ vars.BYBIT_BASE_URLS }}
+          # Same MEXC Futures endpoint as the original bot; Spot is used only for carry research.
+          MEXC_BASE_URL: https://contract.mexc.com
+          MEXC_SPOT_BASE_URL: https://api.mexc.com
         run: |
           set -o pipefail
           python -u research_backtest_five.py \
@@ -102,7 +103,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: five-strategies-${{ inputs.days }}d-results
+          name: mexc-five-strategies-${{ inputs.days }}d-results
           path: |
             research_five_results/
             research_five_backtest.log
