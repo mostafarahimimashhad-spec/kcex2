@@ -1,0 +1,113 @@
+name: MEXC Market Edge Discovery (365D)
+
+on:
+  workflow_dispatch:
+    inputs:
+      days:
+        description: "طول دوره تحقیق (روز)"
+        required: true
+        default: 365
+        type: number
+      fee_rate:
+        description: "کارمزد هر سمت؛ 0.00055 یعنی 0.055 درصد"
+        required: true
+        default: "0.00055"
+        type: string
+      slippage:
+        description: "اسلیپیج هر اجرا؛ 0.00020 یعنی 0.02 درصد"
+        required: true
+        default: "0.00020"
+        type: string
+      bootstrap_reps:
+        description: "تعداد بازنمونه‌گیری بلوکی"
+        required: true
+        default: 2000
+        type: number
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mexc-market-edge-discovery-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  discover:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements.txt
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt
+
+      - name: Run offline unit tests
+        run: python -m unittest tests.test_market_edge_discovery -v
+
+      - name: Restore MEXC historical data cache
+        uses: actions/cache@v6
+        with:
+          path: market_edge_cache/
+          key: mexc-market-edge-discovery-v2-${{ runner.os }}-${{ hashFiles('market_edge_discovery.py', 'discovery_symbols.txt') }}-${{ inputs.days }}d
+          restore-keys: |
+            mexc-market-edge-discovery-v2-${{ runner.os }}-
+
+      - name: Run market edge discovery
+        env:
+          PYTHONUNBUFFERED: "1"
+          MEXC_BASE_URL: https://contract.mexc.com
+        run: |
+          set -o pipefail
+          python -u market_edge_discovery.py \
+            --days "${{ inputs.days }}" \
+            --warmup-days 220 \
+            --symbols-file discovery_symbols.txt \
+            --fee-rate "${{ inputs.fee_rate }}" \
+            --slippage "${{ inputs.slippage }}" \
+            --request-delay 0.12 \
+            --retries 5 \
+            --timeout 25 \
+            --min-test-bars 540 \
+            --min-coverage-pct 90.0 \
+            --min-train-samples 150 \
+            --min-train-symbols 6 \
+            --min-train-weeks 12 \
+            --min-test-samples 60 \
+            --min-test-symbols 4 \
+            --finalists-per-side-horizon 15 \
+            --bootstrap-reps "${{ inputs.bootstrap_reps }}" \
+            --bootstrap-block-weeks 2 \
+            --cache-dir market_edge_cache \
+            --out-dir market_edge_results \
+            2>&1 | tee market_edge_discovery.log
+
+      - name: Add research summary
+        if: always()
+        run: |
+          if [ -f market_edge_results/REPORT_FA.md ]; then
+            cat market_edge_results/REPORT_FA.md >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "## تحقیق کامل نشد" >> "$GITHUB_STEP_SUMMARY"
+            tail -n 120 market_edge_discovery.log >> "$GITHUB_STEP_SUMMARY" || true
+          fi
+
+      - name: Upload reports, panel, and log
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: mexc-market-edge-discovery-${{ inputs.days }}d-results
+          path: |
+            market_edge_results/
+            market_edge_discovery.log
+          if-no-files-found: warn
+          retention-days: 90
