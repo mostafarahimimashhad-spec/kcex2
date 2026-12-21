@@ -384,9 +384,7 @@ class PipelineSmokeTests(unittest.TestCase):
                 return self._prices(symbol, start_ms, end_ms)
 
             def get_open_interest(self, symbol, start_ms, end_ms):
-                times = np.arange(start_ms, end_ms, bt.BAR_MS, dtype="int64")
-                values = 1_000_000 + np.arange(len(times), dtype=float) * 10
-                return pd.DataFrame({"timestamp": times, "open_interest": values})
+                raise bt.DataError("MEXC_HISTORICAL_OI_UNAVAILABLE: intentional smoke-test fixture")
 
             def get_funding(self, symbol, start_ms, end_ms):
                 step = 2 * bt.BAR_MS
@@ -406,12 +404,15 @@ class PipelineSmokeTests(unittest.TestCase):
                 cache_dir=str(root / "cache"), out_dir=str(root / "results"),
                 symbols=",".join(symbols), symbols_file="", max_symbols=0,
             )
-            with patch.object(bt, "BybitPublicClient", FakePublicClient), contextlib.redirect_stdout(io.StringIO()):
+            with patch.object(bt, "MexcPublicClient", FakePublicClient), contextlib.redirect_stdout(io.StringIO()):
                 status = bt.run_research(args)
             self.assertEqual(status, 0)
             results = root / "results"
             summary = pd.read_csv(results / "strategy_summary.csv")
             self.assertEqual(summary.strategy.tolist(), bt.STRATEGIES)
+            b_row = summary[summary.strategy == "B_LIQUIDITY_SQUEEZE"].iloc[0]
+            self.assertEqual(b_row.research_status, "NOT_TESTED_MISSING_HISTORICAL_OI")
+            self.assertTrue(pd.isna(b_row.signals_generated))
             required = ["trades.csv", "signals.csv", "signal_summary.csv", "data_coverage.csv",
                         "strategy_summary.csv", "data_errors.csv", "cost_sensitivity.csv", "open_positions_at_end.csv",
                         "exit_reason_summary.csv", "monthly_summary.csv", "symbol_summary.csv",
@@ -545,11 +546,12 @@ class PositiveSignalGenerationTests(unittest.TestCase):
 if __name__ == "__main__":
     unittest.main()
 
-class BybitEndpointFailoverTests(unittest.TestCase):
+
+class MexcAdapterTests(unittest.TestCase):
     class FakeResponse:
-        def __init__(self, status_code, payload=None, text="blocked"):
+        def __init__(self, status_code=200, payload=None, text="blocked"):
             self.status_code = status_code
-            self._payload = payload or {"retCode": 0, "result": {}}
+            self._payload = payload
             self.text = text
 
         def raise_for_status(self):
@@ -560,28 +562,79 @@ class BybitEndpointFailoverTests(unittest.TestCase):
         def json(self):
             return self._payload
 
-    def test_403_on_primary_uses_official_alternate_host(self):
-        from unittest.mock import patch
-        cfg = bt.Config(request_delay=0, retries=0)
-        client = bt.BybitPublicClient(cfg)
-        client.base_urls = ["https://primary.example", "https://alternate.example"]
-        with patch.object(client.session, "get", side_effect=[
-            self.FakeResponse(403), self.FakeResponse(200)
-        ]) as mocked:
-            result = client._get("/v5/market/kline", {"symbol": "BTCUSDT"})
-        self.assertEqual(result["retCode"], 0)
-        self.assertEqual(mocked.call_count, 2)
-        self.assertIn("alternate.example", mocked.call_args_list[1].args[0])
+    def test_contract_and_spot_symbol_normalization(self):
+        self.assertEqual(bt.mexc_contract_symbol("BTCUSDT"), "BTC_USDT")
+        self.assertEqual(bt.mexc_contract_symbol("BTC_USDT"), "BTC_USDT")
+        self.assertEqual(bt.mexc_spot_symbol("BTC_USDT"), "BTCUSDT")
+        self.assertEqual(bt.load_symbols(None, "BTC_USDT,ETHUSDT"), ["BTCUSDT", "ETHUSDT"])
+        self.assertEqual(len(bt.DEFAULT_SYMBOLS), 16)
+        self.assertEqual(bt.DEFAULT_SYMBOLS[0], "BTCUSDT")
+        self.assertEqual(bt.DEFAULT_SYMBOLS[-1], "QNTUSDT")
 
-    def test_403_on_all_hosts_returns_clear_access_blocked_error(self):
+    def test_futures_kline_parser_converts_seconds_to_milliseconds(self):
+        ts = 1_700_000_000
+        frame = bt.MexcPublicClient._futures_kline_frame({
+            "time": [ts, ts + 14_400], "open": [100, 101], "high": [102, 103],
+            "low": [99, 100], "close": [101, 102], "vol": [12, 13], "amount": [1200, 1300],
+        }, "BTCUSDT", "Futures")
+        self.assertEqual(frame.time.tolist(), [ts * 1000, (ts + 14_400) * 1000])
+        self.assertEqual(frame.volume.tolist(), [12, 13])
+        self.assertEqual(frame.turnover.tolist(), [1200, 1300])
+
+    def test_spot_kline_parser_maps_millisecond_array_fields(self):
+        ts = 1_700_000_000_000
+        frame = bt.MexcPublicClient._spot_kline_frame([
+            [ts, "100", "102", "99", "101", "12", ts + bt.BAR_MS - 1, "1212"]
+        ], "BTCUSDT")
+        self.assertEqual(int(frame.time.iloc[0]), ts)
+        self.assertEqual(float(frame.close.iloc[0]), 101.0)
+        self.assertEqual(float(frame.turnover.iloc[0]), 1212.0)
+
+    def test_mexc_historical_oi_is_refused_not_synthesized(self):
+        client = bt.MexcPublicClient(bt.Config(request_delay=0, retries=0))
+        with self.assertRaises(bt.DataError) as caught:
+            client.get_open_interest("BTCUSDT", 1, 2)
+        self.assertIn("MEXC_HISTORICAL_OI_UNAVAILABLE", str(caught.exception))
+
+    def test_funding_history_paginates_and_filters_requested_time_window(self):
+        import tempfile
+        from pathlib import Path
         from unittest.mock import patch
-        cfg = bt.Config(request_delay=0, retries=0)
-        client = bt.BybitPublicClient(cfg)
-        client.base_urls = ["https://primary.example", "https://alternate.example"]
-        with patch.object(client.session, "get", side_effect=[
-            self.FakeResponse(403), self.FakeResponse(403)
-        ]):
+        client = bt.MexcPublicClient(bt.Config(request_delay=0, retries=0))
+        ts_new = 1_700_000_000_000
+        ts_old = ts_new - 8 * 3_600_000
+        pages = [
+            {"totalPage": 2, "resultList": [
+                {"settleTime": ts_new, "fundingRate": 0.0002},
+                {"settleTime": ts_old, "fundingRate": -0.0001},
+            ]},
+            {"totalPage": 2, "resultList": [
+                {"settleTime": ts_old - 8 * 3_600_000, "fundingRate": 0.0003},
+            ]},
+        ]
+        with tempfile.TemporaryDirectory() as temp_dir:
+            client.cfg.cache_dir = Path(temp_dir)
+            with patch.object(client, "_futures_data", side_effect=pages) as mocked:
+                result = client.get_funding("BTCUSDT", ts_old, ts_new + 1)
+        self.assertEqual(result.timestamp.tolist(), [ts_old, ts_new])
+        self.assertEqual(mocked.call_count, 2)
+        self.assertEqual(mocked.call_args.args[0], "/api/v1/contract/funding_rate/history")
+        self.assertEqual(mocked.call_args.args[1]["page_num"], 2)
+
+    def test_http_403_fails_fast_with_clear_mexc_access_error(self):
+        from unittest.mock import patch
+        client = bt.MexcPublicClient(bt.Config(request_delay=0, retries=5))
+        with patch.object(client.session, "get", return_value=self.FakeResponse(403)) as mocked:
             with self.assertRaises(bt.DataError) as caught:
-                client._get("/v5/market/kline", {"symbol": "BTCUSDT"})
-        self.assertIn("BYBIT_ACCESS_BLOCKED", str(caught.exception))
-        self.assertIn("US and Mainland China IPs", str(caught.exception))
+                client._get_json("https://contract.mexc.com", "/api/v1/contract/detail")
+        self.assertIn("MEXC_ACCESS_BLOCKED", str(caught.exception))
+        self.assertEqual(mocked.call_count, 1)
+
+    def test_funding_parser_and_validator_keeps_settlement_timestamp(self):
+        # Funding history timestamps are milliseconds and are normalized without shifting.
+        ts = 1_700_000_000_000
+        frame = bt.validate_funding(pd.DataFrame({
+            "timestamp": [ts, ts + 8 * 3_600_000], "funding_rate": [0.0001, -0.0002]
+        }), "BTCUSDT")
+        self.assertEqual(frame.timestamp.tolist(), [ts, ts + 8 * 3_600_000])
+        self.assertEqual(frame.funding_rate.tolist(), [0.0001, -0.0002])
