@@ -25,8 +25,20 @@ import numpy as np
 import pandas as pd
 import requests
 
-VERSION = "1.2.0"
-BASE_URL = os.getenv("BYBIT_BASE_URL", "https://api.bybit.com").rstrip("/")
+VERSION = "1.2.1"
+# Bybit documents api.bybit.com and api.bytick.com as equivalent mainnet REST
+# endpoints. Some runner IP ranges receive an HTTP 403; try the official
+# alternate host before declaring the source unavailable.
+def _bybit_base_urls() -> list[str]:
+    raw = os.getenv("BYBIT_BASE_URLS", "").strip()
+    if raw:
+        values = [x.strip().rstrip("/") for x in raw.split(",") if x.strip()]
+    else:
+        primary = os.getenv("BYBIT_BASE_URL", "https://api.bybit.com").strip().rstrip("/")
+        values = [primary, "https://api.bytick.com"]
+    return list(dict.fromkeys(values))
+
+BASE_URLS = _bybit_base_urls()
 INTERVAL = "240"
 BAR_MS = 4 * 60 * 60 * 1000
 DAY_MS = 24 * 60 * 60 * 1000
@@ -67,36 +79,62 @@ class Config:
 class BybitPublicClient:
     def __init__(self, config: Config):
         self.cfg = config
+        self.base_urls = BASE_URLS or ["https://api.bybit.com", "https://api.bytick.com"]
         self.session = requests.Session()
-        self.session.headers.update({"User-Agent": f"crypto-five-strategy-research/{VERSION}"})
+        self.session.headers.update({
+            "User-Agent": f"Mozilla/5.0 (compatible; crypto-five-strategy-research/{VERSION})",
+            "Accept": "application/json",
+        })
 
     def _get(self, path: str, params: dict[str, Any]) -> dict[str, Any]:
         last: Exception | None = None
-        for attempt in range(self.cfg.retries + 1):
-            if self.cfg.request_delay:
-                time.sleep(self.cfg.request_delay)
-            try:
-                response = self.session.get(BASE_URL + path, params=params, timeout=self.cfg.timeout)
-                if response.status_code == 429 or response.status_code >= 500:
-                    raise requests.HTTPError(f"HTTP {response.status_code}: {response.text[:250]}")
-                response.raise_for_status()
-                payload = response.json()
-                if not isinstance(payload, dict):
-                    raise DataError(f"Unexpected API response at {path}")
-                code = payload.get("retCode", 0)
-                if code not in (0, "0", None):
-                    # Bybit rate-limit errors are retried; other API errors are fatal for this query.
-                    if str(code) in {"10006", "10018", "10016"}:
-                        raise requests.HTTPError(f"Bybit retCode={code}: {payload.get('retMsg')}")
-                    raise DataError(f"Bybit API error {code} at {path}: {payload.get('retMsg')}")
-                return payload
-            except (requests.RequestException, ValueError) as exc:
-                last = exc
-                if attempt >= self.cfg.retries:
-                    break
-                wait = min(2 ** attempt, 20)
-                print(f"[RETRY] {path} attempt {attempt + 1}/{self.cfg.retries}: {exc}; sleep {wait}s", flush=True)
-                time.sleep(wait)
+        forbidden_hosts: list[str] = []
+        for base_url in self.base_urls:
+            host_forbidden = False
+            for attempt in range(self.cfg.retries + 1):
+                if self.cfg.request_delay:
+                    time.sleep(self.cfg.request_delay)
+                try:
+                    response = self.session.get(base_url + path, params=params, timeout=self.cfg.timeout)
+                    # 403 is not a transient/rate-limit error. Try the documented
+                    # alternate hostname immediately rather than sleeping/retrying
+                    # the same blocked host five times for every symbol.
+                    if response.status_code == 403:
+                        forbidden_hosts.append(base_url)
+                        print(f"[HOST 403] {base_url} denied access to {path}; trying next official Bybit host", flush=True)
+                        host_forbidden = True
+                        break
+                    if response.status_code == 429 or response.status_code >= 500:
+                        raise requests.HTTPError(f"HTTP {response.status_code}: {response.text[:250]}")
+                    response.raise_for_status()
+                    payload = response.json()
+                    if not isinstance(payload, dict):
+                        raise DataError(f"Unexpected API response at {path}")
+                    code = payload.get("retCode", 0)
+                    if code not in (0, "0", None):
+                        if str(code) in {"10006", "10018", "10016"}:
+                            raise requests.HTTPError(f"Bybit retCode={code}: {payload.get('retMsg')}")
+                        raise DataError(f"Bybit API error {code} at {path}: {payload.get('retMsg')}")
+                    return payload
+                except (requests.RequestException, ValueError) as exc:
+                    last = exc
+                    if attempt >= self.cfg.retries:
+                        break
+                    wait = min(2 ** attempt, 20)
+                    print(f"[RETRY] {base_url}{path} attempt {attempt + 1}/{self.cfg.retries}: {exc}; sleep {wait}s", flush=True)
+                    time.sleep(wait)
+            if host_forbidden:
+                continue
+            # A non-403 failure after retries is not evidence that another host
+            # will work, but try it once the first endpoint is exhausted.
+        if forbidden_hosts and len(forbidden_hosts) == len(self.base_urls):
+            raise DataError(
+                "BYBIT_ACCESS_BLOCKED: all official Bybit REST hosts returned HTTP 403: "
+                + ", ".join(forbidden_hosts)
+                + ". Bybit's official API guide states that requests from US and Mainland China IPs are restricted. "
+                  "Run this workflow on a self-hosted runner in a supported region, or migrate the research data adapter "
+                  "to another exchange; do not skip symbols or interpret this as a trading-strategy failure."
+            )
         raise DataError(f"Request failed after retries: {path} {params}: {last}")
 
     def _cache_path(self, kind: str, symbol: str, start_ms: int, end_ms: int) -> Path:
@@ -1283,7 +1321,7 @@ def run_research(args: argparse.Namespace) -> int:
         symbols = symbols[:args.max_symbols]
     client = BybitPublicClient(cfg)
     cfg.out_dir.mkdir(parents=True, exist_ok=True)
-    print(f"[INFO] source=Bybit V5; symbols={len(symbols)}; test={pd.Timestamp(test_start, unit='ms', tz='UTC')}..{pd.Timestamp(test_end, unit='ms', tz='UTC')}; fetch_start={pd.Timestamp(fetch_start, unit='ms', tz='UTC')}", flush=True)
+    print(f"[INFO] source=Bybit V5; endpoints={BASE_URLS}; symbols={len(symbols)}; test={pd.Timestamp(test_start, unit='ms', tz='UTC')}..{pd.Timestamp(test_end, unit='ms', tz='UTC')}; fetch_start={pd.Timestamp(fetch_start, unit='ms', tz='UTC')}", flush=True)
 
     prices: dict[str, pd.DataFrame] = {}
     spots: dict[str, pd.DataFrame | None] = {}
@@ -1297,6 +1335,8 @@ def run_research(args: argparse.Namespace) -> int:
         try:
             prices[symbol] = client.get_klines("linear", symbol, fetch_start, test_end)
         except Exception as exc:
+            if "BYBIT_ACCESS_BLOCKED" in str(exc):
+                raise SystemExit(str(exc))
             errors.append({"symbol": symbol, "dataset": "linear_klines", "error": f"{type(exc).__name__}: {exc}"})
             print(f"[SKIP] {symbol} linear candles: {exc}", flush=True)
             continue
@@ -1328,7 +1368,7 @@ def run_research(args: argparse.Namespace) -> int:
                                      test_start, test_end, cfg))
 
     if not prices:
-        raise SystemExit("No price data downloaded. Check network access to api.bybit.com or use cached data.")
+        raise SystemExit("No price data downloaded. Check Bybit API access from this runner; see BYBIT_ACCESS_BLOCKED diagnostics or use a supported-region self-hosted runner.")
 
     frames: dict[str, pd.DataFrame] = {}
     eligible = {x["symbol"]: x for x in coverage}
