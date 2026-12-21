@@ -403,22 +403,39 @@ class PipelineSmokeTests(unittest.TestCase):
                 min_cross_section=8, request_delay=0.0, retries=0, timeout=1,
                 cache_dir=str(root / "cache"), out_dir=str(root / "results"),
                 symbols=",".join(symbols), symbols_file="", max_symbols=0,
+                portfolio_initial_equity=10_000.0, portfolio_risk_per_trade=0.005,
+                portfolio_max_positions=4, portfolio_max_gross_exposure=1.0,
+                portfolio_max_total_risk=0.02,
             )
             with patch.object(bt, "MexcPublicClient", FakePublicClient), contextlib.redirect_stdout(io.StringIO()):
                 status = bt.run_research(args)
             self.assertEqual(status, 0)
             results = root / "results"
             summary = pd.read_csv(results / "strategy_summary.csv")
-            self.assertEqual(summary.strategy.tolist(), bt.STRATEGIES)
+            self.assertEqual(summary.strategy.tolist(), bt.ALL_RESEARCH_STRATEGIES)
             b_row = summary[summary.strategy == "B_LIQUIDITY_SQUEEZE"].iloc[0]
             self.assertEqual(b_row.research_status, "NOT_TESTED_MISSING_HISTORICAL_OI")
             self.assertTrue(pd.isna(b_row.signals_generated))
             required = ["trades.csv", "signals.csv", "signal_summary.csv", "data_coverage.csv",
                         "strategy_summary.csv", "data_errors.csv", "cost_sensitivity.csv", "open_positions_at_end.csv",
                         "exit_reason_summary.csv", "monthly_summary.csv", "symbol_summary.csv",
-                        "direction_summary.csv", "run_meta.json", "REPORT_FA.md"]
+                        "direction_summary.csv", "run_meta.json", "REPORT_FA.md",
+                        "D_VALIDATION_REPORT_FA.md", "d_validation_periods.csv",
+                        "d_outlier_sensitivity.csv", "d_monthly_direction_summary.csv",
+                        "d_block_bootstrap.csv", "d_portfolio_summary.csv",
+                        "d_portfolio_trades.csv", "d_portfolio_equity.csv",
+                        "d_top_and_bottom_trades.csv", "d_candidate_diagnostics.csv",
+                        "d_portfolio_candidate_diagnostics.csv", "d_portfolio_candidate_summary.csv"]
             for name in required:
                 self.assertTrue((results / name).exists(), name)
+            validation = pd.read_csv(results / "d_validation_periods.csv")
+            self.assertIn("HOLDOUT_FINAL_40PCT_RESET", validation.period.tolist())
+            portfolio_diag = pd.read_csv(results / "d_portfolio_candidate_diagnostics.csv")
+            self.assertIn("candidate_id", portfolio_diag.columns)
+            self.assertIn("path_status", portfolio_diag.columns)
+            self.assertIn("portfolio_status", portfolio_diag.columns)
+            portfolio_summary = pd.read_csv(results / "d_portfolio_candidate_summary.csv")
+            self.assertIn("candidate_count", portfolio_summary.columns)
 
 class StaleDataAndQueuedEntryTests(unittest.TestCase):
     def test_carry_will_not_open_on_stale_funding(self):
@@ -638,3 +655,191 @@ class MexcAdapterTests(unittest.TestCase):
         }), "BTCUSDT")
         self.assertEqual(frame.timestamp.tolist(), [ts, ts + 8 * 3_600_000])
         self.assertEqual(frame.funding_rate.tolist(), [0.0001, -0.0002])
+
+class DValidationAuditTests(unittest.TestCase):
+    def test_daily_rebalance_keeps_only_completed_utc_day_closes(self):
+        t0 = int(pd.Timestamp("2026-01-01T00:00:00Z").timestamp() * 1000)
+        frame = pd.DataFrame({"close_time": [t0, t0 + 4 * bt.BAR_MS, t0 + bt.DAY_MS, t0 + bt.DAY_MS + 4 * bt.BAR_MS]})
+        signals = [
+            {"symbol": "ALTUSDT", "strategy": bt.STRATEGIES[3], "signal_i": i,
+             "signal_time": str(i), "reason": "same rule", "candidate_status": "PENDING_REPLAY"}
+            for i in range(4)
+        ]
+        daily = bt.daily_rebalance_relative_strength_signals(signals, {"ALTUSDT": frame})
+        self.assertEqual([x["signal_i"] for x in daily], [0, 2])
+        self.assertTrue(all(x["strategy"] == bt.D_DAILY_STRATEGY for x in daily))
+        self.assertTrue(all(x["research_variant"] == "UTC_DAILY_REBALANCE" for x in daily))
+
+    def test_directional_replay_explains_blocked_candidate_and_last_bar(self):
+        helper = ExecutionTests()
+        frame = helper.make_frame([101, 102, 102, 102], [99, 99, 99, 99])
+        first = helper.signal(bt.STRATEGIES[3], stop=90.0, target=None, max_hold=10)
+        second = dict(first)
+        second.update({"signal_i": 1, "entry_i": 2, "signal_time": "2023-11-16T00:00:00+00:00"})
+        bt.simulate_directional("TESTUSDT", frame, [first, second], bt.Config(request_delay=0))
+        self.assertEqual(first["candidate_status"], "ENTERED")
+        self.assertEqual(second["candidate_status"], "BLOCKED_POSITION_ALREADY_OPEN")
+
+        last = helper.signal(bt.STRATEGIES[3], stop=90.0, target=None, max_hold=10)
+        last.update({"signal_i": 3, "entry_i": len(frame), "signal_time": "2023-11-16T00:00:00+00:00"})
+        bt.simulate_directional("TESTUSDT", frame, [last], bt.Config(request_delay=0))
+        self.assertEqual(last["candidate_status"], "BLOCKED_NO_EXECUTABLE_NEXT_BAR")
+
+    def test_independent_candidate_paths_preserve_later_signals_then_portfolio_blocks_same_symbol(self):
+        helper = ExecutionTests()
+        frame = helper.make_frame(
+            [101, 101, 101, 101, 101, 101, 101],
+            [99, 99, 99, 99, 99, 99, 99],
+        )
+        first = helper.signal(bt.STRATEGIES[3], stop=90.0, target=None, max_hold=20)
+        second = dict(first)
+        second.update({
+            "signal_i": 1, "entry_i": 2,
+            "signal_time": "2023-11-16T00:00:00+00:00",
+            "entry_time": "2023-11-16T00:00:00+00:00",
+        })
+        signals = pd.DataFrame([first, second])
+        paths, statuses = bt._build_independent_d_trade_paths(
+            signals, {"TESTUSDT": frame}, {"TESTUSDT": {}}, bt.Config(request_delay=0)
+        )
+        self.assertEqual(len(paths), 2)
+        self.assertEqual(statuses.path_status.tolist(), ["ENTERED", "ENTERED"])
+        summary, portfolio_trades, _ = bt._portfolio_replay_d(
+            paths, bt.STRATEGIES[3], "ALL", 10_000.0, 0.005, 4, 1.0, 0.02,
+            int((pd.Timestamp("2023-11-17T00:00:00Z").timestamp()) * 1000),
+        )
+        self.assertEqual(summary["accepted_trades"], 1)
+        self.assertEqual(summary["rejected_same_symbol_open"], 1)
+        self.assertIn("REJECTED_SYMBOL_ALREADY_OPEN", [x["portfolio_status"] for x in portfolio_trades])
+
+    def test_portfolio_blocks_same_open_reentry_after_close_based_exit(self):
+        t0 = pd.Timestamp("2026-01-01T00:00:00Z")
+        rows = [
+            {"candidate_id": "one", "strategy": bt.STRATEGIES[3], "symbol": "AAAUSDT", "direction": "LONG",
+             "signal_time": t0.isoformat(), "entry_time": t0.isoformat(),
+             "exit_time": (t0 + pd.Timedelta(hours=4)).isoformat(),
+             "exit_reason": "RANK_EXIT_NEXT_OPEN", "rank_pct": 0.99,
+             "net_return_pct": 1.0, "risk_fraction": 0.05},
+            {"candidate_id": "two", "strategy": bt.STRATEGIES[3], "symbol": "AAAUSDT", "direction": "LONG",
+             "signal_time": (t0 + pd.Timedelta(hours=4)).isoformat(),
+             "entry_time": (t0 + pd.Timedelta(hours=4)).isoformat(),
+             "exit_time": (t0 + pd.Timedelta(hours=8)).isoformat(),
+             "exit_reason": "TARGET", "rank_pct": 0.98,
+             "net_return_pct": 1.0, "risk_fraction": 0.05},
+        ]
+        _, portfolio_trades, _ = bt._portfolio_replay_d(
+            pd.DataFrame(rows), bt.STRATEGIES[3], "ALL", 10_000.0, 0.005, 4, 1.0, 0.02,
+            int((t0 + pd.Timedelta(hours=12)).timestamp() * 1000),
+        )
+        statuses = {x.get("candidate_id"): x["portfolio_status"] for x in portfolio_trades}
+        self.assertEqual(statuses["one"], "CLOSED")
+        self.assertEqual(statuses["two"], "REJECTED_SAME_OPEN_REENTRY_AFTER_EXIT")
+
+    def test_risk_sized_portfolio_obeys_position_and_risk_caps_and_compounds(self):
+        t0 = pd.Timestamp("2026-01-01T00:00:00Z")
+        rows = [
+            {"strategy": bt.STRATEGIES[3], "symbol": "AAAUSDT", "direction": "LONG",
+             "signal_time": t0.isoformat(), "entry_time": t0.isoformat(),
+             "exit_time": (t0 + pd.Timedelta(hours=4)).isoformat(),
+             "exit_reason": "TARGET", "rank_pct": 0.99,
+             "net_return_pct": 5.0, "risk_fraction": 0.05},
+            {"strategy": bt.STRATEGIES[3], "symbol": "BBBUSDT", "direction": "SHORT",
+             "signal_time": t0.isoformat(), "entry_time": t0.isoformat(),
+             "exit_time": (t0 + pd.Timedelta(hours=8)).isoformat(),
+             "exit_reason": "STOP", "rank_pct": 0.15,
+             "net_return_pct": -5.0, "risk_fraction": 0.05},
+            {"strategy": bt.STRATEGIES[3], "symbol": "CCCUSDT", "direction": "LONG",
+             "signal_time": (t0 + pd.Timedelta(hours=4)).isoformat(),
+             "entry_time": (t0 + pd.Timedelta(hours=4)).isoformat(),
+             "exit_time": (t0 + pd.Timedelta(hours=8)).isoformat(),
+             "exit_reason": "STOP", "rank_pct": 0.95,
+             "net_return_pct": -4.0, "risk_fraction": 0.05},
+        ]
+        trades = pd.DataFrame(rows)
+        summary, portfolio_trades, equity = bt._portfolio_replay_d(
+            trades, bt.STRATEGIES[3], "ALL", 10_000.0, 0.005, 1, 1.0, 0.02,
+            int((t0 + pd.Timedelta(hours=12)).timestamp() * 1000),
+        )
+        self.assertEqual(summary["candidate_trades"], 3)
+        self.assertEqual(summary["accepted_trades"], 2)
+        self.assertEqual(summary["rejected_trades"], 1)
+        self.assertEqual(summary["max_concurrent_positions"], 1)
+        self.assertLessEqual(summary["max_gross_exposure_pct"], 100.0 + 1e-9)
+        self.assertLessEqual(summary["max_open_stop_risk_pct"], 2.0 + 1e-9)
+        # The second accepted position uses 0.5% of the compounded 10,050 USD equity.
+        self.assertAlmostEqual(summary["realized_equity_end_usd"], 10_009.8, places=6)
+        self.assertTrue(any(x.get("portfolio_status") == "REJECTED_MAX_OPEN_POSITIONS" for x in portfolio_trades))
+        self.assertTrue(any(x.get("event") == "END_MARK" for x in equity))
+
+    def test_d_audit_produces_holdout_outlier_and_direction_rows(self):
+        start = int(pd.Timestamp("2025-01-01T00:00:00Z").timestamp() * 1000)
+        end = start + 365 * bt.DAY_MS
+        rows = []
+        for i in range(30):
+            entry = pd.Timestamp(start + i * 10 * bt.DAY_MS, unit="ms", tz="UTC")
+            exit_ = entry + pd.Timedelta(days=2)
+            rows.append({
+                "strategy": bt.STRATEGIES[3], "symbol": f"ALT{i%5}USDT",
+                "direction": "LONG" if i % 2 == 0 else "SHORT",
+                "entry_time": entry.isoformat(), "exit_time": exit_.isoformat(),
+                "exit_reason": "TARGET", "net_return_pct": 2.0 if i == 29 else (-0.5 if i % 3 else 1.0),
+                "r_multiple": 0.2 if i == 29 else (-0.1 if i % 3 else 0.1),
+                "risk_fraction": 0.05, "rank_pct": 0.9 if i % 2 == 0 else 0.1,
+                "bars_held": 12,
+            })
+        outputs = bt.build_d_validation_outputs(
+            pd.DataFrame(rows), pd.DataFrame(), start, end,
+            initial_equity=10_000, risk_per_trade=0.005,
+            max_positions=4, max_gross_exposure=1, max_total_risk=0.02,
+        )
+        periods = outputs["d_validation_periods.csv"]
+        self.assertIn("HOLDOUT_FINAL_40PCT", periods.period.tolist())
+        self.assertIn("LONG_ONLY", periods.direction_scope.tolist())
+        self.assertIn("SHORT_ONLY", periods.direction_scope.tolist())
+        outliers = outputs["d_outlier_sensitivity.csv"]
+        self.assertIn("simple_sum_excluding_best_3_pct", outliers.columns)
+        self.assertIn("d_candidate_diagnostics.csv", outputs)
+
+    def test_holdout_reset_replays_signals_after_cutoff_from_flat_positions(self):
+        helper = ExecutionTests()
+        frame = helper.make_frame([101.0] * 10, [99.0] * 10, opens=[100.0] * 10)
+        cfg = bt.Config(request_delay=0)
+        earlier = bt.make_signal(
+            "TESTUSDT", bt.STRATEGIES[3], "LONG", 0, frame, 90.0, None,
+            "development position", max_hold=30, rank_pct=0.99,
+        )
+        holdout = bt.make_signal(
+            "TESTUSDT", bt.STRATEGIES[3], "LONG", 6, frame, 90.0, None,
+            "holdout signal", max_hold=1, rank_pct=0.98,
+        )
+        signals = [earlier, holdout]
+        baseline_trades = bt.simulate_directional("TESTUSDT", frame, signals, cfg, {})
+        self.assertEqual(holdout["candidate_status"], "BLOCKED_POSITION_ALREADY_OPEN")
+        start = int(frame.close_time.iloc[0])
+        end = int(frame.close_time.iloc[-1])
+        outputs = bt.build_d_validation_outputs(
+            pd.DataFrame(baseline_trades), pd.DataFrame(signals), start, end,
+            all_frames={"TESTUSDT": frame}, rank_maps={"TESTUSDT": {}}, cfg=cfg,
+        )
+        periods = outputs["d_validation_periods.csv"]
+        reset = periods[(periods.strategy == bt.STRATEGIES[3]) &
+                        (periods.direction_scope == "ALL") &
+                        (periods.period == "HOLDOUT_FINAL_40PCT_RESET")].iloc[0]
+        self.assertEqual(int(reset.trades), 1)
+        self.assertTrue(bool(reset.reset_per_symbol_positions_at_cutoff))
+
+    def test_weekly_block_bootstrap_is_deterministic_and_keeps_empty_weeks(self):
+        start = int(pd.Timestamp("2025-01-01T00:00:00Z").timestamp() * 1000)
+        end = start + 365 * bt.DAY_MS
+        frame = pd.DataFrame({
+            "entry_dt": pd.to_datetime([
+                pd.Timestamp(start, unit="ms", tz="UTC"),
+                pd.Timestamp(start + 14 * bt.DAY_MS, unit="ms", tz="UTC"),
+            ], utc=True),
+            "r_multiple": [1.0, -0.5],
+        })
+        a = bt._weekly_block_bootstrap_mean_r(frame, start, end, seed=3, reps=200, block_weeks=4)
+        b = bt._weekly_block_bootstrap_mean_r(frame, start, end, seed=3, reps=200, block_weeks=4)
+        self.assertEqual(a, b)
+        self.assertLess(a[0], 1.0)
+
