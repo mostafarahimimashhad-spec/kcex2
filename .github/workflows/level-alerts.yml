@@ -22,7 +22,8 @@ jobs:
           TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           MIN_TURNOVER: "20000000"
-          TOP_COINS: "4"
+          SCAN_COINS: "15"
+          SIGNALS: "1"
       - name: Save state
         if: always()
         run: |
