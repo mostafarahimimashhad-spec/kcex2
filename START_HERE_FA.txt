@@ -1,9 +1,0 @@
-شروع سریع
-
-1) فایل‌های این ZIP را در ریشه مخزن جایگزین کنید.
-2) Secretهای TELEGRAM_TOKEN و TELEGRAM_CHAT_ID را در GitHub تنظیم کنید.
-3) از تب Actions، Workflow با نام Four Strategy Crypto Signals را اجرا کنید.
-4) اجرای زمان‌بندی‌شده هر 4 ساعت است.
-
-فایل فعال: .github/workflows/signals.yml
-ربات فقط سیگنال را به تلگرام می‌فرستد و سفارش خودکار ثبت نمی‌کند.

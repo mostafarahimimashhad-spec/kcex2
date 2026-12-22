@@ -1,4 +1,0 @@
-numpy>=1.26,<3
-pandas>=2.1,<4
-requests>=2.31,<3
-tabulate>=0.9,<1

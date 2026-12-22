@@ -1,1 +1,0 @@
-# Optional allowlist. Leave empty to use turnover-ranked USDT perpetuals.\n
