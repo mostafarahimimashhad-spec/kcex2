@@ -1,21 +1,21 @@
-"""هشدار رسیدن قیمت به حمایت/مقاومت (MEXC Futures). سیگنال خرید و فروش نمی‌دهد."""
-import os, json, math, time, html, re
+"""هشدار و سیگنال حمایت/مقاومت (MEXC Futures). سیگنال‌ها آزمایشی‌اند، نه توصیه‌ی مالی."""
+import os, json, time, html, re
 import xml.etree.ElementTree as ET
 from datetime import datetime, timezone, timedelta
 import requests
+import sr_engine as E
 
 BASE = os.getenv("MEXC_BASE_URL", "https://contract.mexc.com")
 MIN_TURNOVER = float(os.getenv("MIN_TURNOVER", "20000000"))  # حجم ۲۴ساعته به دلار
-TOP_COINS = int(os.getenv("TOP_COINS", "4"))
-MAX_CANDIDATES = int(os.getenv("MAX_CANDIDATES", "60"))
+SCAN_COINS = int(os.getenv("SCAN_COINS", "15"))
+SIGNALS = os.getenv("SIGNALS", "1") == "1"
+FEE = float(os.getenv("FEE_ROUNDTRIP", "0.0012"))  # کارمزد رفت‌وبرگشت + لغزش
+MIN_RR = float(os.getenv("MIN_RR", "1.5"))
 EXCLUDE = set(os.getenv("EXCLUDE", "USDC_USDT,FDUSD_USDT").split(","))
-NON_CRYPTO = set(("USOIL UKOIL BRENT SILVER XAG GOLD XAUT PAXG XPT XPD COPPER NATGAS SP500 SPX500 NAS100 US30 "
-                  "TESLA TSLA NVIDIA NVDA APPLE AAPL MSTR COIN HOOD CRCL ANTHROPIC OPENAI SPACEX SPCX USDC FDUSD").split())
+# سهام، فلزات و نفت: فیلتر بیت‌کوین رویشان معنی ندارد
+NON_CRYPTO = re.compile(os.getenv("NON_CRYPTO", r"STOCK|^(XAU|XAUT|PAXG|SILVER|USOIL|UKOIL|NVIDIA|TESLA|ANTHROPIC|OPENAI|SP500|NAS100)_"))
 STATE = os.getenv("STATE_FILE", "data/level_alerts.json")
-# نام در MEXC: (برچسب، ثانیه، وزن اعتبار)
-TFS = {"Min30": ("۳۰ دقیقه", 1800, 0), "Min60": ("۱ ساعته", 3600, 3), "Hour4": ("۴ ساعته", 14400, 7),
-       "Hour8": ("۸ ساعته", 28800, 9), "Day1": ("روزانه", 86400, 13), "Week1": ("هفتگی", 604800, 17),
-       "Month1": ("ماهانه", 2592000, 20)}
+SEC = dict(E.SEC, Min30=1800)
 FEEDS = ["https://cointelegraph.com/rss", "https://www.coindesk.com/arc/outboundfeeds/rss/"]
 CALENDAR = "https://nfs.faireconomy.media/ff_calendar_thisweek.json"
 NAMES = {"BTC": "bitcoin", "ETH": "ethereum", "SOL": "solana", "XRP": "ripple", "DOGE": "dogecoin",
@@ -48,166 +48,51 @@ def candles(symbol, tf, bars=500):
     return [dict(t=t, o=float(o), h=float(h), l=float(l), c=float(c), v=float(v))
             for t, o, h, l, c, v in zip(d["time"], d["open"], d["high"], d["low"], d["close"], d["vol"])]
 
-def atr(cs, n=14):
-    trs = [max(b["h"] - b["l"], abs(b["h"] - a["c"]), abs(b["l"] - a["c"])) for a, b in zip(cs, cs[1:])]
-    return sum(trs[-n:]) / max(1, len(trs[-n:]))
-
-def pivots(cs, w=3):
-    out = []
-    for i in range(w, len(cs) - w):
-        part = cs[i - w:i + w + 1]
-        if cs[i]["h"] == max(x["h"] for x in part): out.append((cs[i]["h"], i))
-        if cs[i]["l"] == min(x["l"] for x in part): out.append((cs[i]["l"], i))
-    return sorted(out)
-
-def levels(cs, a):
-    groups = []
-    for price, i in pivots(cs):
-        if groups and price - groups[-1][0][0] <= 0.5 * a: groups[-1].append((price, i))
-        else: groups.append([(price, i)])
-    return [(sum(p for p, _ in g) / len(g), min(i for _, i in g)) for g in groups]
-
-def history(cs, level, first, a):
-    """بعد از شکل‌گیری سطح: (تعداد برخورد، دفعات برگشت، دفعات شکست)"""
-    w, touches, held, broke, i = 0.25 * a, 0, 0, 0, first + 4
-    while i < len(cs):
-        prev, c = cs[i - 1]["c"], cs[i]
-        side = 1 if prev > level + w else -1 if prev < level - w else 0  # 1=حمایت، -1=مقاومت
-        if not side or not (c["l"] <= level + w and c["h"] >= level - w):
-            i += 1
-            continue
-        touches += 1
-        j = i
-        while j < min(i + 10, len(cs)):
-            x = cs[j]
-            if (level - x["c"]) * side > 0.5 * a:
-                broke += 1
-                break
-            if j > i and ((x["h"] - level) if side == 1 else (level - x["l"])) >= a:
-                held += 1
-                break
-            j += 1
-        i = j + 1
-    return touches, held, broke
-
-def rsi(cs, n=14):
-    d = [b["c"] - a["c"] for a, b in zip(cs, cs[1:])][-n:]
-    up, down = sum(x for x in d if x > 0), -sum(x for x in d if x < 0)
-    return 100 * up / (up + down) if up + down else 50
-
-def is_crypto(symbol):
-    base = symbol.split("_")[0]
-    return symbol not in EXCLUDE and base not in NON_CRYPTO and not base.endswith("STOCK")
-
-def fmt(x):
-    """قیمت خوانا، بدون نماد علمی مثل 3.9e-06"""
-    digits = max(2, 4 - math.floor(math.log10(abs(x)))) if x else 2
-    return f"{x:,.{digits}f}"
-
-def pct(level, entry, side):
-    x = (level / entry - 1) * 100 * side
-    return f"{'سود' if x >= 0 else 'ضرر'} {abs(x):.2f}%"
-
-def plan(side, level, entry, a):
-    """حد ضرر پشت سطح، هدف ۱.۵ برابر ریسک"""
-    stop = level - side * a
-    return stop, entry + side * 1.5 * abs(entry - stop)
-
-def verdict(side, ctx):
-    """side=1 حمایت (لانگ)، side=-1 مقاومت (شورت)"""
-    against = "نزولی" if side == 1 else "صعودی"
-    if ctx["td"] == against: return None, f"روند روزانه‌ی ارز {against} است"
-    if ctx["t4"] == against and ctx["b4"] == against: return None, f"روند ۴ساعته‌ی ارز و بیت‌کوین {against} است"
-    return ("لانگ" if side == 1 else "شورت"), ""
+def candles(symbol, tf, bars=500, end=None):
+    sec, end = SEC[tf], int(end or time.time())
+    d = mexc(f"/api/v1/contract/kline/{symbol}", interval=tf, start=end - bars * sec, end=end)
+    return [dict(t=t, o=float(o), h=float(h), l=float(l), c=float(c), v=float(v))
+            for t, o, h, l, c, v in zip(d["time"], d["open"], d["high"], d["low"], d["close"], d["vol"])]
 
 def liquid_symbols():
-    """قراردادهای USDT با حجم ۲۴ساعته بالاتر از حد، از پرحجم به کم‌حجم"""
+    """قراردادهای کریپتوی USDT با حجم ۲۴ساعته بالاتر از حد، از پرحجم به کم‌حجم"""
     rows = mexc("/api/v1/contract/ticker")
-    good = [(float(r.get("amount24") or 0), r["symbol"]) for r in rows if r.get("symbol", "").endswith("_USDT") and is_crypto(r["symbol"])]
+    good = [(float(r.get("amount24") or 0), r["symbol"]) for r in rows
+            if r.get("symbol", "").endswith("_USDT") and r["symbol"] not in EXCLUDE and not NON_CRYPTO.search(r["symbol"])]
     return [sym for amount, sym in sorted(good, reverse=True) if amount >= MIN_TURNOVER]
 
-def reaction(symbol):
-    """نمره واکنش ارز به سطح‌ها (۱ساعته، ۴ساعته، روزانه) و تعداد نمونه"""
-    held = broke = 0
-    for tf in ("Min60", "Hour4", "Day1"):
-        closed = candles(symbol, tf)[:-1]
-        if len(closed) < 100: return 0, 0  # ارز تازه‌وارد
-        a = atr(closed)
-        # سطح فقط از نیمه اول ساخته و روی نیمه دوم سنجیده می‌شود
-        half = len(closed) // 2
-        for level, _ in levels(closed[:half], a):
-            _, h, b = history(closed, level, half, a)
-            held, broke = held + h, broke + b
-        time.sleep(0.15)
-    n = held + broke
-    return ((held + 5) / (n + 10) if n >= 15 else 0), n
-
-def select_coins(state, liquid):
-    """روزی یک بار بهترین ارزها انتخاب می‌شوند"""
-    pick = state.get("pick", {})
-    if (time.time() - pick.get("at", 0) < 86400 and pick.get("coins")
-            and all(is_crypto(c["symbol"]) for c in pick["coins"])):
-        return pick["coins"]
-    ranked = []
-    for symbol in liquid[:MAX_CANDIDATES]:
-        try:
-            rate, n = reaction(symbol)
-            if rate: ranked.append((rate, n, symbol))
-        except Exception as e:
-            print("[WARN] rank", symbol, e)
-    coins = [dict(symbol=sym, rate=round(100 * r), n=n) for r, n, sym in sorted(ranked, reverse=True)[:TOP_COINS]]
-    if not coins: raise SystemExit("هیچ ارزی انتخاب نشد")
-    state["pick"] = {"at": time.time(), "coins": coins}
-    send("🔎 ارزهای امروز (بیشترین واکنش به سطح‌ها در گذشته):\n" +
-         "\n".join(f"• {c['symbol']}: {c['rate']}% از {c['n']} برخورد" for c in coins) + "\n\nمبنا: روی داده تصادفی هم حدود ۵۰٪ است.")
-    return coins
-
-def ema(values, n):
-    e, k = values[0], 2 / (n + 1)
-    for v in values[1:]: e += k * (v - e)
-    return e
-
 def trend(symbol, tf):
-    c = [x["c"] for x in candles(symbol, tf, 200)[:-1]]
-    if len(c) < 50: return "نامشخص"
-    fast, slow = ema(c, 20), ema(c, 50)
-    if c[-1] > fast > slow: return "صعودی"
-    if c[-1] < fast < slow: return "نزولی"
-    return "خنثی"
+    return E.trend_of(candles(symbol, tf, 200)[:-1])
 
-def scan_tf(symbol, tf, price, recent, early, ref):
-    closed = candles(symbol, tf)[:-1]
-    if len(closed) < 30: return []
-    a = atr(closed)
-    total = sum(x["v"] for x in closed) or 1
-    best = {}
-    for level, first in sorted(levels(closed, a), key=lambda z: abs(price - z[0])):
-        w = 0.25 * a  # پهنای ناحیه برای آمار همان تایم‌فریم
-        tol = min(w, 0.35 * early)  # «رسید» بر اساس نوسان ۱ساعته، نه ATR ماهانه
-        touched = abs(price - level) <= tol or (recent[0] <= level <= recent[1] and abs(price - level) <= 2 * tol)
-        side = -1 if level >= ref else 1
-        if side in best or not (touched or abs(price - level) <= early): continue
-        touches, held, broke = history(closed, level, first, a)
-        vol_share = 100 * sum(x["v"] for x in closed if x["l"] <= level + w and x["h"] >= level - w) / total
-        best[side] = dict(tf=tf, level=level, w=tol, side=side, touches=touches, held=held, broke=broke,
-                          vol_share=vol_share, touched=touched)
-    return list(best.values())
+def load(symbol, now):
+    """کندل‌های بسته‌ی هر چهار تایم‌فریم + قیمت لحظه‌ای"""
+    data, price = {}, None
+    for tf, bars in (("Min60", 500), ("Hour4", 1000), ("Day1", 500), ("Week1", 200)):
+        cs = candles(symbol, tf, bars)
+        if tf == "Min60" and cs:
+            price = cs[-1]["c"]
+        data[tf] = [c for c in cs if c["t"] + SEC[tf] <= now]
+        time.sleep(0.15)
+    if len(data["Min60"]) < 100 or len(data["Hour4"]) < 300 or len(data["Day1"]) < 60:
+        return None, price  # ارز تازه‌وارد؛ سابقه کافی ندارد
+    return data, price
 
-def main_zone(zones):
-    """بالاترین تایم‌فریم، با اولویت سطحی که قیمت به آن رسیده"""
-    return max([z for z in zones if z["touched"]] or zones, key=lambda z: TFS[z["tf"]][2])
-
-def score(zones, vol_ratio):
-    """امتیاز قدرت ۰ تا ۱۰۰ (فرمول تجربی، نه احتمال برگشت)"""
-    best = max(zones, key=lambda z: TFS[z["tf"]][2])
-    held, n = best["held"], best["held"] + best["broke"]
-    rate = (held + 1) / (n + 2)
-    s = 35 * rate + min(best["touches"], 5) * 4 + TFS[best["tf"]][2] + min(len(zones) - 1, 3) * 5
-    s += min(best["vol_share"], 20) / 2 + (5 if vol_ratio >= 1.5 else 0)
-    return round(min(s, 100))
+def wall_ratio(symbol, z, side):
+    """حجم سفارش‌های دفتر داخل ناحیه نسبت به میانگین (ممکن است سفارش نمایشی باشد)"""
+    try:
+        d = mexc(f"/api/v1/contract/depth/{symbol}")
+        rows = [(float(r[0]), float(r[1])) for r in d["bids" if side == 1 else "asks"]]
+        width = z["hi"] - z["lo"]
+        span = abs(rows[-1][0] - rows[0][0])
+        inside = sum(v for p, v in rows if z["lo"] <= p <= z["hi"])
+        if not inside or span < 2 * width:
+            return None
+        return inside / (sum(v for _, v in rows) * width / span)
+    except Exception as e:
+        print("[WARN] depth", symbol, e)
 
 def fetch_news():
-    items, events, ok = [], [], True
+    items, events, ok, blackout = [], [], True, False
     for url in FEEDS:
         try:
             for it in ET.fromstring(get(url).content).iter("item"):
@@ -218,12 +103,14 @@ def fetch_news():
         now = datetime.now(timezone.utc)
         for e in get(CALENDAR).json():
             when = datetime.fromisoformat(e["date"])
-            if e.get("country") == "USD" and e.get("impact") in ("High", "Medium") and now <= when <= now + timedelta(hours=24):
-                hours = (when - now).total_seconds() / 3600
+            hours = (when - now).total_seconds() / 3600
+            if e.get("country") == "USD" and e.get("impact") == "High" and -1 <= hours <= 2:
+                blackout = True  # نزدیک خبر مهم سیگنال نمی‌دهیم
+            if e.get("country") == "USD" and e.get("impact") in ("High", "Medium") and 0 <= hours <= 24:
                 events.append((90 if e["impact"] == "High" else 55, f"{e['title']} (حدود {hours:.0f} ساعت دیگر)"))
     except Exception as e:
         ok = False; print("[WARN] calendar", e)
-    return items, events, ok
+    return items, events, ok, blackout
 
 def news_for(symbol, items, events):
     base = symbol.split("_")[0]
@@ -244,45 +131,46 @@ def news_for(symbol, items, events):
 def effect(p):
     return "زیاد" if p >= 75 else "متوسط" if p >= 50 else "کم"
 
-def message(symbol, side, zones, price, ctx, news, news_ok, sig, reason, entry, stop, target):
-    z0, coin = main_zone(zones), symbol.split("_")[0]
-    touched = any(z["touched"] for z in zones)
-    name = "حمایت" if side == 1 else "مقاومت"
-    if not sig: title = f"⚪️ وارد نشو | <b>{coin}</b>"
-    elif touched: title = f"{'🟢' if side == 1 else '🔴'} پیشنهاد: <b>{sig}</b> | <b>{coin}</b>"
-    else: title = f"⏳ آماده باش برای <b>{sig}</b> | <b>{coin}</b>"
-    lines = [title, "", f"قیمت الان: <code>{fmt(price)}</code>"]
-    if sig:
-        lines += [f"ورود: <code>{fmt(entry)}</code>" + ("" if touched else " (فقط اگر قیمت به آن رسید)"),
-                  f"🛑 حد ضرر: <code>{fmt(stop)}</code> ({pct(stop, entry, side)})",
-                  f"🎯 هدف: <code>{fmt(target)}</code> ({pct(target, entry, side)})"]
-    else:
-        lines.append(f"دلیل: {reason}")
-    tfs = "، ".join(TFS[z["tf"]][0] for z in sorted(zones, key=lambda z: -TFS[z["tf"]][1]))
-    n = z0["held"] + z0["broke"]
-    power = score(zones, ctx["vol"])
-    strength = "قوی" if power >= 70 else "متوسط" if power >= 50 else "ضعیف"
-    vol = "بالا" if ctx["vol"] >= 1.5 else "کم" if ctx["vol"] < 0.7 else "معمولی"
-    rsi_word = "خیلی بالا" if ctx["rsi"] >= 70 else "خیلی پایین" if ctx["rsi"] <= 30 else "عادی"
-    lines += ["", f"• قیمت {'رسیده' if touched else 'نزدیک'} به {name} <code>{fmt(z0['level'])}</code> ({tfs})",
-              f"• قدرت سطح: {strength}" + (f"، قبلاً {z0['held']} بار از {n} بار برگشته (حدود نصف یعنی شانسی)" if n >= 5 else "، سابقه‌ی کمی دارد"),
-              f"• روند ارز: ۴ساعته {ctx['t4']}، روزانه {ctx['td']}", f"• روند بیت‌کوین: ۴ساعته {ctx['b4']}",
-              f"• حجم {vol}، RSI {rsi_word}"]
-    important = [x for x in news if x[0] >= 60][:2]
-    if important:
-        lines += ["", "📰 خبر مهم:"]
-        for p, text, link in important:
-            t = html.escape(text)
-            lines.append(f"اثر {effect(p)} ({p}%): " + (f'<a href="{html.escape(link)}">{t}</a>' if link else t))
-    elif not news_ok:
-        lines += ["", "📰 دریافت خبر ناقص بود"]
-    if sig: lines += ["", "آزمایشی است و تضمینی ندارد."]
-    return "\n".join(lines)
+def effect(p):
+    return "زیاد" if p >= 75 else "متوسط" if p >= 50 else "کم"
 
-def squeeze_message(symbol, price, groups):
-    low, high = main_zone(groups[1])["level"], main_zone(groups[-1])["level"]
-    return (f"⚪️ وارد نشو | <b>{symbol.split('_')[0]}</b>\n\nقیمت <code>{fmt(price)}</code> بین حمایت "
-            f"<code>{fmt(low)}</code> و مقاومت <code>{fmt(high)}</code> گیر کرده. صبر کن یکی بشکند.")
+def zone_lines(z, wall):
+    lines = [f"ناحیه: <code>{z['lo']:.8g}</code> تا <code>{z['hi']:.8g}</code> | امتیاز <b>{z['score']}/100 ({z['grade']})</b>",
+             "چرا: " + "، ".join(E.SOURCES[s][2] for s in z["sources"]),
+             f"سابقه: {z['bounces']} برگشت و {z['breaks']} شکست | وزنی {100 * z['rate']:.0f}% (سطح تصادفی: {100 * z['base']:.0f}%)"]
+    if wall:
+        lines.append(f"دیوار دفتر سفارش: {wall:.1f} برابر میانگین")
+    return lines
+
+def news_lines(news, news_ok):
+    lines = ["", "📰 خبرها (اهمیت تخمینی):"]
+    for p, title, link in news:
+        t = html.escape(title)
+        lines.append(f"{p}% ({effect(p)}) " + (f'<a href="{html.escape(link)}">{t}</a>' if link else t))
+    if not news:
+        lines.append("خبر مرتبطی پیدا نشد" if news_ok else "دریافت خبر ناقص بود")
+    return lines
+
+def alert_message(symbol, side, z, price, touched, ctx, wall, news, news_ok):
+    stage = "رسید به" if touched else "⏳ نزدیک می‌شود به"
+    lines = [f"{'🟢' if side > 0 else '🔴'} {stage} {'حمایت' if side > 0 else 'مقاومت'} | <b>{symbol}</b>",
+             f"قیمت: <code>{price:.8g}</code>", *zone_lines(z, wall),
+             f"روند: ۴ساعته {ctx['t4']}، روزانه {ctx['td']} | BTC ۴ساعته {ctx['b4']}",
+             "هنوز سیگنال ورود نیست؛ منتظر کندل برگشتی می‌مانیم."]
+    return "\n".join(lines + news_lines(news, news_ok))
+
+def signal_message(symbol, s, wall, news, news_ok):
+    long = s["side"] > 0
+    risk = abs(s["entry"] - s["stop"]) / s["entry"]
+    lines = [f"{'🟢 سیگنال خرید (لانگ)' if long else '🔴 سیگنال فروش (شورت)'} آزمایشی | <b>{symbol}</b>",
+             f"ورود: <code>{s['entry']:.8g}</code>",
+             f"حد ضرر: <code>{s['stop']:.8g}</code> ({100 * risk:.2f}%)",
+             f"هدف: <code>{s['target']:.8g}</code> ({100 * abs(s['target'] / s['entry'] - 1):.2f}%)",
+             f"سود به ضرر بعد از کارمزد: {s['rr']:.1f}",
+             f"برای ریسک ۱٪ سرمایه، ارزش پوزیشن حداکثر {0.01 / (risk + FEE):.2f} برابر سرمایه",
+             f"تأیید: کندل ۱ساعته‌ی برگشتی، حجم {s['vol']:.1f}×" + (" + شکار استاپ و پس‌گیری" if s["sweep"] else ""),
+             "", *zone_lines(s["zone"], wall)]
+    return "\n".join(lines + news_lines(news, news_ok))
 
 def send(text):
     r = requests.post(f"https://api.telegram.org/bot{os.environ['TELEGRAM_TOKEN']}/sendMessage", timeout=25,
@@ -292,53 +180,64 @@ def send(text):
     if not r.ok: print("[WARN] telegram", r.status_code, r.text[:200])
     return r.ok
 
+def follow_signals(state):
+    """نتیجه‌ی واقعی هر سیگنال (بر حسب R = چند برابر ریسک) برای کارنامه‌ی ربات"""
+    stats = state.setdefault("signal_stats", {"n": 0, "win": 0, "r": 0.0})
+    open_ = state.setdefault("signals", [])
+    for s in list(open_):
+        try:
+            bars = [b for b in candles(s["symbol"], "Min30")[:-1] if b["t"] >= s["opened"]]
+            result = E.signal_result(s, bars, time.time())
+            if not result:
+                continue
+            kind, price = result
+            r = E.r_multiple(s, price, FEE)
+            n, win, total = stats["n"] + 1, stats["win"] + (r > 0), stats["r"] + r
+            title = {"target": "✅ به هدف رسید", "stop": "❌ حد ضرر خورد", "expired": "⌛ بعد از ۷۲ ساعت بسته شد"}[kind]
+            if send(f"{title} | <b>{s['symbol']}</b>\nنتیجه: {r:+.2f}R\n"
+                    f"کارنامه: {n} سیگنال، {100 * win / n:.0f}% سودده، جمع {total:+.2f}R"):
+                stats.update(n=n, win=win, r=total)
+                open_.remove(s)
+        except Exception as e:
+            print("[WARN] signal follow", s.get("symbol"), e)
+
 def outcome(t, bars):
-    """کدام زودتر لمس شد: هدف (held) یا حد ضرر (broke)؟ اگر هر دو در یک کندل، ضرر حساب می‌شود"""
-    d, a = t["side"], t["atr"]
-    stop = t.get("stop", t["level"] - d * a)
-    target = t.get("target", t["level"] + d * 2 * a)
+    """نتیجه برخورد از روی کندل‌های بسته ۳۰دقیقه‌ای بعد از هشدار"""
+    side, level, a = t["side"], t["level"], t["atr"]  # side: -1 مقاومت، 1 حمایت
     for x in bars:
         if x["t"] <= t["at"]: continue
-        if ((x["l"] if d == 1 else x["h"]) - stop) * d <= 0: return "broke", stop
-        if ((x["h"] if d == 1 else x["l"]) - target) * d >= 0: return "held", target
-    return None, bars[-1]["c"] if bars else t["level"]
+        if (level - x["c"]) * side > max(a, t["w"]): return "broke", x["c"]
+        far = x["h"] if side == 1 else x["l"]
+        if (far - level) * side >= max(2 * a, t["w"]): return "held", x["c"]
+    return None, bars[-1]["c"] if bars else level
 
 def follow(state):
-    """پیگیری نتیجه‌ی پیشنهادها و سطح‌های لمس‌شده"""
+    """پیگیری سطح‌هایی که قیمت به آن‌ها برخورد کرده"""
     tracks = state.setdefault("tracks", {})
     stats = state.setdefault("stats", {"held": 0, "broke": 0, "none": 0})
-    sig_stats = state.setdefault("sig_stats", {"held": 0, "broke": 0, "none": 0})
     for key, t in list(tracks.items()):
-        if not is_crypto(t["symbol"]):
-            del tracks[key]
-            continue
         try:
-            result, price = outcome(t, candles(t["symbol"], "Min30")[:-1])
+            bars = candles(t["symbol"], "Min30")[:-1]
+            result, price = outcome(t, bars)
             expired = time.time() - t["at"] > 172800  # ۴۸ ساعت
             t1, t4 = trend(t["symbol"], "Min60"), trend(t["symbol"], "Hour4")
             flipped = [f"{n}: {old} ← {new}" for n, old, new in (("۱ساعته", t["t1"], t1), ("۴ساعته", t["t4"], t4))
                        if new in ("صعودی", "نزولی") and new != old]
-            sig, coin = t.get("sig"), t["symbol"].split("_")[0]
-            who = f"<b>{coin}</b> " + (sig if sig else "مقاومت" if t["side"] < 0 else "حمایت")
-            change = "\nتغییر روند: " + "، ".join(flipped) if flipped else ""
+            name = "مقاومت" if t["side"] < 0 else "حمایت"
+            head = f"<b>{t['symbol']}</b> | {name} <code>{t['level']:.8g}</code>\nقیمت فعلی: <code>{price:.8g}</code>"
+            change = "تغییر روند: " + ("، ".join(flipped) if flipped else "دیده نشد")
             if not (result or expired):
-                if flipped and not t.get("told") and send(f"🔄 روند عوض شد | {who}{change}"):
+                if flipped and not t.get("told") and send(f"🔄 تغییر روند بعد از برخورد\n{head}\n{change}"):
                     t["told"] = True
                 continue
             result = result or "none"
-            book = sig_stats if sig else stats
-            trial = dict(book); trial[result] += 1
+            title = {"held": "↩️ برگشت داشت", "broke": "💥 سطح شکست", "none": "➖ بعد از ۴۸ ساعت بی‌نتیجه"}[result]
+            trial = dict(stats); trial[result] += 1
             done = trial["held"] + trial["broke"]
-            if sig:
-                title = {"held": "✅ هدف خورد", "broke": "🛑 حد ضرر خورد", "none": "➖ ۴۸ ساعت گذشت، بی‌نتیجه"}[result]
-                move = f" ({pct(price, t['entry'], t['side'])})"
-                total = f"\n\nآمار پیشنهادها: {trial['held']} برد، {trial['broke']} باخت" + (
-                    f" ({100 * trial['held'] / done:.0f}% برد)\n۴۰٪ یا کمتر یعنی سودی ندارد." if done else "")
-            else:
-                title = {"held": "↩️ برگشت داشت", "broke": "💥 سطح شکست", "none": "➖ بی‌نتیجه"}[result]
-                move, total = "", ""
-            if send(f"{title} | {who}{move}\nقیمت: <code>{fmt(price)}</code>{change}{total}"):
-                book[result] += 1
+            total = f"\nآمار ربات: {trial['held']} برگشت، {trial['broke']} شکست" + (
+                f" ({100 * trial['held'] / done:.0f}% برگشت؛ تصادفی ≈ ۴۰٪)" if done else "")
+            if send(f"{title}\n{head}\n{change}{total}"):
+                stats[result] += 1
                 del tracks[key]
         except Exception as e:
             print("[WARN] follow", key, e)
@@ -356,68 +255,71 @@ def main():
 
 def run(state):
     follow(state)
-    items, events, news_ok = fetch_news()
-    liquid = liquid_symbols()
-    coins = select_coins(state, liquid)
-    b4, bd = trend("BTC_USDT", "Hour4"), trend("BTC_USDT", "Day1")
+    follow_signals(state)
+    items, events, news_ok, blackout = fetch_news()
+    symbols = liquid_symbols()[:SCAN_COINS]
+    if not symbols:
+        raise SystemExit("هیچ ارزی پیدا نشد")
+    b4 = trend("BTC_USDT", "Hour4")
     failed = 0
-    for symbol in [c["symbol"] for c in coins if c["symbol"] in liquid]:
+    for symbol in symbols:
         try:
-            m30, h1 = candles(symbol, "Min30"), candles(symbol, "Min60")
-            price, recent = m30[-1]["c"], (min(x["l"] for x in m30[-2:]), max(x["h"] for x in m30[-2:]))
-            early = atr(h1[:-1])  # هشدار زودهنگام: یک ATR ساعتی مانده به سطح
-            move = (price / m30[-5]["c"] - 1) * 100
-            zones = []
-            for tf in TFS:
-                zones += scan_tf(symbol, tf, price, recent, early, m30[-5]["c"])
-                time.sleep(0.15)
-            if not zones: continue
-            closed = h1[:-1]
-            avg = sum(x["v"] for x in closed[-21:-1]) / 20 or 1
-            ctx = dict(vol=closed[-1]["v"] / avg, rsi=rsi(closed), t4=trend(symbol, "Hour4"),
-                       td=trend(symbol, "Day1"), b4=b4, bd=bd, move=move, funding=None)
-            try:
-                ctx["funding"] = float(mexc(f"/api/v1/contract/funding_rate/{symbol}")["fundingRate"])
-            except Exception as e:
-                print("[WARN] funding", symbol, e)
-            tracks = state.setdefault("tracks", {})
-            if any(t["symbol"] == symbol and t.get("sig") for t in tracks.values()):
-                continue  # تا نتیجه‌ی پیشنهاد قبلی معلوم نشده، پیشنهاد تازه نمی‌آید
-            groups = {side: group for side in (-1, 1) if (group := [
-                z for z in zones if z["side"] == side and (z["touched"] or move * side < 0)])}
-            if len(groups) == 2:  # هیچ‌وقت لانگ و شورت هم‌زمان
-                old = state.get(f"{symbol}:0")
-                if not (old and time.time() - old["at"] < 43200) and send(squeeze_message(symbol, price, groups)):
-                    state[f"{symbol}:0"] = {"at": time.time()}
-                continue
-            for side, group in groups.items():
-                key, main_z = f"{symbol}:{side}", main_zone(group)
-                touched = any(z["touched"] for z in group)
-                sig, reason = verdict(side, ctx)
-                if not (sig or touched): continue
-                old = state.get(key)
-                # تکرار نشود مگر مرحله جلو رفته، سطح تازه باشد یا ۱۲ ساعت گذشته باشد
-                if (old and (old.get("touched") or not touched) and (old.get("sig") or not sig)
-                        and abs(old["level"] - main_z["level"]) <= 2 * early and time.time() - old["at"] < 43200):
-                    continue
-                entry = price if touched else main_z["level"]
-                stop, target = plan(side, main_z["level"], entry, early)
-                text = message(symbol, side, group, price, ctx, news_for(symbol, items, events), news_ok,
-                               sig, reason, entry, stop, target)
-                if not send(text): continue
-                state[key] = {"level": main_z["level"], "at": time.time(), "touched": touched, "sig": sig}
-                if not touched: continue
-                near = [k for k, t in tracks.items() if t["symbol"] == symbol and t["side"] == side
-                        and abs(t["level"] - main_z["level"]) <= early]
-                if sig:
-                    for k in near: del tracks[k]
-                if sig or not near:
-                    tracks[f"{key}:{main_z['level']:.8g}"] = dict(
-                        symbol=symbol, side=side, level=main_z["level"], atr=early, at=time.time(), sig=sig,
-                        entry=entry, stop=stop, target=target, t1=trend(symbol, "Min60"), t4=ctx["t4"])
+            scan(state, symbol, b4, items, events, news_ok, blackout)
         except Exception as e:
             failed += 1; print("[ERROR]", symbol, e)
-    if failed == len(coins): raise SystemExit("همه‌ی نمادها خطا دادند")
+    if failed == len(symbols): raise SystemExit("همه‌ی نمادها خطا دادند")
+
+def scan(state, symbol, b4, items, events, news_ok, blackout):
+    now = time.time()
+    data, price = load(symbol, now)
+    if not data:
+        return
+    zones = E.analyze(data, now)
+    h1 = data["Min60"]
+    a1 = E.atr(h1)
+
+    sig = E.signal(data, zones, b4, fee=FEE, min_rr=MIN_RR) if SIGNALS and not blackout else None
+    # سیگنال کهنه (دیر رسیده یا قیمت دور شده) فرستاده نمی‌شود
+    if sig and now - (sig["at"] + 3600) < 2700 and abs(price - sig["entry"]) <= 0.3 * abs(sig["entry"] - sig["stop"]):
+        key = f"sig:{symbol}:{sig['side']}"
+        busy = any(s["symbol"] == symbol for s in state["signals"])
+        funding = 0.0
+        try:
+            funding = float(mexc(f"/api/v1/contract/funding_rate/{symbol}")["fundingRate"])
+        except Exception as e:
+            print("[WARN] funding", symbol, e)
+        crowded = funding * sig["side"] > 0.0005  # همه یک طرف‌اند
+        if not busy and not crowded and now - state.get(key, 0) > 43200:
+            news = news_for(symbol, items, events)
+            if send(signal_message(symbol, sig, wall_ratio(symbol, sig["zone"], sig["side"]), news, news_ok)):
+                state[key] = now
+                # بعد از سیگنال، برای همین ناحیه دیگر «هنوز سیگنال نیست» نیاید
+                state[f"{symbol}:{sig['side']}"] = {"level": sig["zone"]["mid"], "at": now, "touched": True}
+                state["signals"].append(dict(symbol=symbol, side=sig["side"], entry=sig["entry"],
+                                             stop=sig["stop"], target=sig["target"], opened=sig["at"] + 3600))
+                return
+
+    ref, recent = h1[-3]["c"], h1[-1:]
+    near = [z for z in zones if z["ok"] and max(z["lo"] - price, price - z["hi"], 0) <= a1]
+    for side in (1, -1):
+        group = [z for z in near if (z["mid"] < ref) == (side > 0)]
+        if not group:
+            continue
+        z = max(group, key=lambda z: z["score"])
+        touched = min(price, recent[0]["l"]) <= z["hi"] and max(price, recent[0]["h"]) >= z["lo"]
+        key, old = f"{symbol}:{side}", state.get(f"{symbol}:{side}")
+        # تکرار نشود مگر سطح تازه باشد یا ۱۲ ساعت گذشته باشد
+        if old and (old.get("touched") or not touched) and abs(old["level"] - z["mid"]) <= 2 * a1 and now - old["at"] < 43200:
+            continue
+        ctx = dict(t4=E.trend_of(data["Hour4"]), td=E.trend_of(data["Day1"]), b4=b4)
+        news = news_for(symbol, items, events)
+        if send(alert_message(symbol, side, z, price, touched, ctx, wall_ratio(symbol, z, side), news, news_ok)):
+            state[key] = {"level": z["mid"], "at": now, "touched": touched}
+            tracks = state.setdefault("tracks", {})
+            if touched and not any(t["symbol"] == symbol and t["side"] == side and abs(t["level"] - z["mid"]) <= a1
+                                   for t in tracks.values()):
+                tracks[f"{key}:{z['mid']:.8g}"] = dict(symbol=symbol, side=side, level=z["mid"], w=(z["hi"] - z["lo"]) / 2,
+                                                      atr=a1, at=now, t1=E.trend_of(h1), t4=ctx["t4"])
 
 if __name__ == "__main__":
     main()
